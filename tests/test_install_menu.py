@@ -981,7 +981,7 @@ esac
                 self.assertEqual(len(self.calls('pi-bolt-installer')), 2)
                 self.assertEqual(self.calls('systemctl --user try-restart'),
                                  ['systemctl --user try-restart kit-bolt.service'])
-                self.assertIn('unchanged', second.stdout)
+                self.assertIn('— already current', second.stdout)
 
     def test_skip_orbi_excludes_its_kit_named_units_from_consumer_restarts(self):
         self.recording_services()
@@ -1292,7 +1292,9 @@ elif [[ "$*" == *show* ]]; then echo 'ExecStart={{ path=/unrelated ; }}'; fi
                 self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
                 self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
                 self.assertEqual(skill.read_text(), 'current')
-                self.assertIn('unchanged', second.stdout)
+                self.assertIn('— already current', second.stdout)
+                # Nothing changed, so no new host session is needed.
+                self.assertNotIn('Open a new host session', second.stdout)
                 freshness = ('claude plugin marketplace update' if host == 'claude'
                              else 'codex plugin marketplace upgrade')
                 self.assertEqual(len(self.calls(freshness)), 2)
@@ -1361,6 +1363,19 @@ exit 23
             self.assertRegex(out, rf'{key}\s+available')
         self.assertRegex(out, r'claude\s+unavailable.*claude not found')
         self.assertNotIn('hermes', out)
+
+    def test_summary_recaps_each_item_in_one_short_row(self):
+        self.assertEqual(self.install('--only', 'tx').returncode, 0)
+        again = self.install('--only', 'tx')
+        self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+        summary = again.stdout.split('\nSummary:', 1)[1]
+        row = next(line for line in summary.splitlines() if line.startswith('  tx '))
+        self.assertTrue(row.endswith(' is current — already current'), row)
+        self.assertNotIn('completion kept', summary)  # the progress above already said so
+        self.assertIn('completion kept', again.stdout.split('\nSummary:', 1)[0])
+        verbose = self.install('--only', 'tx', '--verbose').stdout.split('\nSummary:', 1)[1]
+        self.assertIn('completion kept', verbose)
+        self.assertIn('checked; contents unchanged', verbose)
 
     def test_hermes_is_no_longer_an_item(self):
         for flag in ('--only', '--skip'):
