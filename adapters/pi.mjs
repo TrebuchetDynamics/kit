@@ -19,6 +19,7 @@ const workflows = {
   'agents-md-generator': ['agents-md-generator', 'Reconcile repository instructions against evidence'],
   'ask-kit': ['ask-kit', 'Find the skill that fits the situation'],
   'responsive-screenshots': ['responsive-screenshots', 'Capture pages at breakpoints and check overflow'],
+  ladybird: ['ladybird', 'Read, capture or drive a web page with headless Ladybird'],
   grilling: ['grilling', 'Stress-test a plan or idea with rounds of questions'],
   'grill-with-docs': ['grill-with-docs', 'Grill a plan and record decisions as ADRs and terms'],
   'improve-codebase-architecture': ['improve-codebase-architecture', 'Find deepening opportunities and report them visually'],

@@ -414,6 +414,7 @@ states its own boundaries and what "done" means.
 - `/beautify-github-readme` — audit reader paths and publish verified issues; explicit redesign/hero and audit-only requests keep their scope.
 - [`/sakurai`](skills/sakurai/SKILL.md) — pointer to Sakurai's game-design guidance and 14 Japanese category references online; upstream text is not bundled without a redistribution grant.
 - `/responsive-screenshots` — capture pages at breakpoints, report overflow.
+- [`/ladybird`](skills/ladybird/SKILL.md) — read, capture or drive a page with headless Ladybird. Agents may load it on their own; `./install.sh` installs the browser.
 - `/agents-md-generator` — [revamp both root instructions, audit, or update scoped rules](docs/workflows.md#repository-instruction-reconciliation).
   Bare Pi invocation rewrites `AGENTS.md` and `CLAUDE.md`; `audit` is read-only.
   Claude Code: `/kit:agents-md-generator`; Codex: `$kit:agents-md-generator`.

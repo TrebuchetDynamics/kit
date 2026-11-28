@@ -628,6 +628,22 @@ is correct.
 /responsive-screenshots https://staging.example.com/pricing; fail on overflow
 ```
 
+## Ladybird
+
+`/ladybird` uses the headless [Ladybird](https://ladybird.org/) browser that
+`./install.sh` installs as `ladybird` and `ladybird-driver`. It is the one Kit skill an
+agent may load on its own, when a task needs a rendered page. One command prints the
+page text after scripts run (`--headless=text`), the layout tree
+(`--headless=layout-tree`) or saves a full-page screenshot (`--headless`).
+`ladybird-driver` serves W3C WebDriver for clicks, typing and scripts. A failed load
+still exits `0`, so the workflow reads stderr for failed loads and JavaScript errors
+before it reports. It installs nothing itself and keeps captures out of Git.
+
+```text
+/ladybird what does http://localhost:5173 show after login loads?
+/ladybird screenshot https://example.com at 375x667
+```
+
 ## Ask Kit
 
 `/ask-kit` is the map over Kit: one router that names the skill for a

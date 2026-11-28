@@ -506,6 +506,9 @@ next turn if the client refreshes skill discovery; otherwise start a new session
 Codex uses skill invocation, not slash-command registration. The adapters
 are explicit-only in Codex (`allow_implicit_invocation: false` in each
 `agents/openai.yaml`) so installation does not automatically invoke a workflow.
+The one exception is `ladybird`, a read-only browser tool that agents may load when a
+task needs a rendered page; it sets `allow_implicit_invocation: true` and omits
+`disable-model-invocation`.
 Update a Git install with `codex plugin marketplace upgrade kit-marketplace`
 (it refreshes Git marketplace snapshots only); remove with
 `codex plugin remove kit@kit-marketplace`. Removal does not
