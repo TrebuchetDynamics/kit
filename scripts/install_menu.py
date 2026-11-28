@@ -2172,16 +2172,29 @@ def _install(all_items, chosen, dry_run=False, output=None, mode='install',
                     write_pending_restarts(state_path, remaining)
     output.line('\nSummary:', 'heading')
     for key, outcome, detail in results:
-        if key == 'services' and outcome == 'installed' and not output.verbose:
-            detail = service_summary(detail)
+        if outcome == 'installed' and not output.verbose:
+            # The progress above already printed each detail; the summary is a recap.
+            if key == 'services':
+                detail = service_summary(detail)
+            elif key == 'orbi':
+                detail = detail.split('; checked; contents ')[0]
+            elif (change := observations.get(key, {}).get('change')) in SHORT_OUTCOMES:
+                # Keep the first fact (path and version, or plugin ID) and the verified outcome.
+                detail = f"{detail.split('; ')[0]} — {SHORT_OUTCOMES[change]}"
         output.line(f'  {key:<9} {outcome:<9} {detail}', outcome)
     counts = {state: sum(outcome == state for _, outcome, _ in results)
               for state in ('installed', 'planned', 'skipped', 'failed')}
     output.line('\n' + ', '.join(f'{count} {state}' for state, count in counts.items())
                 + f' — {time.monotonic() - started:.1f}s', 'failed' if counts['failed'] else 'heading')
-    if any(key in ('claude', 'codex', 'pi', 'pi-bolt', 'orbi') and outcome == 'installed' for key, outcome, _ in results):
+    # Only a changed host payload needs a new session; an unchanged refresh does not.
+    if any(key in ('claude', 'codex', 'pi', 'pi-bolt') and outcome == 'installed'
+           and observations.get(key, {}).get('change') != 'unchanged' for key, outcome, _ in results):
         output.line('Open a new host session to discover the installed skills.')
     return int(bool(counts['failed']))
+
+
+# Default summary wording for an installed item whose change was verified.
+SHORT_OUTCOMES = {'unchanged': 'already current', 'changed': 'updated'}
 
 
 # Routine service notes that need no action; --verbose still prints them.
