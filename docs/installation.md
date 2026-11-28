@@ -146,9 +146,13 @@ each component shows its heading, the host tool's own output, the result and its
 time; commands that change the system (the Orbi CLI install and service restarts)
 are shown too. Use `--verbose` (or `--dry-run`) to also print each step's contract
 and every helper command, all service decisions and completed Orbi deployment steps.
-The default summary's `services` row drops routine notes (skipped units, inputs
-with no active consumer); holds, restarts and failures stay verbatim, and it reads
-`no restarts needed` when nothing else applies.
+The default summary recaps each component in one row: its first fact (a path and
+version, or a plugin ID) and `updated` or `already current`. A failed row keeps its
+full cause. The `services` row drops routine notes (skipped units, inputs with no
+active consumer); holds, restarts and failures stay verbatim, and it reads
+`no restarts needed` when nothing else applies. The reminder to open a new host
+session appears only when a Pi, Pi-Bolt, Claude Code or Codex payload changed.
+`--verbose` keeps every detail in the summary.
 `--quiet` shows summaries and failure diagnostics, while leaving native output
 visible when input is a terminal. The failure
 transcript in quiet mode is limited to its last 16,384 characters. Colors are
