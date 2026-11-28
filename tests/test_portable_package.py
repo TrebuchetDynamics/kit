@@ -8,6 +8,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# Skills an agent may load without an explicit command (docs/skill-standard.md).
+MODEL_INVOKED = {'ladybird'}
+
 class PortablePackageTests(unittest.TestCase):
     def test_installation_docs_use_pi_bolt_not_stock_pi_bootstrap(self):
         for name in ('README.md', 'docs/installation.md',
@@ -649,7 +652,7 @@ class PortablePackageTests(unittest.TestCase):
             'autonomous-codebase-improver', 'split-folder', 'unused-code',
             'test-optimizer', 'apk-get', 'graphify', 'writing-for-agents', 'agents-md-generator',
             'grilling', 'grill-with-docs', 'improve-codebase-architecture', 'ask-kit',
-            'responsive-screenshots', 'state-machine'})
+            'responsive-screenshots', 'state-machine', 'ladybird'})
         for source in folder.rglob('*.md'):
             text = source.read_text()
             if source.name == 'SKILL.md':
@@ -686,10 +689,12 @@ class PortablePackageTests(unittest.TestCase):
 
     def test_every_portable_adapter_is_explicit_only_in_claude_code_and_pi(self):
         # Claude Code and Pi read `disable-model-invocation`; Codex reads agents/openai.yaml.
+        # Ladybird is the one browser tool agents may load on their own.
         for skill in sorted((ROOT / 'adapters/skills').glob('*/SKILL.md')):
             with self.subTest(adapter=skill.parent.name):
                 metadata = yaml.safe_load(skill.read_text().split('---', 2)[1])
-                self.assertIs(metadata.get('disable-model-invocation'), True)
+                expected = None if skill.parent.name in MODEL_INVOKED else True
+                self.assertIs(metadata.get('disable-model-invocation'), expected)
 
     def test_host_contract_keeps_namespaced_planning_invocation(self):
         contract = (ROOT / 'adapters/skills/COMMON.md').read_text()
@@ -702,7 +707,7 @@ class PortablePackageTests(unittest.TestCase):
                 policy = skill.parent / 'agents/openai.yaml'
                 self.assertTrue(policy.is_file(), f'{policy} is missing')
                 data = yaml.safe_load(policy.read_text())
-                self.assertIs(data['policy']['allow_implicit_invocation'], False)
+                self.assertIs(data['policy']['allow_implicit_invocation'], skill.parent.name in MODEL_INVOKED)
 
     def test_challenge_is_a_planning_mode_and_research_plan_is_not_recursive(self):
         folder = ROOT / 'adapters/skills'

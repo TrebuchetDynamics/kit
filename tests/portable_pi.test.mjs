@@ -140,6 +140,7 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
     'improve-codebase-architecture': 'improve-codebase-architecture',
     'ask-kit': 'ask-kit',
     'responsive-screenshots': 'responsive-screenshots',
+    ladybird: 'ladybird',
     ...Object.fromEntries(selectors.map(selector => [`autoresearch-${selector}`, 'autoresearch'])),
   })) {
     await commands.get(name).handler('questions only', {isIdle: () => true});

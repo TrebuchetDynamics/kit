@@ -29,6 +29,8 @@ Orbi selection authorizes stopping, updating and restarting verified local Linux
 deployments, including paused deployments. Use --skip orbi to leave them alone.
 With no deployment, bootstrap/reuse the pinned CLI. Pi-Bolt bootstraps or refreshes the upstream
 native Pi build and never installs its optional extensions.
+Ladybird installs the newest official Linux AppImage, checked against the SHA-256
+in its release index and unpacked, as ladybird and ladybird-driver (WebDriver).
 Refresh success alone is not a change: compare installed identity, content, links and settings.
 Only complete changed payloads with proven active consumers are eligible for one restart.
 Unknown evidence holds with a manual next action.
@@ -64,7 +66,7 @@ PI_SOURCE = 'git:github.com/TrebuchetDynamics/kit'
 ORBI_GIT = 'git+https://github.com/orbi-build/orbi.git'
 HOME = Path(os.environ.get('HOME', str(Path.home())))
 BIN = Path(os.environ.get('KIT_BIN_DIR') or HOME / '.local' / 'bin')
-ITEM_KEYS = ('pi-bolt', 'pi', 'tx', 'claude', 'codex', 'orbi')
+ITEM_KEYS = ('pi-bolt', 'pi', 'tx', 'ladybird', 'claude', 'codex', 'orbi')
 
 def manifest_name(relative, key='name'):
     """A plugin or marketplace name declared by a manifest in this checkout."""
@@ -1176,6 +1178,163 @@ def orbi_item(output=None):
                     Path(os.environ.get('UV_TOOL_BIN_DIR') or BIN).absolute() / 'orbi')]))
 
 
+LADYBIRD_RELEASES = 'https://download.ladybird.org/releases.json'
+LADYBIRD_DOWNLOADS = 'https://download.ladybird.org/'
+LADYBIRD_ARCH = {'x86_64': 'x86_64', 'amd64': 'x86_64', 'aarch64': 'aarch64', 'arm64': 'aarch64'}
+
+
+def ladybird_arch():
+    """The AppImage architecture for this host, or None where Ladybird ships no AppImage."""
+    return LADYBIRD_ARCH.get(platform.machine().lower()) if platform.system() == 'Linux' else None
+
+
+def ladybird_root():
+    """Unpacked releases live here; only the linked one is kept."""
+    data = os.environ.get('XDG_DATA_HOME') or str(Path(os.environ.get('HOME', str(HOME))) / '.local/share')
+    return Path(data) / 'kit' / 'ladybird'
+
+
+def fetch(url, destination, *, max_bytes, max_time):
+    """Download one HTTPS file with curl, bounded in size and time."""
+    argv = ['curl', '--disable', '--proto', '=https', '--proto-redir', '=https', '--tlsv1.2',
+            '--location', '--max-redirs', '5', '--connect-timeout', '15', '--max-time', str(max_time),
+            '--max-filesize', str(max_bytes), '--fail', '--silent', '--show-error',
+            '--output', str(destination), url]
+    result = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                            errors='replace', timeout=max_time + 10)
+    if result.returncode:
+        raise OSError(f'download of {url} failed: {failure_summary(result.stderr)} (exit {result.returncode})')
+    if not 0 < destination.stat().st_size <= max_bytes:
+        raise OSError(f'download of {url} is empty or exceeds its size limit')
+
+
+def ladybird_release(arch):
+    """The newest published version and its AppImage entry from Ladybird's release index."""
+    try:
+        with tempfile.TemporaryDirectory(prefix='kit-ladybird-check-') as directory:
+            index = Path(directory) / 'releases.json'
+            fetch(LADYBIRD_RELEASES, index, max_bytes=4 * 1024 * 1024, max_time=30)
+            data = json.loads(index.read_text(encoding='utf-8'))
+        if not isinstance(data, dict) or data.get('format') != 1 or not isinstance(data.get('releases'), list):
+            raise ValueError('unknown release index format')
+        found = []
+        for release in data['releases']:
+            version = release.get('version') if isinstance(release, dict) else None
+            if not isinstance(version, str) or not re.fullmatch(r'[0-9]+(\.[0-9]+)+', version):
+                continue
+            name = f'ladybird-{version}-Linux-{arch}.AppImage'
+            for asset in release.get('downloads') or []:
+                if isinstance(asset, dict) and asset.get('name') == name:
+                    if (not str(asset.get('url', '')).startswith(LADYBIRD_DOWNLOADS)
+                            or not re.fullmatch(r'[0-9a-f]{64}', str(asset.get('sha256', '')))
+                            or not isinstance(asset.get('size'), int) or asset['size'] <= 0):
+                        raise ValueError(f'malformed entry for {name}')
+                    found.append((tuple(map(int, version.split('.'))), version, asset))
+        if not found:
+            raise ValueError(f'no Linux {arch} AppImage in the release index')
+        _, version, asset = max(found, key=lambda row: row[0])
+        return version, asset
+    except (OSError, ValueError, AttributeError, subprocess.SubprocessError) as exc:
+        raise OSError(f'Ladybird release check failed: {exc}; installation preserved; '
+                      'retry ./install.sh --only ladybird') from exc
+
+
+def ladybird_version(binary):
+    """Ask the binary itself; Qt needs a platform plugin even for --version."""
+    try:
+        result = subprocess.run([str(binary), '--version'], stdin=subprocess.DEVNULL, capture_output=True,
+                                text=True, errors='replace', timeout=30,
+                                env=dict(os.environ, QT_QPA_PLATFORM='offscreen'))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    match = re.search(r'^Version (\S+)$', result.stdout, re.MULTILINE)
+    return match.group(1) if not result.returncode and match else None
+
+
+def replace_link(path, target):
+    """Point BIN/<name> at target; a link into Kit's Ladybird folder is replaced, anything else kept."""
+    note = ''
+    if path.is_symlink() and Path(os.readlink(path)) == target:
+        return note
+    if os.path.lexists(path):
+        ours = path.is_symlink() and ladybird_root() in Path(os.readlink(path)).parents
+        if not ours:
+            note = f' (the old one is {set_aside(path, backup_dir=HOME / ".local/state/kit/backups")})'
+    staged = path.with_name(f'.{path.name}.kit-new')
+    if os.path.lexists(staged):
+        staged.unlink()
+    staged.symlink_to(target)
+    os.replace(staged, path)
+    return note
+
+
+def install_ladybird(output=None):
+    """Install the newest Ladybird AppImage, checksum verified and unpacked, as ladybird and ladybird-driver."""
+    arch = ladybird_arch()
+    if not arch:
+        raise OSError(f'Ladybird ships no AppImage for {platform.system()} {platform.machine()}')
+    if not shutil.which('curl'):
+        raise OSError('Ladybird requires curl; install it and retry --only ladybird')
+    BIN.mkdir(parents=True, exist_ok=True)
+    browser, driver = BIN.absolute() / 'ladybird', BIN.absolute() / 'ladybird-driver'
+    before = ladybird_version(browser) if os.path.lexists(browser) else None
+    version, asset = ladybird_release(arch)
+    root = ladybird_root()
+    release = root / version
+    wanted = {browser: release / 'usr/bin/Ladybird', driver: release / 'usr/bin/WebDriver'}
+    if (before == version and all(path.is_symlink() and Path(os.readlink(path)) == target
+                                  and os.access(target, os.X_OK) for path, target in wanted.items())):
+        return f'{browser}: Ladybird {version}; current (release checked; download skipped)'
+
+    root.mkdir(parents=True, exist_ok=True)
+    # Unpack beside the final folder so the move into place is one rename.
+    with tempfile.TemporaryDirectory(prefix='.download-', dir=root) as directory:
+        image = Path(directory) / asset['name']
+        fetch(asset['url'], image, max_bytes=asset['size'], max_time=1800)
+        size, digest = image.stat().st_size, hashlib.sha256()
+        with image.open('rb') as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b''):
+                digest.update(block)
+        if size != asset['size'] or digest.hexdigest() != asset['sha256']:
+            raise OSError(f'{asset["name"]} does not match the size and SHA-256 in the release index; '
+                          'nothing was replaced')
+        image.chmod(0o700)
+        # Unpacking needs no FUSE, and gives the WebDriver binary its own command.
+        unpack = subprocess.run([str(image), '--appimage-extract'], cwd=directory, stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True, errors='replace', timeout=600)
+        unpacked = Path(directory) / 'squashfs-root'
+        if unpack.returncode or not all(os.access(unpacked / target.relative_to(release), os.X_OK)
+                                        for target in wanted.values()):
+            raise OSError(f'{asset["name"]} did not unpack: {failure_summary(unpack.stderr or unpack.stdout)}; '
+                          'nothing was replaced')
+        if ladybird_version(unpacked / 'usr/bin/Ladybird') != version:
+            raise OSError(f'the unpacked Ladybird does not report version {version}; nothing was replaced')
+        if os.path.lexists(release):
+            shutil.rmtree(release)  # an unlinked or broken earlier unpack of this version
+        os.rename(unpacked, release)
+    notes = ''.join(replace_link(path, target) for path, target in wanted.items())
+    if ladybird_version(browser) != version:
+        raise OSError(f'{browser} does not report version {version} after linking')
+    for old in root.iterdir():
+        if old != release and not old.name.startswith('.'):
+            shutil.rmtree(old, ignore_errors=True)
+    was = f' (was {before})' if before else ''
+    return f'{browser}: Ladybird {version}{was}; {driver} for WebDriver{notes}'
+
+
+def ladybird_item():
+    arch = ladybird_arch()
+    return Item('ladybird', 'Ladybird browser for headless page checks and WebDriver',
+                note='official AppImage, SHA-256 checked and unpacked; no FUSE or root needed',
+                missing='' if arch else f'no Ladybird AppImage for {platform.system()} {platform.machine()} '
+                                        '(needs Linux x86-64 or ARM64)',
+                steps=[Step(f'read {LADYBIRD_RELEASES}; skip a linked current release; otherwise download the '
+                            'Linux AppImage, check its size and SHA-256, unpack it under '
+                            f'{ladybird_root()} and link {BIN}/ladybird and {BIN}/ladybird-driver; '
+                            'verify ladybird --version', run=install_ladybird)],
+                inputs=lambda: installed_evidence([BIN.absolute() / 'ladybird', BIN.absolute() / 'ladybird-driver']))
+
+
 PI_BOLT_INSTALLER = 'https://pi-bolt.opensec.in/install.sh'
 
 
@@ -1535,6 +1694,7 @@ def items(output=None, mode='install'):
         Item('tx', 'tx tmux session launcher', note='keeps your existing ~/.tmux.conf',
              steps=[Step(f'install {BIN}/tx and completions', run=install_tx)],
              inputs=lambda: installed_evidence([BIN.absolute() / 'tx'])),
+        ladybird_item(),
         Item('claude', 'Claude Code plugin and full suite + bundled Ponytail', needs='claude',
              steps=[Step('registry status: NOT_CHECKED until actual install; validate official Git source, '
                          'settings scopes and installed IDs via claude plugin list --json; automatically remove '
@@ -2393,6 +2553,7 @@ def installed_baseline(keys, output):
     readers = {
         'pi-bolt': lambda: installed_evidence([BIN.absolute() / 'pi-bolt']),
         'tx': lambda: installed_evidence([BIN.absolute() / 'tx']),
+        'ladybird': lambda: installed_evidence([BIN.absolute() / 'ladybird', BIN.absolute() / 'ladybird-driver']),
         'orbi': lambda: installed_evidence([Path(shutil.which('orbi') or
             Path(os.environ.get('UV_TOOL_BIN_DIR') or BIN).absolute() / 'orbi')]),
         'claude': lambda: marketplace_evidence(claude_registration(output)),

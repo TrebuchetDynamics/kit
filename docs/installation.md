@@ -7,7 +7,7 @@
 
 Source: [suite installer](../install.sh), [installer implementation](../scripts/install_menu.py).
 Kit installs into Claude Code, Codex and Pi (through Pi-Bolt), plus the `tx`
-launcher and the Orbi CLI. Kit no longer supports Hermes; `./install.sh --only hermes`
+launcher, the Ladybird browser and the Orbi CLI. Kit no longer supports Hermes; `./install.sh --only hermes`
 fails with that message and changes nothing.
 
 ## Update Kit
@@ -68,7 +68,7 @@ Use `--menu` when you want to select components interactively:
 ```
 
 The suite includes the Pi package, the Pi-Bolt native executable, the Orbi CLI,
-the `tx` launcher, and Claude Code and Codex plugins
+the `tx` launcher, [Ladybird](#ladybird), and Claude Code and Codex plugins
 with their complete portable skill suites, including [bundled Ponytail](cross-host.md#bundled-ponytail-on-every-host).
 All Kit skills apply its shared method within their existing authority; no
 separate Ponytail plugin, hooks or persistent modes are installed. Existing external
@@ -120,6 +120,20 @@ rm -i -- "${KIT_BIN_DIR:-$HOME/.local/bin}"/tx.bak*
 These rules do not change the separate [tmux installer](../tmux/README.md#install):
 `tmux/install.sh` and `tx install` still use their existing timestamp backups,
 including backups beside the command in the bin directory.
+
+## Ladybird
+
+The `ladybird` item installs the newest official [Ladybird](https://ladybird.org/)
+release on Linux x86-64 or ARM64; other systems show it as unavailable. It reads
+`https://download.ladybird.org/releases.json`, downloads that release's AppImage,
+checks its size and SHA-256 against the index, and unpacks it under
+`~/.local/share/kit/ladybird/<version>/` (`XDG_DATA_HOME` moves it), so FUSE and root
+are not needed. It links `~/.local/bin/ladybird` and `~/.local/bin/ladybird-driver`
+(WebDriver) and keeps only the linked version. A rerun that finds the current release
+linked downloads nothing. A file that is not Kit's own link is moved to
+`~/.local/state/kit/backups/` first. The [`/ladybird` skill](../skills/ladybird/SKILL.md)
+uses these commands. The browser window also needs the host's `libxcb-cursor0`; headless use
+does not.
 
 The installer rejects unknown `--only` and `--skip` names before changing the
 checkout. Non-preview suite runs take a nonblocking advisory lock before any

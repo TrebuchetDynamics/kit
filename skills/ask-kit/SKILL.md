@@ -81,6 +81,7 @@ not ask for.
 | Sakurai's game-design guidance and Japanese references online (pointer-only) | `/sakurai` |
 | README visuals and SVG assets | `/beautify-github-readme` |
 | Responsive captures at chosen breakpoints | `/responsive-screenshots` |
+| Page text, layout, a screenshot or a WebDriver session in a real browser | `/ladybird` |
 | Revamp root instructions, audit their evidence, or reconcile scoped rules | `/agents-md-generator` |
 | Wording and structure for a skill or agent document | `/writing-for-agents` |
 | Orientation in code before reading many files | `/graphify` |

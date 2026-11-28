@@ -20,6 +20,8 @@ commands must know the job without loading the file.
 
 *Why:* every entry here is user-invoked (hosts register it as a command and
 disable model invocation), so the description is read by a person, not a router.
+The one exception is `ladybird`: a browser tool agents load when a task needs a
+rendered page. Its description still states the job, not a trigger list.
 
 ## 2. Boundaries before overlap
 
