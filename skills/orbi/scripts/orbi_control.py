@@ -654,7 +654,9 @@ def service_path(ctx, deployment):
         entries.insert(0, str(launcher_path(deployment).parent))
     unique = []
     for entry in entries:
-        if entry not in unique:
+        # A service has no meaningful working folder: an empty or relative caller
+        # entry (a trailing `:`, `.`, `node_modules/.bin`) is dropped, not refused.
+        if os.path.isabs(entry) and entry not in unique:
             unique.append(entry)
     return ':'.join(unique)
 
@@ -1515,22 +1517,26 @@ def locked(ctx, key, *, nonblocking=False):
                 raise
 
 
-def orbi(ctx, deployment, *argv, timeout=CHECK_TIMEOUT, allow_failure=False):
+def orbi(ctx, deployment, *argv, timeout=CHECK_TIMEOUT, allow_failure=False, engine_src=None):
+    """engine_src: run another engine source (a release preview) instead of the deployment's own."""
     require_harness(ctx, deployment)
     bootstrap = home_dir(ctx) / '.local/bin/orbi'
     # The engine creates unit templates with the process umask. Do not change
     # the parent mask (the installer can call this helper in-process).
     umask = 0o022 if argv[:1] in (('setup',), ('install-units',), ('sync-engine-source',)) else -1
-    return ctx.run([str(bootstrap), *argv], env=scoped_env(ctx, deployment),
+    env = scoped_env(ctx, deployment)
+    if engine_src is not None:
+        env['PYTHONPATH'] = str(engine_src)
+    return ctx.run([str(bootstrap), *argv], env=env,
                    timeout=timeout, allow_failure=allow_failure, cwd=ctx.cwd, umask=umask)
 
 
 CHECK_FAILED = re.compile(r'^check_failed check=([a-z][a-z0-9_]{0,40})(?:\s|$)', re.M)
 
 
-def run_orbi_check(ctx, deployment):
+def run_orbi_check(ctx, deployment, *, engine_src=None, fix=None):
     proc = orbi(ctx, deployment, 'check', '--config', str(deployment.config_path),
-                allow_failure=True)
+                allow_failure=True, engine_src=engine_src)
     if proc.returncode != 0:
         # Name only the failed checks: they come from a fixed vocabulary. The
         # reason text can hold paths or provider detail, so keep it private.
@@ -1541,11 +1547,11 @@ def run_orbi_check(ctx, deployment):
                    'inspect diagnostics privately')
         raise ControlError(
             'validation_failed', message,
-            fix='inspect and repair the partially prepared native config/provider metadata; '
+            fix=fix or 'inspect and repair the partially prepared native config/provider metadata; '
                 'rerun `/orbi setup --prepare-only` without bootstrap inputs for non-activating validation '
                 '(or run orbi check --config ' + str(deployment.config_path) + '); '
                 'use `/orbi status` to inspect scheduler state; upstream setup/install-units '
-                'are activating and are not preparation repairs', mutated=True)
+                'are activating and are not preparation repairs', mutated=engine_src is None)
     return {'step': 'validate', 'status': 'ok'}
 
 
@@ -1785,10 +1791,12 @@ def queue_evidence(ctx, repo):
     pages = 0
     listing_complete = False
     for _ in range(QUEUE_PAGE_LIMIT):
+        # `-f` sends a raw string: `-F` would turn a repository named `2048` or
+        # `true` into a JSON number or boolean and fail the String! variable.
         argv = ['api', 'graphql', '-f', 'query=' + QUEUE_QUERY,
-                '-F', 'owner=' + repo.owner, '-F', 'name=' + repo.name]
+                '-f', 'owner=' + repo.owner, '-f', 'name=' + repo.name]
         if cursor:
-            argv += ['-F', 'cursor=' + cursor]
+            argv += ['-f', 'cursor=' + cursor]
         value = github_read(ctx, argv)
         try:
             if isinstance(value, dict) and value.get('errors'):
@@ -4605,12 +4613,16 @@ def host_linux(ctx, coverage, *, bindings=None):
                 metadata.setdefault(name, {'configs': [], 'runner': False})
         # Detail listed loaded/installed units (also arbitrary names), and local
         # definitions. Only Orbi/config-evidenced units survive the output filter.
-        names = sorted(set(loaded) | set(installed) | set(metadata))
+        # An `alias` unit file is a second name for a unit already listed; `show`
+        # reports the real unit's Id for it, so it is not a unit of its own.
+        aliases = {n for n, item in installed.items() if isinstance(item, dict) and item.get('state') == 'alias'}
+        names = sorted(set(loaded) | (set(installed) - aliases) | set(metadata))
         templates = {n for n in names if n.endswith(('@.service', '@.timer'))}
         query_names = [n for n in names if n not in templates]
-        if len(query_names) > HOST_DETAIL_LIMIT:
-            host_problem(coverage, manager, f'unit detail limit {HOST_DETAIL_LIMIT}; remaining identities unobserved')
-            query_names = sorted(query_names, key=lambda n: ('orbi' not in n.lower() and n not in metadata, n))[:HOST_DETAIL_LIMIT]
+        # The same per-manager cap as the fleet refresh: a normal host has a few hundred units.
+        if len(query_names) > FLEET_CLASSIFY_LIMIT:
+            host_problem(coverage, manager, f'unit detail limit {FLEET_CLASSIFY_LIMIT}; remaining identities unobserved')
+            query_names = sorted(query_names, key=lambda n: ('orbi' not in n.lower() and n not in metadata, n))[:FLEET_CLASSIFY_LIMIT]
         # A bare template has no runtime properties; inspect its fragment instead.
         details = {name: {} for name in names if name in templates}
         failures = {}
@@ -5559,6 +5571,23 @@ def latest_release(tags):
     return tag, latest.get((tag, True)) or latest[tag, False]
 
 
+def official_release_source(ctx, directory, tag, expected):
+    """Check out the verified release engine for a non-activating preflight check.
+
+    A release can raise host prerequisites (such as the minimum gh). Checking
+    only each deployment's current engine lets the installer stop the fleet
+    and then fail validation after sync, leaving everything stopped.
+    """
+    env = {key: value for key, value in ctx.env.items() if not key.startswith('GIT_')}
+    env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT='0')
+    checkout = Path(directory) / 'engine'
+    ctx.run(['git', 'clone', '--quiet', '--depth', '1', '--branch', tag, OFFICIAL_ORIGIN, str(checkout)],
+            cwd='/', env=env, timeout=MUTATION_TIMEOUT)
+    if ctx.run(['git', '-C', str(checkout), 'rev-parse', 'HEAD'], env=env).stdout.strip() != expected:
+        fleet_refuse(f'release preview HEAD does not match the verified official release {tag}')
+    return checkout / 'src'
+
+
 def official_latest_release(ctx):
     return latest_release(official_release_tags(ctx))
 
@@ -5810,9 +5839,16 @@ def installer_fleet(ctx, *, report_progress=None):
                         row.update(status='current', engine_update='up_to_date')
                 receipt['status'] = 'completed'
                 return receipt
+            # Check each deployment with the engine it will be activated under,
+            # before any downtime, so a new release prerequisite holds the fleet.
+            preview = locks.enter_context(tempfile.TemporaryDirectory(prefix='orbi-release-'))
+            current = {'step': 'preflight_release'}
+            release_src = official_release_source(ctx, preview, tag, expected)
             for config, target in sorted(targets.items()):
-                current = {'step': 'preflight_deployment', 'config': str(config)}
-                run_orbi_check(ctx, target)
+                current = {'step': 'preflight_release', 'config': str(config)}
+                run_orbi_check(ctx, target, engine_src=release_src, fix=(
+                    f'Orbi {tag} needs a host prerequisite the failed check names (for example a newer gh); '
+                    'repair it, then rerun ./install.sh --only orbi'))
             current = {}
             if (fleet_managers(ctx) != manager_coverage
                     or fleet_recheck_key(*fleet_inventory(ctx, managers)) != fleet_recheck_key(units, targets, jobs)):

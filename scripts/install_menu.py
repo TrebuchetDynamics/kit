@@ -384,7 +384,9 @@ def pi_package(source=PI_SOURCE, binary=None, strict=False):
         return None
     for i, line in enumerate(lines):
         # Pi marks a package with a filter as `<source> (filtered)`.
-        if line.split()[:1] == [source] and i + 1 < len(lines):
+        # Pi may list the source as typed: with `.git` or a trailing slash.
+        words = line.split()
+        if words and same_pi_source(words[0], source) and i + 1 < len(lines):
             package = Path(lines[i + 1].strip())
             if package.is_dir():
                 return package
@@ -552,6 +554,11 @@ def claude_registration(output):
                 break
         else:
             contexts = [cwd]
+
+    def in_current_project(project):
+        """One rule for "this project": the resolved current folder or a parent up to the Git root."""
+        return isinstance(project, str) and Path(project).is_absolute() and Path(project).resolve() in contexts
+
     settings = [(config / 'settings.json', 'user')]
     for parent in reversed(contexts):
         settings.extend([(parent / '.claude/settings.json', 'project'),
@@ -575,7 +582,8 @@ def claude_registration(output):
             sources.append(entry.get('source') if isinstance(entry, dict) else None)
         if 'kit' in enabled:
             marketplace_hold('Claude', f'unresolved installed Kit identity in {path}')
-        if f'kit@{CLAUDE_MARKETPLACE}' in enabled:
+        # `false` is a deliberate opt-out: it must not choose a scope to install into.
+        if enabled.get(f'kit@{CLAUDE_MARKETPLACE}') is True:
             scopes.append(scope)
     known = registry_json(config / 'plugins/known_marketplaces.json')
     for name, entry in known.items():
@@ -607,7 +615,7 @@ def claude_registration(output):
             project = row.get('projectPath')
             if not isinstance(project, str) or not Path(project).is_absolute():
                 marketplace_hold('Claude', 'missing installed Kit projectPath')
-            if Path(project).resolve() not in contexts:
+            if not in_current_project(project):
                 continue
         installed.append(scope)
         identities.append({key: row.get(key) for key in ('id', 'scope', 'enabled', 'version', 'projectPath')})
@@ -655,7 +663,7 @@ def claude_registration(output):
             installed_scope = row.get('scope')
             if installed_scope not in ('user', 'project', 'local') or not isinstance(row.get('enabled'), bool):
                 marketplace_hold('Claude', 'unknown or managed replacement plugin scope')
-            if installed_scope in ('project', 'local') and row.get('projectPath') != str(cwd):
+            if installed_scope in ('project', 'local') and not in_current_project(row.get('projectPath')):
                 marketplace_hold('Claude', 'replacement affects a plugin outside the current project')
             affected_scopes.append(installed_scope)
         affected_scopes = set(affected_scopes or ['user'])
@@ -1920,7 +1928,11 @@ def choose_text(all_items, chosen, read=input, write=print):
         write('\nKit installer (all available items are checked):')
         for i, item in enumerate(all_items, 1):
             write(f"  [{'x' if item.key in chosen else ' '}] {i} {item.label:<44} {describe(item)}")
-        answer = read('Toggle numbers (e.g. 4 5), a = all, n = none, Enter = install, q = quit: ').strip().lower()
+        try:
+            answer = read('Toggle numbers (e.g. 4 5), a = all, n = none, Enter = install, q = quit: ').strip().lower()
+        except EOFError:  # Ctrl-D or closed input: cancel, as q does
+            write('')
+            return False
         if answer == '':
             return True
         if answer == 'q':

@@ -364,8 +364,10 @@ templates in its user unit directory, without changing their contents. The Orbi
 receipt lists each changed path in `repaired_unit_fragments`, even if a later check
 holds the fleet. Other writable fragments still hold the refresh; verify their
 binding and owner before applying the reported permission fix. The installer checks
-the current exact engine pin and runs `orbi check` before any stop, then validates
-the new pin and runs the check again before activation.
+the current exact engine pin, then runs `orbi check` with the newest release's engine
+before any stop, so a prerequisite that release adds (such as a newer `gh`) holds the
+fleet instead of leaving it stopped. It validates the new pin and runs the check again
+before activation.
 
 It disables/stops verified triggers and cancels owned queued starts before stopping
 owned services through systemd, without a natural-drain wait. After proving fleet
