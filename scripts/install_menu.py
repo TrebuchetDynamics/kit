@@ -1983,6 +1983,9 @@ def restart_services(output, observations=None, settled=None):
         return '; '.join(reasons) or 'no complete changed payloads; no service restart requests'
     ctl = os.environ.get('KIT_SYSTEMCTL', 'systemctl')
     if platform.system() != 'Linux' or not shutil.which(ctl):
+        if settled is not None:
+            settled.update(key for key, row in candidates.items()
+                           if row['change'] == 'changed' and row['status'] != 'failed')
         return '; '.join(reasons + ['service restarts unavailable (requires Linux user systemd)'])
     listed = subprocess.run(
         [ctl, '--user', 'list-units', '--type=service', '--state=active',
