@@ -3170,7 +3170,7 @@ def engine_track_replacement(path, track):
                          re.MULTILINE)
     if len(pattern.findall(text)) == 1:
         replacement = pattern.sub(lambda match: match[1] + (
-            toml_literal(track) if match[2] == '"' else "'" + track + "'"), text, count=1)
+            json.dumps(track) if match[2] == '"' else "'" + track + "'"), text, count=1)
         try:
             previous = tomllib.loads(text).get('engine_source_track')
             # If the value is already right, do not change a lookalike elsewhere.

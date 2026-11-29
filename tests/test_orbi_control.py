@@ -1204,13 +1204,12 @@ class FirstDeploymentTests(unittest.TestCase):
                         '--pi-model', 'gpt-6.1-sol', '--pi-thinking', 'high', '--allow-metered']
 
     def test_setup_writes_a_config_toml_accepts_for_an_emoji_path(self):
-        h = Harness(Path(self.tmp.name) / 'repo-😀')
-        catalog = h.home / 'models.json'
-        catalog.write_text(json.dumps(self.metadata))
-        code, doc, err = h.run('setup', options=['--pi-providers', str(catalog), *self.options[2:]])
+        h = self.h
+        h.repo = h.repo.rename(h.root / 'repo-😀')
+        h.rules()
+        code, doc, err = h.run('setup', options=self.options)
         self.assertEqual(code, 0, (doc, err))
         config = tomllib.loads((h.deploy / 'orbi.toml').read_text(encoding='utf-8'))
-        self.assertIn('repo-😀', config['repo_dir'])
         self.assertEqual(config['repo_dir'], str(h.repo))
 
     def test_setup_drops_empty_and_relative_caller_path_entries(self):
