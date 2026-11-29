@@ -331,7 +331,7 @@ _tx_completion() {
   local -a commands aliases alias_commands
   commands=(\${(f)"\$(${command_name} __complete_commands 2>/dev/null)"})
   aliases=(\${(f)"\$(${command_name} __complete_aliases 2>/dev/null)"})
-  alias_commands=($(${command_name} __complete_alias_commands 2>/dev/null))
+  alias_commands=(\${(f)"\$(${command_name} __complete_alias_commands 2>/dev/null)"})
   if (( CURRENT == 2 )); then
     _describe 'tx commands' commands
     _describe 'tx aliases' aliases
