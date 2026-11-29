@@ -404,6 +404,34 @@ class Check(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
                 self.assertNotIn('CHECK', result.stdout)
 
+    def test_name_filter_allows_unmatched_module(self):
+        self.sleeper('tests/test_matching.py', 0, 'chosen')
+        self.sleeper('tests/test_other.py', 0, 'other')
+        result = self.run_check('tests/test_matching.py', 'tests/test_other.py', '-k', 'chosen')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('OUTPUT-chosen', result.stdout)
+        self.assertNotIn('OUTPUT-other', result.stdout)
+
+    def test_name_filter_preserves_setup_errors(self):
+        self.write('tests/test_setup.py', '''import unittest
+class Check(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        raise RuntimeError('setup failed')
+
+    def test_chosen(self):
+        pass
+''')
+        result = self.run_check('tests/test_setup.py', '-k', 'chosen')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('RuntimeError: setup failed', result.stdout)
+
+    def test_empty_module_fails_without_name_filter(self):
+        self.write('tests/test_empty.py', 'import unittest\n')
+        result = self.run_check('tests/test_empty.py')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('NO TESTS RAN', result.stdout)
+
     def test_shards_run_inherited_methods_once(self):
         self.write('tests/test_inherited.py', '''import unittest
 class A(unittest.TestCase):
