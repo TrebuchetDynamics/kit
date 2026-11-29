@@ -221,7 +221,7 @@ Do not serve one repository from multiple deployments or machines.
 
 ### Kit lifecycle skill
 
-Use [`/orbi [status|version|setup|start|update|stop|prune|help]`](../skills/orbi/SKILL.md)
+Use [`/orbi [status|version|setup|start|update|stop|prune|now|help]`](../skills/orbi/SKILL.md)
 to inspect or manage deployments. `/orbi status all [--work] [--verbose|--json]`
 summarizes observable local deployments and GitHub API budget from any directory,
 without repo/config selectors. GitHub access is not required for the local inventory;

@@ -169,7 +169,7 @@ refresh and activation of verified local Linux deployments. Use `--skip orbi` to
 leave them untouched, including when paused. Activation requires verified unit and
 file ownership, a validated release pin and a passing `orbi check`.
 
-Use `/orbi [status|version|setup|start|update|stop|prune|help]` in Pi, `/kit:orbi` in Claude
+Use `/orbi [status|version|setup|start|update|stop|prune|now|help]` in Pi, `/kit:orbi` in Claude
 Code, or `$kit:orbi` in Codex. The [Orbi skill](skills/orbi/SKILL.md) provides:
 
 | Action | Effect and boundary |
@@ -183,6 +183,7 @@ Code, or `$kit:orbi` in Codex. The [Orbi skill](skills/orbi/SKILL.md) provides:
 | `update` | Plain `update` authorizes maintenance and activation, even after an earlier `stop`. Disable owned timers, cancel queued starts and stop owned workers, then pin and validate the newest official release before starting scheduling. `update --stop` updates and leaves scheduling stopped. It is not `/update-kit`. |
 | `stop` | Disable owned timers, cancel queued starts and stop owned workers through systemd. Report `stopped` after verified inactivity. |
 | `prune` | On Linux, preview verified finished Orbi task worktrees and stale unloaded user unit templates. Use `prune --apply` to remove candidates. See [prune safety checks](skills/orbi/references/lifecycle.md#prune). |
+| `now [#N]` | This session claims the issue Orbi would take next (or issue N), implements it on Orbi's delivery branch and opens its PR, then hands the PR to Orbi for independent review and merge. `now --dry-run` shows the issue only. See [session delivery](skills/orbi/references/now.md). |
 
 Linux supports lifecycle changes. macOS supports status, version and help only.
 Never run bare `orbi` to inspect: it runs a Runner tick, not status.
@@ -330,7 +331,8 @@ The `orbi` CLI is brought to the newest official stable release of
 with `uv` and Python 3.14 (`uv` and Git must be installed first).
 With existing deployments on Linux, selecting Orbi stops verified local systemd
 work without waiting for a natural drain, pins and checks the newest stable
-release, and restores scheduling, even for paused or already-current deployments.
+release, and restores scheduling, even for paused deployments. When every deployment
+is already current with its timers on, it changes nothing and running workers continue.
 The install command authorizes that restart. Incomplete coverage or ownership
 holds the Orbi component before downtime; macOS does not refresh deployments.
 With no deployment, Kit keeps a working CLI or bootstraps it without setup.
