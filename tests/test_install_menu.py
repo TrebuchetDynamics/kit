@@ -914,6 +914,16 @@ fi'''
         self.assertEqual(self.calls('pi-bolt install'), [f'pi-bolt install {NEW}'])
         self.assertEqual(self.calls('pi-bolt update'), [f'pi-bolt update {NEW}'])
 
+    def test_pi_row_leads_with_the_skills_pi_now_has(self):
+        package = self.installed_package()
+        shipped = len([p for p in (ROOT / 'adapters/skills').iterdir() if (p / 'SKILL.md').is_file()])
+        result = self.install('--only', 'pi')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = result.stdout.split('\nSummary:', 1)[1]
+        row = next(line for line in summary.splitlines() if line.startswith('  pi '))
+        self.assertRegex(row, rf'^  pi\s+installed {shipped} skills in {re.escape(str(package))} '
+                              rf'\(pi-bolt update {re.escape(NEW)}\) — (updated|already current)$')
+
     def test_pi_destination_version_probe_is_bounded_and_actionable(self):
         with patch.object(install_menu.subprocess, 'run',
                           side_effect=subprocess.TimeoutExpired('/fake/pi-bolt', 30)) as run:
