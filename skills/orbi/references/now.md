@@ -95,9 +95,14 @@ If the session stops between claim and handoff, the issue stays
 
 ## Boundaries
 
-- One writer per issue: never claim an issue with an Orbi or session owner, an
-  open native blocker, an existing delivery branch, or a hold label
-  (`ai-blocked`, `ai-epic`, `ai-planning` and the other delivery states).
-- No review, approval or merge of the session's own PR. No change to scheduling,
-  units or deployments: `now` is not `start` or `update`.
-- Release, content-only and ops tasks stay with Orbi.
+- One writer per issue: claim only an unowned `ai-ready` issue with no open
+  native blocker, no delivery branch and no hold label (`ai-blocked`, `ai-epic`,
+  `ai-planning` and the other delivery states).
+- The session writes only its delivery: the `orbi-now-N` branch, its push to the
+  delivery branch, and one PR per issue. Orbi reviews, approves and merges it.
+- Scheduling, units and deployments stay as they are: `now` is not `start` or
+  `update`. Release, content-only and ops tasks stay with Orbi.
+
+**Done when:** the loop stopped for a stated reason (empty queue, `--max`, the
+user, or one `#N`) and every issue this run claimed is `handed_off` or
+`released`, with its PR link and checks in the receipt.
