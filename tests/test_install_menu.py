@@ -3968,6 +3968,39 @@ def restart_services(output, observations=None, settled=None):
     def events(self):
         return [json.loads(line) for line in self.trace.read_text().splitlines()]
 
+    def test_live_writer_allows_stash_after_recorded_files_are_clean(self):
+        self.installer_fixture()
+        (self.other / 'f').write_text('upstream advanced')
+        self.run_git('git', '-C', str(self.other), 'commit', '-qam', 'advance')
+        self.run_git('git', '-C', str(self.other), 'push', '-q')
+        (self.clone / 'g').write_text('writer edit\n')
+        (self.clone / 'untracked').write_text('unrelated edit\n')
+        # This test process stays alive while the installer runs as a child.
+        _, started, _ = checkout_lock.process(os.getpid())
+        checkout_lock.write(self.clone / '.git', {'session': 'fixture-writer', 'pid': os.getpid(),
+                                                   'started': started, 'files': ['g'],
+                                                   'touched': time.time() - checkout_lock.GRACE - 1})
+        before = (self.head(self.clone), self.stashes(), self.git('status', '--porcelain'))
+        args = ('update', '--only', 'tx', '--quiet')
+        blocked = self.entry(*args)
+        self.assertEqual(blocked.returncode, 1, blocked.stdout + blocked.stderr)
+        self.assertIn("interactive writer session 'fixture-writer' holds the checkout", blocked.stdout)
+        self.assertIn('retry with --no-pull', blocked.stdout)
+        self.assertEqual((self.head(self.clone), self.stashes(), self.git('status', '--porcelain')), before)
+        self.assertEqual([event[0] for event in self.events()], ['load'])
+
+        self.git('restore', 'g')
+        self.trace.write_text('')
+        result = self.entry(*args)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        saved, = self.stashes()
+        self.assertIn(f'Kept local changes in Kit installer stash {saved}', result.stdout)
+        self.assertEqual(self.git('show', f'{saved}^3:untracked'), 'unrelated edit')
+        self.assertEqual(self.head(self.clone), self.head(self.other))
+        self.assertEqual(self.git('status', '--porcelain'), '')
+        self.assertIn('Summary:', result.stdout)
+        self.assertEqual([event[0] for event in self.events()], ['load', 'load', 'component', 'restart'])
+
     def test_stash_report_is_silent_without_installer_stashes(self):
         self.installer_fixture()
         clean = self.entry('--only', 'tx', '--quiet')

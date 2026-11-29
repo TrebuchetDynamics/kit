@@ -2585,7 +2585,8 @@ def pull_checkout(root, write=print, run=subprocess.run, before_change=None):
             sys.dont_write_bytecode = previous_bytecode
         common = read('rev-parse', '--path-format=absolute', '--git-common-dir')
         writer = checkout_lock.read(common)
-        if writer and writer.get('pid') != os.getpid() and not checkout_lock.dead_owner(writer):
+        if (writer and writer.get('pid') != os.getpid()
+                and not checkout_lock.passed_on(writer, root, time.time())):
             raise RuntimeError(f'cannot stash local edits: interactive writer session {writer["session"]!r} '
                                'holds the checkout; wait for the session to finish, have the holder commit '
                                'the edits, or retry with --no-pull')
