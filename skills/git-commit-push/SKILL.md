@@ -393,7 +393,7 @@ report; these three commands are the whole interface.
 ```sh
 python3 "<skill-dir>/scripts/worktree_sweep.py" .                     # read-only inventory
 python3 "<skill-dir>/scripts/worktree_sweep.py" . --apply             # merge finished, clean ones
-python3 "<skill-dir>/scripts/worktree_sweep.py" . --apply --remove    # then close them out
+python3 "<skill-dir>/scripts/worktree_sweep.py" . --apply --remove --closeout <helper>  # then close them out
 ```
 
 A merge candidate needs released ownership, completed eligible scope, required gates,
@@ -402,7 +402,8 @@ not eligible, even in a clean idle worktree; its coordinator retains delivery.
 Read-only inventory is allowed; do not run `--apply` on an unfiltered inventory
 that includes owned/unknown worktrees. The
 sweep never commits, stashes, resets, rebases or discards another writer's work: a dirty
-worktree is reported for its owner, or archived with `worktree_closeout.py --archive`.
+worktree is reported for its owner. `--remove` needs an existing
+[closeout helper](references/worktree-closeout.md); Kit bundles none.
 Detached release checkouts and locked worktrees stay untouched. After the batch, re-run
 the repository check on the merged tree, and report a conflict as `Merge pending` for
 that branch while the rest continue.
