@@ -3760,7 +3760,8 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
 
         def preserve_scheduling(snapshot):
             state = fleet_scheduling(target, snapshot)
-            fleet_row['scheduling_before'] = state
+            if fleet_row is not None:
+                fleet_row['scheduling_before'] = state
             if state not in {'running', 'stopped'}:
                 raise ControlError('scheduling_unverified', 'cannot preserve mixed or unknown timer scheduling',
                                    fix='inspect enabled/active timers with /orbi status before updating',
@@ -3770,7 +3771,8 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
                 require_start_config_binding(target)
 
         snapshot = update_observation(ctx, target)
-        if fleet:
+        # `set` changes configuration, not scheduling: a stopped deployment stays stopped.
+        if fleet or setting:
             preserve_scheduling(snapshot)
         if args.dry_run:
             return {'action': 'update', 'platform': ctx.platform, 'status': 'planned',
@@ -3841,6 +3843,8 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
             evidence = prerequisites(ctx, candidate, action=action, provider=provider,
                                      allow_bootstrap_install=False)
             snapshot = update_observation(ctx, target)
+            if setting:
+                preserve_scheduling(snapshot)
             if fleet:
                 preserve_scheduling(snapshot)
                 old = engine_summary(ctx, target, locked_source, include_bootstrap=False)

@@ -7453,6 +7453,23 @@ class SetTests(unittest.TestCase):
         self.assertIn(['check', '--config', str(config)], calls)
         self.assert_a_unchanged()
 
+    def test_set_keeps_a_stopped_deployment_stopped(self):
+        PauseUpdateTests.pause_rules(self, timers={1: 'inactive'}, enabled={1: False})
+        code, doc, err = self.set_command('kit', 'slots', 1)
+        self.assertEqual(code, 0, (doc, err))
+        self.assertFalse(doc['activated'])
+        self.assertEqual(doc['scheduler_confirmation'], 'stopped')
+        argvs = [call['argv'] for call in self.h.calls() if call['tool'] == 'systemctl']
+        self.assertFalse([argv for argv in argvs if 'enable' in argv or 'start' in argv], argvs)
+
+    def test_set_restarts_a_running_deployment(self):
+        PauseUpdateTests.pause_rules(self, timers={1: 'active'}, enabled={1: True},
+                                     extra=self.h.enable_timer_rules(f'{self.prefix}@1.timer'))
+        code, doc, err = self.set_command('kit', 'slots', 1)
+        self.assertEqual(code, 0, (doc, err))
+        self.assertTrue(doc['activated'])
+        self.assertEqual(doc['scheduler_confirmation'], 'enabled_active')
+
     def test_model_change_drains_under_lock_then_checks_the_saved_selection(self):
         config = self.h.deploy / 'orbi.toml'
         config.write_bytes(config.read_bytes() + b'\n[unrelated]\npi_model = "nested"\n')

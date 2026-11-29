@@ -268,8 +268,9 @@ Like `update --wait`, `set` pauses owned timers and gives workers up to 30 minut
 to finish without stopping them. If they don't finish, scheduling stays paused and
 the config is unchanged. Under the same lifecycle lock, the helper saves the old
 config as `orbi.toml.bak-<UTC timestamp>` beside the config before replacing it
-atomically. It validates the new config and starts only its configured timers,
-without syncing or changing the engine pin. The receipt shows old and new values
+atomically. It validates the new config and, if scheduling was running, starts only
+its configured timers, without syncing or changing the engine pin. A stopped
+deployment stays stopped; mixed or unknown scheduling is refused. The receipt shows old and new values
 and the backup path. If applying fails after the write, preserve the backup and
 inspect the failed step before retrying; there is no automatic rollback.
 
