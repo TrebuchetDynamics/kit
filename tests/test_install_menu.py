@@ -5,6 +5,7 @@ Orbi runs against a fake systemd fleet; no real host CLI, unit or network is tou
 import contextlib
 import errno
 import fcntl
+import hashlib
 import io
 import json
 import os
@@ -40,6 +41,17 @@ def orbi_uv(head=ORBI_HEAD):
 
 ORBI_UV = orbi_uv()
 # The fixture's root account is uid 0 (a system account) unless the suite itself runs as root.
+LADYBIRD_VERSION = '3.4.5'  # any release; the installer follows the index
+# `--appimage-extract` unpacks two launchers; each logs its call and reports its version.
+LADYBIRD_APPIMAGE = '''#!/bin/sh
+echo "appimage $*" >> "$FAKE_LOG"
+[ "$1" = --appimage-extract ] || exit 2
+mkdir -p squashfs-root/usr/bin
+for name in Ladybird WebDriver; do
+  printf '#!/bin/sh\\necho "%s $*" >> "$FAKE_LOG"\\necho "Version VERSION"\\n' "$name" > squashfs-root/usr/bin/$name
+  chmod 755 squashfs-root/usr/bin/$name
+done
+'''
 ROOT_ACCOUNT = '1 system account' if os.getuid() else 'root'
 
 # A fake Pi-Bolt: `pi-bolt list` reads installed sources from a file; install, update and remove edit it,
@@ -199,6 +211,14 @@ if args[-1].startswith('https://api.github.com/repos/opensec-git/Pi-Bolt/release
     dest = pathlib.Path(args[args.index('--output') + 1])
     dest.write_text((pathlib.Path(os.environ['FAKE_HOME']) / 'release.json').read_text())
     raise SystemExit(0)
+if args[-1].startswith('https://download.ladybird.org/'):
+    if os.environ.get('FAKE_LADYBIRD_FAIL'):
+        print('ladybird download unavailable', file=sys.stderr)
+        raise SystemExit(22)
+    source = 'ladybird-releases.json' if args[-1].endswith('/releases.json') else 'ladybird.AppImage'
+    dest = pathlib.Path(args[args.index('--output') + 1])
+    shutil.copyfile(pathlib.Path(os.environ['FAKE_HOME']) / source, dest)
+    raise SystemExit(0)
 if args[-1] != 'https://pi-bolt.opensec.in/install.sh':
     raise SystemExit('unexpected network request (stock Pi downloads forbidden)')
 dest = pathlib.Path(args[args.index('--output') + 1])
@@ -209,6 +229,7 @@ if os.environ.get('PI_BOLT_FIXTURE_STAGE') == 'download-empty':
     dest.write_bytes(b'')
 ''')
         (self.home / 'release.json').write_text(json.dumps({'tag_name': 'bolt-v1.4.0', 'draft': False, 'prerelease': False}))
+        self.ladybird_release(LADYBIRD_VERSION)
         self.fake('systemctl', LOGGING)
         self.fake('getent', '#!/bin/sh\nexit 0\n')
         self.claude_host()
@@ -227,6 +248,20 @@ if os.environ.get('PI_BOLT_FIXTURE_STAGE') == 'download-empty':
         destination = patch.object(install_menu, 'BIN', self.home / '.local/bin')
         destination.start()
         self.addCleanup(destination.stop)
+
+    def ladybird_release(self, version, sha256=None):
+        """Publish a fake AppImage that unpacks a Ladybird reporting this version."""
+        image = self.home / 'ladybird.AppImage'
+        image.write_text(LADYBIRD_APPIMAGE.replace('VERSION', version))
+        image.chmod(0o755)
+        data = image.read_bytes()
+        downloads = [{'platform': 'Linux', 'architecture': arch, 'name': f'ladybird-{version}-Linux-{arch}.AppImage',
+                      'url': f'https://download.ladybird.org/linux/{version}/ladybird-{version}-Linux-{arch}.AppImage',
+                      'size': len(data), 'sha256': sha256 or hashlib.sha256(data).hexdigest()}
+                     for arch in ('x86_64', 'aarch64')]
+        (self.home / 'ladybird-releases.json').write_text(json.dumps({'format': 1, 'releases': [
+            {'version': version, 'downloads': downloads},
+            {'version': '1.0.0', 'downloads': []}]}))
 
     def fake(self, name, body):
         path = self.bin / name
@@ -865,7 +900,7 @@ fi'''
         result = self.install('--full', '--skip', 'pi-bolt')
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertRegex(result.stdout, r'pi\s+failed')
-        self.assertFalse(self.calls('curl'))
+        self.assertFalse([call for call in self.calls('curl') if 'download.ladybird.org' not in call])
 
     def test_pi_package_uses_only_selected_destination_and_never_stock_pi(self):
         self.fake('pi', LOGGING + 'echo "stock Pi must not run" >&2; exit 97\n')
@@ -1377,6 +1412,58 @@ exit 23
         self.assertIn('completion kept', verbose)
         self.assertIn('checked; contents unchanged', verbose)
 
+    def ladybird_row(self, result):
+        summary = result.stdout.split('\nSummary:', 1)[1]
+        return next(line for line in summary.splitlines() if line.startswith('  ladybird '))
+
+    @unittest.skipUnless(install_menu.ladybird_arch(), 'Ladybird ships AppImages for Linux x86-64 and ARM64 only')
+    def test_ladybird_installs_the_newest_verified_release_and_follows_new_ones(self):
+        browser, driver = self.home / '.local/bin/ladybird', self.home / '.local/bin/ladybird-driver'
+        store = self.home / '.local/share/kit/ladybird'
+        first = self.install('--only', 'ladybird')
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        self.assertRegex(self.ladybird_row(first), rf'installed .*ladybird: Ladybird {LADYBIRD_VERSION} — updated')
+        self.assertEqual(os.readlink(browser), str(store / LADYBIRD_VERSION / 'usr/bin/Ladybird'))
+        self.assertEqual(os.readlink(driver), str(store / LADYBIRD_VERSION / 'usr/bin/WebDriver'))
+        self.assertEqual(self.calls('appimage'), ['appimage --appimage-extract'])
+
+        again = self.install('--only', 'ladybird')
+        self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+        self.assertTrue(self.ladybird_row(again).endswith('— already current'), self.ladybird_row(again))
+        self.assertEqual(len(self.calls('appimage')), 1)  # the index was read; nothing was downloaded
+        self.assertEqual(len(self.calls('curl --disable')), 3)
+
+        self.ladybird_release('3.4.6')
+        newer = self.install('--only', 'ladybird')
+        self.assertEqual(newer.returncode, 0, newer.stdout + newer.stderr)
+        self.assertIn(f'Ladybird 3.4.6 (was {LADYBIRD_VERSION})', newer.stdout)
+        self.assertEqual(os.readlink(browser), str(store / '3.4.6/usr/bin/Ladybird'))
+        self.assertEqual(sorted(p.name for p in store.iterdir()), ['3.4.6'])  # only the linked one is kept
+
+    @unittest.skipUnless(install_menu.ladybird_arch(), 'Ladybird ships AppImages for Linux x86-64 and ARM64 only')
+    def test_ladybird_rejects_a_download_that_does_not_match_the_index(self):
+        self.ladybird_release(LADYBIRD_VERSION, sha256='0' * 64)
+        result = self.install('--only', 'ladybird')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertRegex(self.ladybird_row(result), r'failed .*does not match the size and SHA-256')
+        self.assertEqual(self.calls('appimage'), [])  # never run
+        self.assertFalse(os.path.lexists(self.home / '.local/bin/ladybird'))
+        self.assertEqual([p.name for p in (self.home / '.local/share/kit/ladybird').iterdir()], [])
+
+    @unittest.skipUnless(install_menu.ladybird_arch(), 'Ladybird ships AppImages for Linux x86-64 and ARM64 only')
+    def test_ladybird_keeps_the_install_when_the_release_check_fails_and_backs_up_foreign_files(self):
+        browser = self.home / '.local/bin/ladybird'
+        browser.write_text('#!/bin/sh\necho mine\n')
+        self.assertEqual(self.install('--only', 'ladybird').returncode, 0)
+        backups = list((self.home / '.local/state/kit/backups').glob('ladybird.bak*'))
+        self.assertEqual([p.read_text() for p in backups], ['#!/bin/sh\necho mine\n'])
+        installed = os.readlink(browser)
+        failed = self.install('--only', 'ladybird', env={'FAKE_LADYBIRD_FAIL': '1'})
+        self.assertEqual(failed.returncode, 1, failed.stdout + failed.stderr)
+        self.assertIn('Ladybird release check failed', failed.stdout)
+        self.assertIn('retry ./install.sh --only ladybird', failed.stdout)
+        self.assertEqual(os.readlink(browser), installed)
+
     def test_hermes_is_no_longer_an_item(self):
         for flag in ('--only', '--skip'):
             result = self.install(flag, 'hermes,tx')
@@ -1811,7 +1898,7 @@ Path.stat = stat
                                 capture_output=True, text=True, timeout=120)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         progress, summary = result.stdout.split('\nSummary:', 1)
-        _, heading, stage = progress.partition('\n[6/6] Orbi host deployment refresh / CLI bootstrap\n')
+        _, heading, stage = progress.partition('\n[7/7] Orbi host deployment refresh / CLI bootstrap\n')
         self.assertTrue(heading, progress)
         self.assertEqual([line.split() for line in stage.splitlines() if ' started (' in line], [
             ['mobile-app', 'started', '(updated),', '3', 'slots'],
@@ -3084,7 +3171,7 @@ fi
                 expected = b''.join((json.dumps({'item': key, 'status': status, 'exit': code}) + '\n').encode()
                                     for key, status, code in [
                                         ('pi-bolt', 'skipped', None), ('pi', 'skipped', None),
-                                        ('tx', 'skipped', None),
+                                        ('tx', 'skipped', None), ('ladybird', 'skipped', None),
                                         ('claude', 'installed', 0), ('codex', 'skipped', None),
                                         ('orbi', 'skipped', None), ('services', 'installed', 0)])
                 self.assertEqual(b''.join((json.dumps({k: row[k] for k in ('item', 'status', 'exit')}) + '\n').encode()
@@ -3190,7 +3277,7 @@ fi
     def test_full_selects_all_hosts_and_bundled_skills(self):
         result = self.install('--full', '--dry-run')
         self.assertEqual(result.returncode, 0, result.stderr)
-        for key in ('pi', 'tx', 'claude', 'codex', 'orbi'):
+        for key in ('pi', 'tx', 'ladybird', 'claude', 'codex', 'orbi'):
             self.assertRegex(result.stdout, rf'{key}\s+planned')
         self.assertIn('codex plugin add kit@kit-marketplace', result.stdout)
         self.assertEqual(self.calls('codex'), [])
