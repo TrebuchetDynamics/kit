@@ -1697,7 +1697,11 @@ case "$1" in
     touch "$(dirname "$3")/sync-attempted"
     if [[ "$3" == "$INTERRUPT_INSTALLER" ]]; then kill -TERM "$PPID"; fi
     test "$3" != "$FAIL_SYNC" ;;
-  check) test "$3" != "$FAIL_PREFLIGHT" &&
+  check) if [[ "$3" == "$FAIL_RELEASE_CHECK" ]] &&
+            [[ "$PYTHONPATH" != "$(dirname "$3")/src" || -e "$(dirname "$3")/sync-attempted" ]]; then
+      exit 1  # the newest release has a prerequisite the host does not meet
+    fi
+    test "$3" != "$FAIL_PREFLIGHT" &&
     {{ test "$3" != "$FAIL_CHECK" || test ! -e "$(dirname "$3")/sync-attempted"; }} ;;
   *) exit 99 ;;
 esac
@@ -1750,6 +1754,11 @@ esac
         self.fake('git', LOGGING + f'''
 if [[ $1 == ls-remote ]]; then
     printf '{old}\\trefs/tags/v1.2.2\\n{old}\\trefs/tags/v1.2.3\\n{head}\\trefs/tags/v1.2.3^{{}}\\n{old}\\trefs/tags/v9.0.0-rc.1\\n'
+    exit 0
+fi
+if [[ $1 == clone ]]; then
+    [[ " $* " == *" --branch v1.2.3 https://github.com/orbi-build/orbi "* ]] || exit 96
+    mkdir -p "${{@: -1}}/src" && echo {head} > "${{@: -1}}/head"
     exit 0
 fi
 if [[ $1 == rev-parse && $2 == --local-env-vars ]]; then
@@ -2219,10 +2228,27 @@ Path.stat = stat
         result = self.install('--only', 'orbi', env={'FAIL_PREFLIGHT': config})
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         progress, summary = result.stdout.split('\nSummary:', 1)
-        self.assertIn(config + ' preflight_deployment: orbi check failed', progress)
+        self.assertIn(config + ' preflight_release: orbi check failed', progress)
         self.assertIn('./install.sh --skip orbi', progress)
         self.assertRegex(summary, r'orbi\s+failed\s+Orbi fleet held: 1 untouched, 1 failed')
-        self.assertNotIn('preflight_deployment', summary)
+        self.assertNotIn('preflight_release', summary)
+        self.assertEqual(state.read_bytes(), original)
+        self.assertEqual(self.calls('orbi sync-engine-source'), [])
+        self.assertFalse(any(f'--no-ask-password {verb} ' in call for call in self.calls('systemctl')
+                             for verb in ('stop', 'disable', 'cancel', 'start', 'enable')))
+
+    def test_orbi_holds_before_downtime_if_the_newest_release_fails_check(self):
+        # A release can raise a host prerequisite (for example the minimum gh).
+        # Check the release engine before stopping anything, not only after sync.
+        _, state, _ = self.orbi_fleet_fixture()
+        original = state.read_bytes()
+        config = str(self.home / 'working/orbi.toml')
+        result = self.install('--only', 'orbi', env={'FAIL_RELEASE_CHECK': config})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        progress, summary = result.stdout.split('\nSummary:', 1)
+        self.assertIn(config + ' preflight_release: orbi check failed', progress)
+        self.assertIn('v1.2.3', progress)
+        self.assertRegex(summary, r'orbi\s+failed\s+Orbi fleet held: 1 untouched, 1 failed')
         self.assertEqual(state.read_bytes(), original)
         self.assertEqual(self.calls('orbi sync-engine-source'), [])
         self.assertFalse(any(f'--no-ask-password {verb} ' in call for call in self.calls('systemctl')
