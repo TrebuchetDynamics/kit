@@ -4884,8 +4884,8 @@ class FleetManager:
         return proc.stdout
 
 
-def fleet_refuse(message):
-    raise ControlError('installer_fleet_hold', message)
+def fleet_refuse(message, *, fix=None):
+    raise ControlError('installer_fleet_hold', message, fix=fix)
 
 
 def fleet_managers(ctx):
@@ -5509,17 +5509,24 @@ def fleet_check_permissions(ctx, units, jobs):
             fleet_refuse('system: noninteractive write access denied for ' + ' '.join((action, *details)))
 
 
-def official_latest_release(ctx):
+RELEASE_VERSION = r'v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)'
+
+
+def official_release_tags(ctx):
     # Resolve official tags independently of checkout Git config and URL rewrites.
     env = {key: value for key, value in ctx.env.items() if not key.startswith('GIT_')}
     env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT='0')
     refs = ctx.run(['git', 'ls-remote', '--tags', OFFICIAL_ORIGIN, 'refs/tags/v*'], cwd='/', env=env).stdout
     tags = {}
     for line in refs.splitlines():
-        match = re.fullmatch(r'([0-9a-f]{40})\trefs/tags/(v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\+[a-zA-Z0-9.-]+)?)(\^\{\})?', line)
+        match = re.fullmatch(r'([0-9a-f]{40})\trefs/tags/(' + RELEASE_VERSION + r'(?:\+[a-zA-Z0-9.-]+)?)(\^\{\})?', line)
         if match:
             head, tag, major, minor, patch, peeled = match.groups()
             tags.setdefault((int(major), int(minor), int(patch)), {})[tag, bool(peeled)] = head
+    return tags
+
+
+def latest_release(tags):
     if not tags:
         raise ControlError('release_unverified', 'cannot resolve an official stable Orbi release')
     latest = tags[max(tags)]
@@ -5531,6 +5538,10 @@ def official_latest_release(ctx):
         raise ControlError('release_unverified',
                            f'{tag}: newest official stable tag is not supported by the engine tag selector')
     return tag, latest.get((tag, True)) or latest[tag, False]
+
+
+def official_latest_release(ctx):
+    return latest_release(official_release_tags(ctx))
 
 
 def require_engine_checkout(ctx, target, *, source_repo):
@@ -5559,17 +5570,8 @@ def require_engine_checkout(ctx, target, *, source_repo):
     file_identity(git_dir)
 
 
-RELEASE_TRACK = re.compile(r'tag:v([0-9]+)\.([0-9]+)\.([0-9]+)')
-
-
-def stranded_release_track(pin, current):
-    """True for a stable release tag track no newer than the release this refresh applies."""
-    left, right = RELEASE_TRACK.fullmatch(pin or ''), RELEASE_TRACK.fullmatch(current or '')
-    return bool(left and right) and tuple(map(int, left.groups())) <= tuple(map(int, right.groups()))
-
-
-def fleet_preflight_target(ctx, target, *, resume_track=None, check=True):
-    """resume_track: the release track an interrupted refresh left in the config."""
+def fleet_preflight_target(ctx, target, *, resume_tracks=(), check=True):
+    """resume_tracks: official tag tracks an interrupted refresh could have left behind."""
     validate_deployment_paths(target)
     identities = setup_file_identities(target)
     if len(target.source_repos) != 1 or not target.deploy_home.is_dir():
@@ -5585,16 +5587,17 @@ def fleet_preflight_target(ctx, target, *, resume_track=None, check=True):
         fleet_refuse(f'{target.config_path}: deployment files are not writable')
     # Test the exact rewrite without touching the config.
     engine_track_replacement(target.config_path, 'tag:installer-preflight')
-    if resume_track is not None and stranded_release_track(target.pin, resume_track):
-        # A previous refresh set a release track, then stopped before pinning the
-        # synced commit (for example a transient fetch failure). A newer release
-        # may have appeared since. This refresh re-syncs to the newest release and
-        # pins its commit, so resume it.
+    if target.pin in resume_tracks:
+        # A failed refresh may have left the current or an older official tag
+        # before pinning HEAD. Re-sync to the newest release and pin its commit.
         source = {'head': checkout_head(ctx, target)}
     else:
         source = require_source(ctx, target)
         if source['state'] != 'verified':
-            fleet_refuse(f'{target.config_path}: current engine is not pinned to its exact checkout commit')
+            fix = None
+            if re.fullmatch('tag:' + RELEASE_VERSION, target.pin):
+                fix = 'Run /orbi update --config ' + shlex.quote(str(target.config_path))
+            fleet_refuse(f'{target.config_path}: current engine is not pinned to its exact checkout commit', fix=fix)
     if not re.fullmatch(r'[0-9a-f]{40}', source['head'] or ''):
         fleet_refuse(f'{target.config_path}: current engine is not pinned to its exact checkout commit')
     require_clean_checkout(ctx, target)
@@ -5736,7 +5739,9 @@ def installer_fleet(ctx, *, report_progress=None):
                     for u in units):
                 fleet_refuse(f'{config}: no verified scheduling or persistent worker to restore')
         fleet_check_permissions(ctx, units, jobs)
-        tag, expected = official_latest_release(ctx)
+        release_tags = official_release_tags(ctx)
+        tag, expected = latest_release(release_tags)
+        resume_tracks = {f'tag:{name}' for refs in release_tags.values() for name, _ in refs if '+' not in name}
         receipt['release'] = {'tag': tag, 'head': expected}
 
         def verify_head(head):
@@ -5749,7 +5754,7 @@ def installer_fleet(ctx, *, report_progress=None):
             before = {}
             for config, target in sorted(targets.items()):
                 current = {'step': 'preflight_deployment', 'config': str(config)}
-                before[config] = fleet_preflight_target(ctx, target, resume_track=f'tag:{tag}', check=False)
+                before[config] = fleet_preflight_target(ctx, target, resume_tracks=resume_tracks, check=False)
             current = {}
             if all(fleet_current(target, before[config][1], expected,
                                  [unit for unit in units if unit.config == config])

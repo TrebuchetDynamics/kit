@@ -2151,19 +2151,28 @@ Path.stat = stat
     def test_orbi_resumes_a_deployment_an_interrupted_refresh_left_on_the_release_tag(self):
         # An older release tag is resumable too: a newer release may have
         # appeared since the failed refresh. A hand-set non-tag track still holds.
-        for track, code in (('tag:v1.2.2', 0), ('tag:v1.2.3', 0), ('tag:main', 1), ('tag:v9.0.0', 1)):
+        for track, code in (('tag:v1.2.2', 0), ('tag:v1.2.3', 0), ('branch:main', 1),
+                            ('tag:main', 1), ('tag:v9.0.0', 1), ('tag:v1.2.1', 1)):
             with self.subTest(track=track):
-                receipt, _, head = self.orbi_fleet_fixture()
-                (self.home / 'install.jsonl').unlink(missing_ok=True)
+                _, state, head = self.orbi_fleet_fixture()
+                (self.home / 'cancelled').unlink(missing_ok=True)
+                original_state = state.read_bytes()
                 config = self.home / 'paused/orbi.toml'
-                config.write_text(config.read_text().replace(
-                    'engine_source_track = "sha:' + 'b' * 40 + '"', f'engine_source_track = "{track}"'))
-                result = self.install('--only', 'orbi', env={'KIT_INSTALL_REPORT': str(receipt)})
+                stranded = config.read_text().replace(
+                    'engine_source_track = "sha:' + 'b' * 40 + '"', f'engine_source_track = "{track}"')
+                config.write_text(stranded)
+                result = self.install('--only', 'orbi')
                 self.assertEqual(result.returncode, code, result.stdout + result.stderr)
                 if code:
                     self.assertIn('current engine is not pinned to its exact checkout commit', result.stdout)
+                    self.assertEqual(config.read_text(), stranded)
+                    self.assertEqual(state.read_bytes(), original_state)
+                    if track == 'tag:v1.2.1':  # The previously applied tag may no longer be advertised.
+                        self.assertIn(f'/orbi update --config {config}', result.stdout)
                 else:
                     self.assertIn(f'engine_source_track = "sha:{head}"', config.read_text())
+                    timer = json.loads(state.read_text())['--user']['paused-worker.timer']
+                    self.assertEqual((timer['UnitFileState'], timer['ActiveState']), ('enabled', 'active'))
 
     def test_orbi_hold_for_a_pending_daemon_reload_names_the_command(self):
         _, state, _ = self.orbi_fleet_fixture()
