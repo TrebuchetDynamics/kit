@@ -1266,6 +1266,12 @@ def install_bootstrap(ctx, deployment, selected):
     return {'step': 'install_bootstrap', 'status': 'installed', 'python': selected}
 
 
+def toml_literal(value):
+    """A one-line TOML value. TOML takes UTF-8 text but not the surrogate-pair
+    escapes `json.dumps` writes for characters outside the BMP (such as emoji)."""
+    return json.dumps(value, ensure_ascii=False).replace('\x7f', r'\u007f')
+
+
 def write_config(deployment, repo, provider):
     path = checked_path(deployment.config_path, 'config')
     if path.exists() or path.is_symlink():
@@ -1276,25 +1282,25 @@ def write_config(deployment, repo, provider):
     lines = [
         '# Prepared by /orbi lifecycle controls (Issue #18).',
         '# One repository per deployment; never edit a pin in place.',
-        f'source_repos = [{json.dumps(repo.full)}]',
-        f'repo_dir = {json.dumps(str(repo.path))}',
-        f'deploy_home = {json.dumps(str(deployment.deploy_home))}',
-        f'workspace_root = {json.dumps(str(repo.path.parent))}',
-        f'unit_name = {json.dumps(deployment.unit_name)}',
+        f'source_repos = [{toml_literal(repo.full)}]',
+        f'repo_dir = {toml_literal(str(repo.path))}',
+        f'deploy_home = {toml_literal(str(deployment.deploy_home))}',
+        f'workspace_root = {toml_literal(str(repo.path.parent))}',
+        f'unit_name = {toml_literal(deployment.unit_name)}',
         '# Verified retention-capable source; a change is a deliberate operation.',
-        f'engine_source_track = {json.dumps(PIN_TRACK)}',
+        f'engine_source_track = {toml_literal(PIN_TRACK)}',
         'keep_failed_worktrees = true',
         'max_concurrency = 1',
         '# Optional human-label gate disabled; required CI and independent AI review remain.',
         'human_review_gate = false',
         'base_branch = "main"',
-        f'git_transport = {json.dumps(repo.git_transport)}',
+        f'git_transport = {toml_literal(repo.git_transport)}',
         'pi_providers = ".orbi/pi-providers.json"',
-        f'pi_provider = {json.dumps(provider["provider"])}',
-        f'pi_model = {json.dumps(provider["model"])}',
+        f'pi_provider = {toml_literal(provider["provider"])}',
+        f'pi_model = {toml_literal(provider["model"])}',
     ]
     if provider.get('thinking'):
-        lines.append(f'pi_thinking = {json.dumps(provider["thinking"])}')
+        lines.append(f'pi_thinking = {toml_literal(provider["thinking"])}')
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_publish(path, '\n'.join(lines) + '\n', mode=0o644, reuse_only=True)
 
@@ -3164,7 +3170,7 @@ def engine_track_replacement(path, track):
                          re.MULTILINE)
     if len(pattern.findall(text)) == 1:
         replacement = pattern.sub(lambda match: match[1] + (
-            json.dumps(track) if match[2] == '"' else "'" + track + "'"), text, count=1)
+            toml_literal(track) if match[2] == '"' else "'" + track + "'"), text, count=1)
         try:
             previous = tomllib.loads(text).get('engine_source_track')
             # If the value is already right, do not change a lookalike elsewhere.
@@ -3647,7 +3653,7 @@ def setting_replacement(target, text, changes):
     for key, value in changes.items():
         if type(data.get(key)) is type(value) and data[key] == value:
             continue
-        literal = json.dumps(value, ensure_ascii=False).replace('\x7f', r'\u007f')
+        literal = toml_literal(value)
         if key not in data:
             text = f'{key} = {literal}{newline}' + text
             data[key] = value
