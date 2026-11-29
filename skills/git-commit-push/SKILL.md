@@ -388,12 +388,11 @@ when explicitly authorized. Never change another writer's HEAD, index or dirty w
 finished worktrees into the base branch. A worktree that never merges holds planning and
 implementation that nobody can see, and every later decision is made without it. The
 [sweep procedure](references/worktree-sweep.md) owns the order, the safety rules and the
-report; these three commands are the whole interface.
+report. Run these commands from the canonical checkout:
 
 ```sh
 python3 "<skill-dir>/scripts/worktree_sweep.py" .                     # read-only inventory
 python3 "<skill-dir>/scripts/worktree_sweep.py" . --apply             # merge finished, clean ones
-python3 "<skill-dir>/scripts/worktree_sweep.py" . --apply --remove --closeout <helper>  # then close them out
 ```
 
 A merge candidate needs released ownership, completed eligible scope, required gates,
@@ -402,8 +401,8 @@ not eligible, even in a clean idle worktree; its coordinator retains delivery.
 Read-only inventory is allowed; do not run `--apply` on an unfiltered inventory
 that includes owned/unknown worktrees. The
 sweep never commits, stashes, resets, rebases or discards another writer's work: a dirty
-worktree is reported for its owner. `--remove` needs an existing
-[closeout helper](references/worktree-closeout.md); Kit bundles none.
+worktree is reported for its owner. `--remove` requires `--closeout` with an existing
+[safety helper](references/worktree-closeout.md); Kit bundles none.
 Detached release checkouts and locked worktrees stay untouched. After the batch, re-run
 the repository check on the merged tree, and report a conflict as `Merge pending` for
 that branch while the rest continue.
