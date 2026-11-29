@@ -140,7 +140,10 @@ def run_unit(directory, names, env, timeout, pattern=None):
                 process.kill()
             output, _ = process.communicate()
             return False, output + f'TIMEOUT: {directory} after {timeout:g}s\n'
-    return process.returncode == 0, output
+    # Accept an empty filtered run, but not setup errors that also exit 5.
+    no_matches = (bool(pattern) and process.returncode == 5
+                  and '\n\nNO TESTS RAN\n' in output)
+    return process.returncode == 0 or no_matches, output
 
 
 def _cpu_times():
