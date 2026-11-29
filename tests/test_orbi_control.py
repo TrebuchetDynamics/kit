@@ -8648,5 +8648,30 @@ class InterfaceAndSkillTests(unittest.TestCase):
             self.assertIn(topic, reference)
 
 
+class ListJobsParserTests(unittest.TestCase):
+    """One `systemctl list-jobs` parser serves the lifecycle and the fleet refresh."""
+
+    def test_rows_blank_lines_and_job_ids(self):
+        text = '\n12 orbi-a@1.service start waiting\n\n  \n7 orbi-a@1.timer stop running\n'
+        self.assertEqual(helper.parse_list_jobs(text),
+                         {'12': ('orbi-a@1.service', 'start'), '7': ('orbi-a@1.timer', 'stop')})
+        self.assertEqual(helper.parse_list_jobs(''), {})
+        for bad in ('0 orbi-a@1.service start waiting', '012 orbi-a@1.service start waiting',
+                    'x orbi-a@1.service start waiting', '12 orbi-a@1.service start',
+                    '12 a start waiting\n12 b start waiting'):
+            with self.subTest(text=bad), self.assertRaises(ValueError):
+                helper.parse_list_jobs(bad)
+        with self.assertRaises(ValueError):
+            helper.parse_list_jobs('1 a start waiting\n2 b start waiting', limit=1)
+        self.assertEqual(len(helper.parse_list_jobs('1 a start waiting', limit=1)), 1)
+
+    def test_fleet_propagates_command_decoding_error(self):
+        error = UnicodeDecodeError('utf-8', b'\xff', 0, 1, 'invalid start byte')
+        ctx = helper.Context(env={})
+        manager = helper.FleetManager('system', ('--system',), 0, Path('/root'))
+        with mock.patch.object(ctx, 'run', side_effect=error), self.assertRaises(UnicodeDecodeError):
+            helper.fleet_jobs(ctx, manager)
+
+
 if __name__ == '__main__':
     unittest.main()
