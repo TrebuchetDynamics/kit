@@ -105,8 +105,9 @@ cuenta dos efectos antes de la primera ejecución:
   de Git e imprime el comando para recuperarlos. Nunca borra el stash. Usa
   `--no-pull` para omitir este paso.
 - **Actualiza tus despliegues de Orbi.** En Linux actualiza cada despliegue de Orbi a
-  la versión más reciente y vuelve a iniciar su planificación, aunque lo hayas
-  pausado. Si todos los despliegues ya están al día, no cambia nada. Usa
+  la versión más reciente y vuelve a iniciar su planificación, aunque sus timers
+  estuvieran en pausa. Un despliegue que detuviste con `/orbi stop` sigue detenido, y
+  si todos los despliegues ya están al día, no cambia nada. Usa
   `--skip orbi` para no tocar Orbi.
 
 Consulta [todo lo que hace `install.sh`](docs/installation.md#everything-installsh-does).

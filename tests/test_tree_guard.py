@@ -68,6 +68,18 @@ class TreeGuardTests(unittest.TestCase):
         result = self.guard()
         self.assertEqual(result.returncode, 0, result.stdout)
 
+    def test_a_setext_heading_underline_is_not_a_marker(self):
+        self.write('README.md', f'Install\n{MIDDLE}\n\nUsage\n{MIDDLE}\n')
+        self.git('add', 'README.md')  # the guard checks tracked files only
+        result = self.guard()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.write('notes.md', f'{START} a\n{MIDDLE}\n{END} b\n')
+        result = self.guard()
+        self.assertEqual(result.returncode, 1)
+        for line in (1, 2, 3):
+            self.assertIn(f'notes.md:{line}: conflict marker', result.stdout)
+        self.assertNotIn('README.md', result.stdout)
+
     def test_untracked_files_are_ignored(self):
         self.write('stray.py', CONFLICT)
         self.assertEqual(self.guard().returncode, 0)

@@ -44,9 +44,20 @@ elif args[:2] == ['issue', 'edit']:
 elif args[:2] == ['issue', 'comment']:
     issue(args[2])['comments'].append({'body': args[args.index('--body') + 1],
                                        'createdAt': '2026-11-29T00:00:00Z'})
-elif args[:2] == ['pr', 'list']:
-    head = args[args.index('--head') + 1]
-    print(json.dumps([p for p in state['prs'] if p['headRefName'] == head]))
+elif args[0] == 'api' and '/pulls' in ' '.join(args):
+    method = args[args.index('-X') + 1] if '-X' in args else 'GET'
+    fields = dict(a.split('=', 1) for a in args[1:] if '=' in a and not a.startswith('repos/'))
+    if method == 'GET':
+        head = args[1].split('head=', 1)[1].split(':', 1)[1]
+        print(json.dumps([{'number': p['number'], 'html_url': p['url'], 'body': p.get('body', ''),
+                           'head': {'ref': p['headRefName']}} for p in state['prs'] if p['headRefName'] == head]))
+    elif method == 'POST':
+        number = 100 + len(state['prs'])
+        state['prs'].append({'number': number, 'url': f'https://github.com/example/demo/pull/{number}',
+                             'headRefName': fields['head'], 'body': fields['body'], 'title': fields['title']})
+    else:
+        number = int(args[args.index('-X') + 2].rsplit('/', 1)[1])
+        next(p for p in state['prs'] if p['number'] == number)['body'] = fields['body']
 elif args[:2] == ['repo', 'view']:
     print(json.dumps({'defaultBranchRef': {'name': 'main'}}))
 else:
@@ -63,6 +74,9 @@ if args[:3] == ['remote', 'get-url', 'origin']:
 elif args[:3] == ['worktree', 'list', '--porcelain']:
     for path, branch in state.get('worktrees', []):
         print(f'worktree {path}\nHEAD {"b" * 40}\nbranch refs/heads/{branch}\n')
+elif args[0] == 'push':
+    state['pushed'] = state.get('pushed', []) + [args[-1]]
+    json.dump(state, open(os.environ['FAKE_STATE'], 'w'))
 elif args[:2] == ['ls-remote', '--heads']:
     if args[3] in state['branches']:
         print('a' * 40 + '\trefs/heads/' + args[3])
@@ -243,6 +257,56 @@ class OrbiNowTests(unittest.TestCase):
                 self.assertIn(missing, doc['error'])
                 self.assertIn(marker, doc['fix'])
         self.assertEqual(self.labels(1), {'ai-in-progress'})
+
+    def test_claim_returns_the_issue_body(self):
+        state = self.state()
+        state['issues'][0]['body'] = '## Outcome\nDo the thing.'
+        self.write(state)
+        code, doc = self.run_helper('claim', '1')
+        self.assertEqual(doc['issue_body'], '## Outcome\nDo the thing.')
+
+    def test_publish_pushes_opens_the_pr_with_required_lines_and_hands_off(self):
+        self.run_helper('claim', '1')
+        body = Path(self.tmp.name) / 'body.md'
+        body.write_text('Summary of the change.\n')
+        code, doc = self.run_helper('publish', '1', '--body-file', str(body))
+        self.assertEqual((code, doc['status']), (0, 'handed_off'), doc)
+        state = self.state()
+        self.assertEqual(state['pushed'], [f'HEAD:refs/heads/{BRANCH.format(1)}'])
+        pr = state['prs'][0]
+        self.assertEqual((pr['headRefName'], pr['title']), (BRANCH.format(1), 'Issue 1'))
+        self.assertIn('Summary of the change.', pr['body'])
+        self.assertIn('Fixes #1', pr['body'])
+        self.assertIn(self.claim_marker_from_claim(1), pr['body'])
+        self.assertEqual(self.labels(1), {'ai-ready'})
+
+    def test_publish_keeps_the_attribution_line_last(self):
+        self.run_helper('claim', '1')
+        body = Path(self.tmp.name) / 'body.md'
+        body.write_text('Summary.\n\n🤖 Generated with a tool\n')
+        code, doc = self.run_helper('publish', '1', '--body-file', str(body))
+        self.assertEqual((code, doc['status']), (0, 'handed_off'), doc)
+        lines = self.state()['prs'][0]['body'].split('\n')
+        self.assertEqual(lines[-1], '🤖 Generated with a tool')
+        self.assertLess(lines.index('Fixes #1'), len(lines) - 1)
+
+    def test_publish_adds_missing_lines_to_an_existing_pr(self):
+        self.run_helper('claim', '1')
+        state = self.state()
+        state['prs'] = [{'number': 7, 'url': f'https://github.com/{REPO}/pull/7',
+                         'headRefName': BRANCH.format(1), 'body': 'Closes #1'}]
+        self.write(state)
+        body = Path(self.tmp.name) / 'body.md'
+        body.write_text('Updated description.')
+        code, doc = self.run_helper('publish', '1', '--body-file', str(body))
+        self.assertEqual((code, doc['status']), (0, 'handed_off'), doc)
+        self.assertEqual(len(self.state()['prs']), 1)
+        self.assertIn('Fixes #1', self.state()['prs'][0]['body'])
+
+    def claim_marker_from_claim(self, number):
+        issue = next(i for i in self.state()['issues'] if i['number'] == number)
+        return next(re.search(r'<!-- orbi:run=[0-9a-f]{8} -->', c['body'])[0]
+                    for c in issue['comments'] if 'kit:orbi-now claimed' in c['body'])
 
     def test_handoff_and_release_refuse_an_issue_this_session_did_not_claim(self):
         state = self.state()

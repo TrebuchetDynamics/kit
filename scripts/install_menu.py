@@ -26,7 +26,8 @@ the only Pi harness Kit installs; its destination executable manages the Kit pac
 The Pi package is refreshed on both `install` and `update` even when its files look
 complete; Pi-Bolt checks release metadata and skips a proven current native build.
 Orbi selection authorizes stopping, updating and restarting verified local Linux
-deployments, including paused deployments. Use --skip orbi to leave them alone.
+deployments, including paused deployments; one stopped with /orbi stop stays stopped.
+Use --skip orbi to leave them alone.
 With no deployment, bootstrap/reuse the pinned CLI. Pi-Bolt bootstraps or refreshes the upstream
 native Pi build and never installs its optional extensions.
 Ladybird installs the newest official Linux AppImage, checked against the SHA-256
@@ -383,7 +384,9 @@ def pi_package(source=PI_SOURCE, binary=None, strict=False):
         return None
     for i, line in enumerate(lines):
         # Pi marks a package with a filter as `<source> (filtered)`.
-        if line.split()[:1] == [source] and i + 1 < len(lines):
+        # Pi may list the source as typed: with `.git` or a trailing slash.
+        words = line.split()
+        if words and same_pi_source(words[0], source) and i + 1 < len(lines):
             package = Path(lines[i + 1].strip())
             if package.is_dir():
                 return package
@@ -579,7 +582,8 @@ def claude_registration(output):
             sources.append(entry.get('source') if isinstance(entry, dict) else None)
         if 'kit' in enabled:
             marketplace_hold('Claude', f'unresolved installed Kit identity in {path}')
-        if f'kit@{CLAUDE_MARKETPLACE}' in enabled:
+        # `false` is a deliberate opt-out: it must not choose a scope to install into.
+        if enabled.get(f'kit@{CLAUDE_MARKETPLACE}') is True:
             scopes.append(scope)
     known = registry_json(config / 'plugins/known_marketplaces.json')
     for name, entry in known.items():
@@ -1159,7 +1163,8 @@ def refresh_orbi_fleet(*, report_progress=None):
 
 # A current deployment is pinned to the newest release with its timers on;
 # the refresh left it running instead of restarting it.
-FLEET_LABELS = {'current': 'already current (left running)'}
+FLEET_LABELS = {'current': 'already current (left running)',
+                'kept_stopped': 'stopped by /orbi stop (left stopped)'}
 
 
 def orbi_fleet_summary(receipt):
@@ -1170,7 +1175,7 @@ def orbi_fleet_summary(receipt):
         rows = receipt['deployments']
         counts = Counter(row['status'] for row in rows)
         if status == 'completed':
-            counts.update(row['engine_update'] for row in rows if row['status'] != 'current')
+            counts.update(row['engine_update'] for row in rows if row['status'] not in FLEET_LABELS)
         summary = f'Orbi fleet {status}'
         if counts:
             summary += ': ' + ', '.join(f"{count} {FLEET_LABELS.get(label, label.replace('_', ' '))}"
@@ -1205,7 +1210,7 @@ def orbi_fleet_details(receipt, *, verbose=False):
             continue
         result = FLEET_LABELS.get(row['status']) or \
             f"{row['status']} ({row.get('engine_update', 'not_applied').replace('_', ' ')})"
-        needs_repair = failed and row['status'] != 'started'
+        needs_repair = failed and row['status'] not in ('started', 'kept_stopped')
         if needs_repair:
             line = f"{row['config']}: {result}"
         else:
@@ -1247,7 +1252,7 @@ def orbi_fleet_details(receipt, *, verbose=False):
 
 def orbi_item(output=None):
     return Item('orbi', 'Orbi host deployment refresh / CLI bootstrap',
-                note='stop, update and restart verified local Linux deployments, including paused ones; --skip orbi opts out',
+                note='stop, update and restart verified local Linux deployments, including paused ones (not ones /orbi stop stopped); --skip orbi opts out',
                 missing='unsupported Orbi platform: Windows' if platform.system() == 'Windows' else '',
                 steps=[Step('verify local managers and ownership; stop deployments without natural drain, '
                             'pin and validate the newest official stable release, then restart scheduling '
@@ -1923,7 +1928,11 @@ def choose_text(all_items, chosen, read=input, write=print):
         write('\nKit installer (all available items are checked):')
         for i, item in enumerate(all_items, 1):
             write(f"  [{'x' if item.key in chosen else ' '}] {i} {item.label:<44} {describe(item)}")
-        answer = read('Toggle numbers (e.g. 4 5), a = all, n = none, Enter = install, q = quit: ').strip().lower()
+        try:
+            answer = read('Toggle numbers (e.g. 4 5), a = all, n = none, Enter = install, q = quit: ').strip().lower()
+        except EOFError:  # Ctrl-D or closed input: cancel, as q does
+            write('')
+            return False
         if answer == '':
             return True
         if answer == 'q':
