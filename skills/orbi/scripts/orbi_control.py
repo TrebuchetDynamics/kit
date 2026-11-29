@@ -5002,9 +5002,9 @@ def fleet_offline_user_evidence(ctx, manager, *, live):
 
 
 def fleet_jobs(ctx, manager):
+    text = manager.call(ctx, 'list-jobs', '--no-legend', '--no-pager', '--full')
     try:
-        return parse_list_jobs(manager.call(ctx, 'list-jobs', '--no-legend', '--no-pager', '--full'),
-                               limit=HOST_LIST_LIMIT)
+        return parse_list_jobs(text, limit=HOST_LIST_LIMIT)
     except ValueError:
         fleet_refuse(f'{manager.name}: pending jobs are unreadable or exceed the limit')
 

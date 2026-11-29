@@ -8648,7 +8648,6 @@ class InterfaceAndSkillTests(unittest.TestCase):
             self.assertIn(topic, reference)
 
 
-
 class ListJobsParserTests(unittest.TestCase):
     """One `systemctl list-jobs` parser serves the lifecycle and the fleet refresh."""
 
@@ -8665,6 +8664,13 @@ class ListJobsParserTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             helper.parse_list_jobs('1 a start waiting\n2 b start waiting', limit=1)
         self.assertEqual(len(helper.parse_list_jobs('1 a start waiting', limit=1)), 1)
+
+    def test_fleet_propagates_command_decoding_error(self):
+        error = UnicodeDecodeError('utf-8', b'\xff', 0, 1, 'invalid start byte')
+        ctx = helper.Context(env={})
+        manager = helper.FleetManager('system', ('--system',), 0, Path('/root'))
+        with mock.patch.object(ctx, 'run', side_effect=error), self.assertRaises(UnicodeDecodeError):
+            helper.fleet_jobs(ctx, manager)
 
 
 if __name__ == '__main__':
