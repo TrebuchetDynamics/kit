@@ -914,6 +914,25 @@ fi'''
         self.assertEqual(self.calls('pi-bolt install'), [f'pi-bolt install {NEW}'])
         self.assertEqual(self.calls('pi-bolt update'), [f'pi-bolt update {NEW}'])
 
+    def test_host_plugin_rows_name_the_installed_kit_commit(self):
+        state = install_menu.MarketplaceState
+        # Claude Code caches each plugin version in a folder named after the commit.
+        old, new = self.home / 'cache/kit/1111111111aa', self.home / 'cache/kit/2222222222bb'
+        self.assertEqual(install_menu.revision_note(install_menu.payload_revision(state(True, True, paths=[old])),
+                                                    state(True, True, paths=[new])), ' at 22222222 (was 11111111)')
+        self.assertEqual(install_menu.revision_note('22222222', state(True, True, paths=[new])), ' at 22222222')
+        # Codex keeps a Git checkout that moves in place.
+        checkout = self.home / 'marketplace'
+        subprocess.run(['git', 'init', '-q', str(checkout)], check=True)
+        subprocess.run(['git', '-C', str(checkout), '-c', 'user.name=t', '-c', 'user.email=t@example.invalid',
+                        'commit', '-q', '--allow-empty', '-m', 'x'], check=True)
+        head = subprocess.run(['git', '-C', str(checkout), 'rev-parse', '--short=8', 'HEAD'],
+                              capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(install_menu.payload_revision(state(True, True, paths=[checkout])), head)
+        # No proof of a commit, or no installed plugin: say nothing rather than guess.
+        self.assertEqual(install_menu.revision_note(None, state(True, True, paths=[self.home / 'plain'])), '')
+        self.assertIsNone(install_menu.payload_revision(state(True, False, paths=[new])))
+
     def test_pi_row_leads_with_the_skills_pi_now_has(self):
         package = self.installed_package()
         shipped = len([p for p in (ROOT / 'adapters/skills').iterdir() if (p / 'SKILL.md').is_file()])
