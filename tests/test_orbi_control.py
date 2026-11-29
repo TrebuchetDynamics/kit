@@ -5833,6 +5833,26 @@ class PendingStatusTests(unittest.TestCase):
                 self.assertFalse(set(call['argv']) & {'fetch', 'checkout', 'merge', 'push'})
         self.assertFalse([c for c in self.h.calls() if c['tool'] == 'uv'])
 
+    def test_pr_link_is_found_when_the_repository_name_case_differs(self):
+        self.h.add_deployment_a()
+        code, _, err = self.h.run('setup')
+        self.assertEqual(code, 0, err)
+        self.h.clear_calls()
+        link = f'https://github.com/{REPO.swapcase()}/pull/64'  # Orbi wrote the other case
+        self.assertNotIn(REPO, link)
+        self.rules([self.issue(62, ['ai-ready', 'ai-blocked'])],
+                   {'tool': 'gh', 'argv_contains': ['issues/62/comments'],
+                    'stdout': json.dumps([{'body': f'Orbi: blocked. {link}',
+                                           'html_url': f'https://github.com/{REPO}/issues/62#c1'}])},
+                   {'tool': 'gh', 'argv_contains': ['pr', 'view', '64'],
+                    'stdout': json.dumps({'number': 64, 'state': 'OPEN', 'url': link,
+                                         'headRefName': 'delivery', 'headRefOid': 'a' * 40})},
+                   *self.h.scheduler_rules())
+        code, doc, err = self.h.run('status')
+        self.assertEqual(code, 0, err)
+        blocked = doc['queue']['pending']['actionable_blocker'][0]
+        self.assertEqual([pr['number'] for pr in blocked['pull_requests']], [64])
+
     def test_six_pending_activating_and_unsafe_branch_recovery(self):
         self.h.add_deployment_a()
         code, _, err = self.h.run('setup')
