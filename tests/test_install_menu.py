@@ -3529,6 +3529,39 @@ fi
         self.assertEqual(legacy.read_text(), 'legacy backup\n')
         self.assertTrue(os.access(legacy, os.X_OK))
 
+    def test_tx_copy_failure_preserves_command_and_can_be_retried(self):
+        command = self.home / '.local/bin/tx'
+        old_tx = b'#!/bin/sh\necho old tx\n'
+        command.write_bytes(old_tx)
+        command.chmod(0o755)
+        backup = self.home / '.local/state/kit/backups/tx.bak'
+        args = ('--no-pull', '--only', 'tx', '--verbose')
+
+        def fail_copy(_source, destination):
+            destination.write_bytes(b'partial copy')
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+        output = io.StringIO()
+        with patch.object(install_menu, 'HOME', self.home), \
+             patch.object(install_menu.shutil, 'copy2', side_effect=fail_copy), \
+             contextlib.redirect_stdout(output):
+            code = install_menu.main(args)
+        self.assertEqual(code, 1, output.getvalue())
+        self.assertRegex(output.getvalue(), r'tx\s+failed')
+        self.assertIn('[Errno 28] No space left on device', output.getvalue())
+        self.assertEqual(command.read_bytes(), old_tx)
+        self.assertTrue(os.access(command, os.X_OK))
+        self.assertFalse(backup.exists())
+        self.assertFalse(command.with_name('.tx.kit-new').exists())
+
+        result = self.install(*args)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertRegex(result.stdout, r'tx\s+installed')
+        self.assertIn(f'(the old one is {backup})', result.stdout.split('\nSummary:', 1)[1])
+        self.assertEqual(backup.read_bytes(), old_tx)
+        self.assertEqual(command.read_bytes(), (ROOT / 'tmux/tx').read_bytes())
+        self.assertTrue(os.access(command, os.X_OK))
+
     def test_tx_backup_failure_preserves_command_and_can_be_repaired(self):
         command = self.home / '.local/bin/tx'
         command.parent.mkdir(parents=True, exist_ok=True)

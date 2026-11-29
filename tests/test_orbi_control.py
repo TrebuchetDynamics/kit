@@ -1348,6 +1348,20 @@ class FirstDeploymentTests(unittest.TestCase):
                 self.assertEqual(doc['activation'], 'none')
                 SetupBoundaryTests.assert_no_activation(self, h.calls())
 
+    def test_failed_check_names_reach_the_error_without_reason_text(self):
+        h = Harness(Path(self.tmp.name) / 'named-checks')
+        h.rules({'tool': 'orbi', 'argv_contains': ['check'], 'exit': 1,
+                 'stderr': 'check_failed check=repo reason="secret-path /x" fix="f" docs=d\n'
+                           'check_failed check=gh_auth reason="token expired" fix="f" docs=d\n'})
+        result = subprocess.run(
+            [sys.executable, '-B', str(HELPER), 'start', '--repo-dir', str(h.repo),
+             '--json', *self.options], env=h.env,
+            capture_output=True, text=True, timeout=30)
+        message = json.loads(result.stdout)['error']['message']
+        self.assertIn('orbi check failed with exit 1 (failed: gh_auth, repo)', message)
+        self.assertNotIn('secret-path', message)
+        self.assertNotIn('token expired', message)
+
     def test_public_setup_default_preserves_degraded_timer_failure_receipt(self):
         routes = dict(re.findall(r'\| `(setup[^`]*?)` \| `([^`]+)` \|',
                                  (ROOT / 'skills/orbi/SKILL.md').read_text()))

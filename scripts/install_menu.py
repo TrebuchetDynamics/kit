@@ -439,14 +439,19 @@ def install_tx():
     if target.is_file() and target.read_bytes() == source.read_bytes():
         done.append(f'{target} is current')
     else:
-        # Move the old one, a symlink included, rather than write through it: a link
-        # may point into another checkout.
+        # Prepare the replacement before moving the old command, including symlinks.
+        staged = target.with_name('.tx.kit-new')
+        staged.unlink(missing_ok=True)
         note = ''
-        if target.exists() or target.is_symlink():
-            backup = set_aside(target, backup_dir=HOME / '.local/state/kit/backups')
-            note = f' (the old one is {backup})'
-        shutil.copy2(source, target)
-        target.chmod(0o755)
+        try:
+            shutil.copy2(source, staged)
+            staged.chmod(0o755)
+            if target.exists() or target.is_symlink():
+                backup = set_aside(target, backup_dir=HOME / '.local/state/kit/backups')
+                note = f' (the old one is {backup})'
+            os.replace(staged, target)
+        finally:
+            staged.unlink(missing_ok=True)
         done.append(f'{target} written{note}')  # the summary row already says "installed"
 
     for shell, folder, name in (('bash', HOME / '.local/share/bash-completion/completions', 'tx'),
