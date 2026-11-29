@@ -1902,6 +1902,38 @@ Path.iterdir = iterdir
         self.assertEqual(self.calls('uv'), [])
         self.assertFalse((ROOT / 'skills/orbi/scripts/__pycache__').exists())
 
+    def test_a_release_that_changes_execstartpre_names_the_update_repair(self):
+        receipt, state, _ = self.orbi_fleet_fixture()
+        first = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        template = self.home / 'working/native-template'
+        template.write_text(template.read_text().replace('timeout 90s', 'timeout 120s'))  # the new release
+        receipt.unlink()
+        result = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        fleet = next(r['orbi_fleet'] for r in map(json.loads, receipt.read_text().splitlines()) if r['item'] == 'orbi')
+        self.assertEqual(fleet['status'], 'held')
+        self.assertIn('ExecStartPre differs from the pinned engine template', fleet['error']['message'])
+        self.assertIn(f"/orbi update --config {self.home / 'working/orbi.toml'}", fleet['error']['fix'])
+        self.assertIn('/orbi update --config', result.stdout)
+
+    def test_a_foreign_execstartpre_still_holds_without_the_update_repair(self):
+        receipt, state, _ = self.orbi_fleet_fixture()
+        states = json.loads(state.read_text())
+        worker = states['--system']['working-worker.service']
+        fragment = Path(worker['FragmentPath'])
+        text = fragment.read_text()
+        fragment.write_text(text[:text.index('ExecStartPre=')] + 'ExecStartPre=/usr/bin/true\n')
+        worker['ExecStartPre'] = '{ path=/usr/bin/true ; argv[]=/usr/bin/true ; }'
+        states['--system']['working-alias.service'] = worker
+        state.write_text(json.dumps(states))
+        result = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        fleet = next(r['orbi_fleet'] for r in map(json.loads, receipt.read_text().splitlines()) if r['item'] == 'orbi')
+        self.assertEqual(fleet['status'], 'held')
+        self.assertIn('ExecStartPre differs from the pinned engine template', fleet['error']['message'])
+        self.assertNotIn('fix', fleet['error'])
+
     def test_rerun_on_a_current_fleet_leaves_it_running(self):
         receipt, state, head = self.orbi_fleet_fixture()
         first = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})

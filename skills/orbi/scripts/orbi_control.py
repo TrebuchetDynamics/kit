@@ -4884,8 +4884,8 @@ class FleetManager:
         return proc.stdout
 
 
-def fleet_refuse(message):
-    raise ControlError('installer_fleet_hold', message)
+def fleet_refuse(message, fix=''):
+    raise ControlError('installer_fleet_hold', message, fix=fix)
 
 
 def fleet_managers(ctx):
@@ -5221,7 +5221,14 @@ def fleet_service(ctx, manager, name, values, fragments):
                          allow_failure=True)
         native_hooks = re.findall(pattern, native.stdout.replace('{{ORBI_REPO_DIR}}', str(cwd)), re.M)
         if native.returncode or fragment_hooks != native_hooks or len(fleet_exec(values, 'ExecStartPre')) != len(native_hooks):
-            fleet_refuse(f'{label}: ExecStartPre differs from the pinned engine template')
+            # Units an older engine release rendered for this checkout: `update`
+            # re-renders them with install-units. Any other hook stays a hold.
+            stale = not native.returncode and native_hooks and all(
+                str(cwd) in hook and 'orbi' in hook for hook in fragment_hooks)
+            fleet_refuse(f'{label}: ExecStartPre differs from the pinned engine template',
+                         fix=(f'units from an earlier engine release; re-render them with '
+                              f'/orbi update --config {shlex.quote(str(config))}, then rerun ./install.sh'
+                              if stale else ''))
     return target, command['runner']
 
 
