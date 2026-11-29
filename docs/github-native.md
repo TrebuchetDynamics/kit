@@ -502,3 +502,120 @@ sources. Use the release you deploy and re-check its corresponding files.
 - [Orbi workflow and labels](https://github.com/orbi-build/orbi/blob/main/docs/workflow.mdx)
 - [GitHub issue dependencies](https://docs.github.com/en/rest/issues/issue-dependencies)
 - [GitHub sub-issues](https://docs.github.com/en/rest/issues/sub-issues)
+
+## Orbi commands in Kit
+
+### Using Orbi
+
+Branch protection is not a Kit setup/start prerequisite. Known unprotected branches
+and protection-only HTTP 403 are informational, not scheduling blockers; a 403
+leaves protection details unknown, not absent. Authorized setup/start uses the normal
+activation path without PR-only mode, special opt-in, protection repair, paid GitHub
+plan, engine upgrade/proof or second approval on that basis. Authentication,
+repository access, ownership and other technical checks still apply.
+Existing protections, CI, review and merge requirements remain unchanged. Startup
+is not successful merge or live qualification; prepare-only and dry-run never activate.
+See [protection diagnostics](#read-protection-diagnostics-safely).
+
+One Orbi deployment owns one repository. `install.sh` with Orbi selected authorizes
+refresh and activation of verified local Linux deployments. Use `--skip orbi` to
+leave them untouched, including when paused. Activation requires verified unit and
+file ownership, a validated release pin and a passing `orbi check`.
+
+Use `/orbi [status|version|setup|start|update|stop|prune|now|help]` in Pi, `/kit:orbi` in Claude
+Code, or `$kit:orbi` in Codex. The [Orbi skill](../skills/orbi/SKILL.md) provides:
+
+| Action | Effect and boundary |
+| --- | --- |
+| Bare skill invocation or `status` | Read-only status for the repository, including worktree disk use and its last recorded Kit lifecycle action; missing evidence is unavailable, not an empty queue. |
+| `version` | Read-only selected deployment engine release/revision and verification evidence, without full status or global CLI probes. |
+| `help` | Read-only action reference, without a repository or deployment. |
+| `setup` | Start by default: map to `start`, preparing and validating if absent. |
+| `setup --prepare-only` | Prepare source/configuration without scheduling or timer activation (direct helper `setup`). |
+| `start` | The command authorizes scheduling after checks: prepare if absent; otherwise stop owned work as needed, sync, pin and validate the newest release, then repair units and start scheduling. No changes if already current with all configured timers enabled and active. |
+| `update` | Plain `update` authorizes maintenance and activation, even after an earlier `stop`. Disable owned timers, cancel queued starts and stop owned workers, then pin and validate the newest official release before starting scheduling. `update --stop` updates and leaves scheduling stopped. It is not `/update-kit`. |
+| `stop` | Disable owned timers, cancel queued starts and stop owned workers through systemd. Report `stopped` after verified inactivity. |
+| `prune` | On Linux, preview verified finished Orbi task worktrees and stale unloaded user unit templates. Use `prune --apply` to remove candidates. See [prune safety checks](../skills/orbi/references/lifecycle.md#prune). |
+| `now [#N]` | This session claims the issue Orbi would take next (or issue N), implements it on Orbi's delivery branch and opens its PR, then hands the PR to Orbi for independent review and merge. `now --dry-run` shows the issue only. See [session delivery](../skills/orbi/references/now.md). |
+
+Linux supports lifecycle changes. macOS supports status, version and help only.
+Never run bare `orbi` to inspect: it runs a Runner tick, not status.
+
+Update the release and start scheduling in one command (no separate stop or start):
+
+```text
+/orbi update --dry-run
+/orbi update
+```
+
+From any directory, use `/orbi update --config /path/to/orbi.toml` to select the
+checkout declared in that config. Add `--wait` to let workers finish instead of
+interrupting them. If work remains after 30 minutes, scheduling stays paused and
+no update is applied. Update syncs only after verifying inactivity and enables
+configured timers only after validation and start’s technical checks. Use `--stop`
+to leave scheduling stopped and skip activating unit refresh.
+To update all discoverable local deployments without stopping live workers,
+use `/orbi update all`. The shared drain budget defaults to two hours; completed
+updates restore each deployment's prior running or stopped scheduling. Check the
+[per-deployment receipt and pending recovery](../skills/orbi/references/lifecycle.md#fleet-update).
+
+The upstream CLI remains available for diagnostics:
+
+```sh
+orbi check  --config /path/to/orbi.toml   # configuration and provider checks
+orbi status --config /path/to/orbi.toml   # current delivery state
+orbi doctor --config /path/to/orbi.toml   # read-only diagnostics
+```
+
+Upstream `orbi setup` and `orbi install-units` can activate timers. Prefer the
+Kit lifecycle skill with `setup --prepare-only` for non-activating preparation.
+Deployments use a separate checkout. Installing the CLI alone does not start
+workers or qualify delivery.
+
+Read [GitHub-native deployment](#one-repository-per-deployment)
+and the [current lifecycle reference](../skills/orbi/references/lifecycle.md) for
+prerequisites and preparation. For a first deployment, supply credential-free Pi
+provider metadata with `--pi-providers PATH --pi-provider ID --pi-model ID` and
+optional `--pi-thinking LEVEL`, or reuse a verified selection from a visible
+deployment; see [provider bootstrap](../skills/orbi/references/lifecycle.md#first-deployment-provider-bootstrap).
+For stored-auth providers, Pi authentication must already work. Custom catalogs
+with declared key/header references require service-ready deployment env values,
+not shell-only keys; setup does not automate login or guarantee provisioning. New configs derive `git_transport` from the verified SSH/HTTPS origin
+without rewriting it. With `setup --prepare-only`, existing selections and pins are preserved.
+
+New lifecycle setup defaults to **Pi-Bolt**, already installed on the caller's
+PATH; `--harness pi` explicitly selects stock Pi for new setup or absent-start preparation. There is no automatic
+harness installation or silent fallback. Setup/status/start identify configured
+selection and executable evidence in `deployment.harness`, not measured use by a
+running worker. Existing deployments are not silently migrated. See
+[harness selection and evidence](../skills/orbi/references/lifecycle.md#harness-selection-and-evidence)
+for deployment-local routing, drift refusal, service credential references and
+unverified live compatibility.
+
+An authorized `/orbi setup` starts by default, using the same path as `start`
+to prepare and activate in one invocation (no second approval once gates are evidenced):
+
+```text
+/orbi setup --dry-run --pi-providers /path/to/models.json --pi-provider PUBLISHED_PROVIDER_ID --pi-model PUBLISHED_MODEL_ID
+/orbi setup --pi-providers /path/to/models.json --pi-provider PUBLISHED_PROVIDER_ID --pi-model PUBLISHED_MODEL_ID
+```
+
+Replace placeholders with published catalog IDs/paths. Preview checks prerequisites
+without writes and explicitly defers staging-dependent validation/activation checks.
+Actual preparation must validate before activation. Existing valid/active targets
+skip preparation; omit bootstrap/harness selectors on subsequent starts. Explicit
+`--config` must exist; partial/foreign targets are not absent. Results retain
+`preparation.state` separately from activation and live qualification. `/orbi help`
+provides setup/stock-Pi/status/stop examples and targeted recovery; configured slots
+and harness evidence are not enabled capacity or running-process proof.
+
+For interrupted preparation, follow [partial-failure recovery](../skills/orbi/references/lifecycle.md#partial-failure-and-recovery).
+The [bounded `--resume-setup` path](../skills/orbi/references/lifecycle.md#explicit-bounded-legacy-resume)
+is only for an existing config's missing deployment-local provider file, with
+`setup --prepare-only --resume-setup`, `--config PATH` and matching provider inputs;
+without `--prepare-only`, public resume is rejected before mutation with the corrected
+command. Other incomplete states need deliberate repair.
+`setup --prepare-only` does not activate scheduling or qualify live recovery, isolation or
+delivery. Direct Python helper `setup` remains non-activating; `--prepare-only` is a
+public skill flag only. Failed or unknown activation checks name the blocker and next safe
+action, never a silent preparation-only success. Keep credentials out of Git and preserve workers and recovery state.

@@ -5606,8 +5606,7 @@ def fleet_preflight_target(ctx, target, *, resume_track=None, check=True):
 
 
 def fleet_current(target, head, expected, owned):
-    """True when a refresh would change nothing: the exact release is pinned and
-    every owned timer (the ones the refresh would re-enable) is already on."""
+    """True when the exact release is pinned and every owned timer is already on."""
     timers = [unit for unit in owned if unit.triggers]
     return (head == expected and target.pin == 'sha:' + expected and bool(timers)
             and all(unit.enabled in {'enabled', 'enabled-runtime'} and unit.active == 'active'
@@ -5894,6 +5893,9 @@ def installer_fleet(ctx, *, report_progress=None):
                     row['steps'].append({**current, 'status': 'ok'})
                     worker_requested |= timer_worker
                 for unit in (u for u in owned if u.triggers):
+                    slot = re.fullmatch(r'.+@([0-9]+)\.timer', unit.name)
+                    if slot and int(slot[1]) > target.max_concurrency:
+                        continue  # A failed worker from a removed slot can still have an inventoried timer.
                     current = {'step': 'recheck_trigger_before_enable', 'unit': unit.label}
                     fleet_verify_units(ctx, (unit,))
                     action(unit, 'enable_trigger', 'enable',

@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import secrets
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -39,6 +40,9 @@ CLAIM_MARKER = '<!-- kit:orbi-now claimed -->'
 HANDOFF_MARKER = '<!-- kit:orbi-now handed-off -->'
 RELEASE_MARKER = '<!-- kit:orbi-now released -->'
 ORBI_STARTED = 'orbi:comment=started'
+# Orbi accepts a PR only if its body carries a run marker that a trusted comment
+# on the issue also carries, and says `Fixes #N` (pr_verification.py).
+RUN_MARKER = re.compile(r'<!-- orbi:run=([0-9a-f]{8}) -->')
 # An Orbi started comment this recent means a worker may be on the issue.
 RACE_WINDOW = timedelta(minutes=30)
 TIMEOUT = 60
@@ -175,8 +179,9 @@ def claim(repo, args):
                        'let Orbi finish, or pick another issue')
     run(['gh', 'issue', 'edit', str(args.number), '--repo', repo,
          '--add-label', IN_PROGRESS, '--remove-label', READY])
+    marker = f'<!-- orbi:run={secrets.token_hex(4)} -->'
     run(['gh', 'issue', 'comment', str(args.number), '--repo', repo, '--body',
-         f'{CLAIM_MARKER}\nClaimed by an interactive session with `/orbi now`. '
+         f'{CLAIM_MARKER}\n{marker}\nClaimed by an interactive session with `/orbi now`. '
          f'The work happens on `{branch}`. When its PR is open, the session puts `{READY}` back '
          'and Orbi reviews and merges that PR. If this session stops without a PR, '
          f'replace `{IN_PROGRESS}` with `{READY}` to give the issue back to Orbi.'])
@@ -189,7 +194,8 @@ def claim(repo, args):
     if IN_PROGRESS not in labels or READY in labels:
         raise NowError(f'#{args.number}: claim labels did not read back ({", ".join(sorted(labels))})',
                        'inspect the issue labels before doing any work')
-    return {'status': 'claimed', **summary(repo, after), 'base': base_branch(repo)}
+    return {'status': 'claimed', **summary(repo, after), 'base': base_branch(repo),
+            'pr_body_must_include': [f'Fixes #{args.number}', marker]}
 
 
 def require_session_claim(repo, issue):
@@ -239,12 +245,22 @@ def handoff(repo, args):
                        f'in that worktree run `git branch -m orbi-now-{args.number}`, or remove the '
                        'worktree after pushing, then retry handoff')
     prs = gh_json('pr', 'list', '--repo', repo, '--head', branch, '--state', 'open',
-                  '--json', 'number,url,headRefName')
+                  '--json', 'number,url,headRefName,body')
     prs = [pr for pr in prs if pr['headRefName'] == branch]
     if len(prs) != 1:
         raise NowError(f'#{args.number}: expected one open PR from {branch}, found {len(prs)}',
-                       f'push the work to {branch} and open one PR that says "Closes #{args.number}"')
+                       f'push the work to {branch} and open one PR that says "Fixes #{args.number}"')
     pr = prs[0]
+    known = {m for c in issue.get('comments') or [] for m in RUN_MARKER.findall(c.get('body') or '')}
+    body = pr.get('body') or ''
+    missing = [] if re.search(rf'Fixes #?{args.number}(?!\d)', body) else [f'Fixes #{args.number}']
+    if not known & set(RUN_MARKER.findall(body)):
+        missing.append('a run marker from the claim comment' if known else 'a run marker')
+    if missing:
+        hint = f'<!-- orbi:run={sorted(known)[0]} -->' if known else 'the claim comment marker'
+        raise NowError(f"#{args.number}: PR {pr['url']} body lacks {' and '.join(missing)}; "
+                       "Orbi's takeover rejects it",
+                       f'add `Fixes #{args.number}` and {hint} to the PR body, then retry handoff')
     give_back(repo, args.number, HANDOFF_MARKER,
               f"PR {pr['url']} is open from `{branch}`. Handed to Orbi: its next tick reviews, "
               'fixes and merges this PR under the normal gates.')
