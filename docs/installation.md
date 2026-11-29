@@ -166,7 +166,10 @@ full cause. The `services` row drops routine notes (skipped units, inputs with n
 active consumer); holds, restarts and failures stay verbatim, and it reads
 `no restarts needed` when nothing else applies. The reminder to open a new host
 session appears only when a Pi, Pi-Bolt, Claude Code or Codex payload changed.
-`--verbose` keeps every detail in the summary.
+`--verbose` keeps every detail in the summary. Orbi deployments that ended the same
+way share one progress line that names each of them (`15 deployments started (up to
+date), 1 slot each: …`); a deployment that needs repair keeps its own line. The
+`Service decisions` heading prints only above a restart, or always with `--verbose`.
 `--quiet` shows summaries and failure diagnostics, while leaving native output
 visible when input is a terminal. The failure
 transcript in quiet mode is limited to its last 16,384 characters. Colors are

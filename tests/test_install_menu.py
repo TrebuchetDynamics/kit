@@ -1464,6 +1464,20 @@ exit 23
         self.assertIn('retry ./install.sh --only ladybird', failed.stdout)
         self.assertEqual(os.readlink(browser), installed)
 
+    def test_orbi_progress_groups_deployments_that_ended_the_same_way(self):
+        def row(repo, engine='up_to_date', slots=1):
+            return {'repo': repo, 'status': 'started', 'engine_update': engine, 'slots': slots,
+                    'steps': [], 'config': f'/srv/{repo}/orbi.toml'}
+        receipt = {'status': 'completed', 'deployments': [
+            row('o/alpha'), row('o/beta'), row('o/gamma', 'updated'), row('o/delta'), row('o/wide', slots=3)]}
+        self.assertEqual(install_menu.orbi_fleet_details(receipt).split('\n  '), [
+            'Orbi fleet completed',
+            '3 deployments started (up to date), 1 slot each: alpha, beta, delta',
+            'gamma  started (updated), 1 slot',
+            'wide  started (up to date), 3 slots'])
+        verbose = install_menu.orbi_fleet_details(receipt, verbose=True)
+        self.assertIn('alpha  started (up to date), 1 slot; /srv/o/alpha/orbi.toml', verbose)
+
     def test_hermes_is_no_longer_an_item(self):
         for flag in ('--only', '--skip'):
             result = self.install(flag, 'hermes,tx')
@@ -2794,7 +2808,9 @@ ln -s "$root/pi-bolt-linux-x64/pi" "$PIBOLT_BIN_DIR/pi-bolt"'''))
         self.assertEqual(self.calls('pi-bolt install'), [f'pi-bolt install {NEW}'])
         self.assertEqual(self.calls('pi-bolt update'), [f'pi-bolt update {NEW}'])  # never kept
         self.assertEqual(json.loads(settings.read_text())['packages'], [NEW])
-        self.assertIn('Service decisions', second.stdout)
+        self.assertRegex(second.stdout, r'services\s+installed')
+        self.assertNotIn('Service decisions', second.stdout)  # no restart ran, so no heading
+        self.assertIn('Service decisions', self.install('--only', 'pi', '--verbose').stdout)
 
     def test_a_marketplace_from_a_configured_source_is_used_and_not_rewritten(self):
         self.claude_registry(['kit'], {'source': 'directory', 'path': str(ROOT)})
