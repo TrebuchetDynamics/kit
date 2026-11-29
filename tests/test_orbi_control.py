@@ -1213,6 +1213,20 @@ class FirstDeploymentTests(unittest.TestCase):
         self.assertIn('repo-😀', config['repo_dir'])
         self.assertEqual(config['repo_dir'], str(h.repo))
 
+    def test_setup_drops_empty_and_relative_caller_path_entries(self):
+        for tail in (':', ':.', ':node_modules/.bin'):
+            with self.subTest(tail=tail):
+                h = Harness(Path(self.tmp.name) / f'path{len(tail)}')
+                catalog = h.home / 'models.json'
+                catalog.write_text(json.dumps(self.metadata))
+                options = ['--pi-providers', str(catalog), *self.options[2:]]
+                env = dict(h.env, PATH=h.env['PATH'] + tail)
+                code, doc, err = h.run('setup', options=options, env=env)
+                self.assertEqual(code, 0, (doc, err))
+                stored = env_dict((h.deploy / '.orbi/env').read_text())['PATH'].split(':')
+                self.assertTrue(stored)
+                self.assertTrue(all(os.path.isabs(part) for part in stored), stored)
+
     def test_explicit_metered_bootstrap_requires_confirmation(self):
         options = self.options[:6]
         before = snapshot(self.h.home)
@@ -3979,6 +3993,24 @@ class LifecycleSequenceTests(unittest.TestCase):
         self.assertEqual(doc['queue']['state'], 'unavailable')
         self.assertNotIn('ready', doc['queue'])
 
+    def test_queue_read_sends_owner_and_name_as_raw_strings(self):
+        calls = []
+        page = {'data': {'repository': {'issues': {
+            'nodes': [], 'pageInfo': {'hasNextPage': False, 'endCursor': None}}}}}
+
+        def run(argv, **_):
+            calls.append(argv)
+            return subprocess.CompletedProcess(argv, 0, json.dumps(page), '')
+        ctx = helper.Context(env={})
+        repo = helper.Repo(Path('/repo'), 'true/2048', 'true', '2048', None)
+        with mock.patch.object(ctx, 'run', side_effect=run):
+            evidence = helper.queue_evidence(ctx, repo)
+        self.assertEqual(evidence['state'], 'ok', evidence)
+        argv = calls[0]
+        self.assertEqual(argv[argv.index('owner=true') - 1], '-f')
+        self.assertEqual(argv[argv.index('name=2048') - 1], '-f')
+        self.assertNotIn('-F', argv)
+
 
 class InstallerFleetTests(unittest.TestCase):
     def setUp(self):
@@ -5223,10 +5255,24 @@ class HostStatusTests(unittest.TestCase):
         self.h.clear_calls()
         self.h.rules(*self.lists('--user', [self.unit(f'orbi@{i}.service') for i in range(4)]),
                      *self.lists('--system'))
-        with mock.patch.object(helper, 'HOST_DETAIL_LIMIT', 2):
+        with mock.patch.object(helper, 'FLEET_CLASSIFY_LIMIT', 2):
             _, doc, _ = self.invoke()
         self.assertEqual(doc['coverage']['state'], 'partial')
         self.assertEqual(sum('show' in c['argv'] for c in self.h.calls()), 2)
+
+    def test_a_normal_host_with_aliases_and_hundreds_of_units_has_full_coverage(self):
+        names = [f'svc{i}.service' for i in range(300)]
+        self.h.rules(*self.lists('--user'),
+                     *self.lists('--system', [self.unit(name) for name in names],
+                                 [{'unit_file': 'sshd.service', 'state': 'alias'},
+                                  {'unit_file': 'svc0.service', 'state': 'enabled'}]),
+                     *(self.detail('--system', name) for name in names))
+        _, doc, _ = self.invoke()
+        self.assertEqual(doc['coverage']['state'], 'ok', doc['coverage'])
+        problems = json.dumps(doc['coverage'])
+        self.assertNotIn('unit detail limit', problems)
+        self.assertNotIn('sshd.service', problems)
+        self.assertFalse(any('sshd.service' in c['argv'] for c in self.h.calls() if 'show' in c['argv']))
 
     def test_config_permission_error_preserves_healthy_repo_and_engine_unknown_without_git(self):
         a = self.h.add_deployment_a()
@@ -5842,6 +5888,26 @@ class PendingStatusTests(unittest.TestCase):
             if call['tool'] == 'git':
                 self.assertFalse(set(call['argv']) & {'fetch', 'checkout', 'merge', 'push'})
         self.assertFalse([c for c in self.h.calls() if c['tool'] == 'uv'])
+
+    def test_pr_link_is_found_when_the_repository_name_case_differs(self):
+        self.h.add_deployment_a()
+        code, _, err = self.h.run('setup')
+        self.assertEqual(code, 0, err)
+        self.h.clear_calls()
+        link = f'https://github.com/{REPO.swapcase()}/pull/64'  # Orbi wrote the other case
+        self.assertNotIn(REPO, link)
+        self.rules([self.issue(62, ['ai-ready', 'ai-blocked'])],
+                   {'tool': 'gh', 'argv_contains': ['issues/62/comments'],
+                    'stdout': json.dumps([{'body': f'Orbi: blocked. {link}',
+                                           'html_url': f'https://github.com/{REPO}/issues/62#c1'}])},
+                   {'tool': 'gh', 'argv_contains': ['pr', 'view', '64'],
+                    'stdout': json.dumps({'number': 64, 'state': 'OPEN', 'url': link,
+                                         'headRefName': 'delivery', 'headRefOid': 'a' * 40})},
+                   *self.h.scheduler_rules())
+        code, doc, err = self.h.run('status')
+        self.assertEqual(code, 0, err)
+        blocked = doc['queue']['pending']['actionable_blocker'][0]
+        self.assertEqual([pr['number'] for pr in blocked['pull_requests']], [64])
 
     def test_six_pending_activating_and_unsafe_branch_recovery(self):
         self.h.add_deployment_a()
