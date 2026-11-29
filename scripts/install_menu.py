@@ -384,7 +384,9 @@ def pi_package(source=PI_SOURCE, binary=None, strict=False):
         return None
     for i, line in enumerate(lines):
         # Pi marks a package with a filter as `<source> (filtered)`.
-        if line.split()[:1] == [source] and i + 1 < len(lines):
+        # Pi may list the source as typed: with `.git` or a trailing slash.
+        words = line.split()
+        if words and same_pi_source(words[0], source) and i + 1 < len(lines):
             package = Path(lines[i + 1].strip())
             if package.is_dir():
                 return package
