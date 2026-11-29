@@ -125,7 +125,7 @@ def merge_in_progress(repo):
     return (repo / path).exists()
 
 
-def preflight(repo, base):
+def preflight(repo, base, *, apply):
     """Refuse a wrong branch, an in-progress merge, or local edits."""
     branch = git(repo, 'rev-parse', '--abbrev-ref', 'HEAD')
     if branch != base:
@@ -133,6 +133,20 @@ def preflight(repo, base):
                          f'Check out {base} first; this sweep never moves your HEAD.')
     if merge_in_progress(repo):
         raise SystemExit('refusing: a merge is already in progress in the canonical checkout.')
+    if apply:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'scripts'))
+        import checkout_lock
+
+        common = git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir',
+                     literal=True).removesuffix('\n')
+        writer = checkout_lock.read(common)
+        files = writer.get('files') if writer else None
+        # The record holds filenames, not Git pathspec patterns (e.g. :draft.md).
+        if files and git(repo, '--literal-pathspecs', 'status', '--porcelain', '-z',
+                         '--untracked-files=all', '--ignored=traditional', '--', *files, literal=True):
+            raise SystemExit(f'refusing: interactive writer session {writer["session"]!r} has '
+                             'uncommitted changes in the canonical checkout. Wait for the writer '
+                             'to commit or revert the changes or end the session, then retry.')
     if git(repo, 'status', '--porcelain', '--untracked-files=no'):
         raise SystemExit('refusing: the canonical checkout has uncommitted changes. '
                          'Commit or set them aside first; the sweep never stashes.')
@@ -226,7 +240,7 @@ def main():
         raise SystemExit(f'refusing: use the canonical checkout: {canonical}')
 
     base = args.base or git(repo, 'rev-parse', '--abbrev-ref', 'HEAD')
-    preflight(repo, base)
+    preflight(repo, base, apply=args.apply)
     entries = [classify(repo, record, base) for record in records[1:]]  # skip the canonical one
     closer = args.closeout.resolve() if args.remove else None
 
