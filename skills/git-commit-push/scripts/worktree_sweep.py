@@ -106,7 +106,10 @@ def classify(repo, record, base):
     counts = git(path, 'rev-list', '--left-right', '--count', f'{base}...HEAD')
     # --left-right prints commits only in base first, then commits only in HEAD.
     entry['behind'], entry['ahead'] = (int(n) for n in counts.split())
-    status = git(path, 'status', '--porcelain', '--untracked-files=normal', check=False)
+    try:
+        status = git(path, 'status', '--porcelain', '--untracked-files=normal')
+    except RuntimeError as exc:
+        raise SystemExit(f'refusing: git status failed in {str(path)!r}: {exc}') from None
     for line in status.splitlines():
         if line.startswith('??'):
             entry['untracked'] += 1
