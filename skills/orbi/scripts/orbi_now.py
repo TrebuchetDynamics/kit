@@ -213,10 +213,31 @@ def give_back(repo, number, marker, text):
                        'inspect the issue labels')
 
 
+def local_checkouts(branch):
+    """Local worktrees that have `branch` checked out. Orbi's deployment may
+    share this repository's Git directory, and Git refuses to create Orbi's own
+    worktree on a branch another worktree holds."""
+    proc = run(['git', 'worktree', 'list', '--porcelain'], check=False)
+    if proc.returncode:
+        return []  # not inside a checkout of this repository: nothing shared
+    paths, path = [], None
+    for line in proc.stdout.splitlines():
+        if line.startswith('worktree '):
+            path = line[len('worktree '):]
+        elif line == f'branch refs/heads/{branch}':
+            paths.append(path)
+    return paths
+
+
 def handoff(repo, args):
     issue = read_issue(repo, args.number)
     require_session_claim(repo, issue)
     branch = delivery_branch(repo, args.number)
+    if held := local_checkouts(branch):
+        raise NowError(f'#{args.number}: {branch} is checked out in {", ".join(held)}; '
+                       'Orbi cannot create its worktree on it',
+                       f'in that worktree run `git branch -m orbi-now-{args.number}`, or remove the '
+                       'worktree after pushing, then retry handoff')
     prs = gh_json('pr', 'list', '--repo', repo, '--head', branch, '--state', 'open',
                   '--json', 'number,url,headRefName')
     prs = [pr for pr in prs if pr['headRefName'] == branch]
