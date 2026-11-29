@@ -185,7 +185,13 @@ def hook(payload, now=None):
 
 def main(argv):
     if not argv:
-        hook(json.load(sys.stdin))
+        payload = json.load(sys.stdin)
+        try:
+            hook(payload)
+        except (KeyError, OSError, ValueError) as exc:
+            if payload.get('hook_event_name') != 'PreToolUse':
+                raise
+            deny(f'checkout lock could not verify the holder: {exc}')
         return 0
     if argv[0] not in ('status', 'release') or len(argv) > 2:
         print(__doc__, file=sys.stderr)
