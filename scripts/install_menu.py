@@ -337,7 +337,7 @@ def enable_pi_package(source=PI_SOURCE, settings=None):
     try:
         data = json.loads(path.read_text(encoding='utf-8'))
     except (OSError, ValueError) as exc:
-        raise RuntimeError(f'cannot read {path}: {exc}') from exc
+        raise OSError(f'cannot read {path}: {exc}') from exc
     packages = data.get('packages') if isinstance(data, dict) else None
     if not isinstance(packages, list):
         return f'no package filter in {path}; the package manifest applies'
@@ -1299,7 +1299,7 @@ def ladybird_release(arch):
             raise ValueError(f'no Linux {arch} AppImage in the release index')
         _, version, asset = max(found, key=lambda row: row[0])
         return version, asset
-    except (OSError, ValueError, AttributeError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, AttributeError, TypeError, subprocess.SubprocessError) as exc:
         raise OSError(f'Ladybird release check failed: {exc}; installation preserved; '
                       'retry ./install.sh --only ladybird') from exc
 

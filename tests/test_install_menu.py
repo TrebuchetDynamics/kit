@@ -1007,6 +1007,27 @@ fi'''
         self.assertEqual(settings.read_bytes(), before)
         self.assertNotIn('Open a new host session', result.stdout)
 
+    def test_malformed_pi_settings_fail_only_pi(self):
+        settings = self.home / '.pi/agent/settings.json'
+        settings.parent.mkdir(parents=True)
+        malformed = '{"packages": [,]}'
+        settings.write_text(malformed)
+
+        result = self.install('--only', 'pi,tx')
+        self.assertNotIn('Traceback', result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        summary = result.stdout.split('\nSummary:', 1)[1]
+        self.assertRegex(summary, rf'  pi\s+failed .*cannot read {re.escape(str(settings))}: Expecting value')
+        self.assertRegex(summary, r'  tx\s+installed ')
+        self.assertRegex(summary, r'  services\s+installed .*repair and rerun ./install\.sh --only pi')
+        self.assertTrue((self.home / '.local/bin/tx').is_file())
+        self.assertEqual(settings.read_text(), malformed)
+
+        settings.write_text(json.dumps({'packages': [NEW]}))
+        repaired = self.install('--only', 'pi')
+        self.assertEqual(repaired.returncode, 0, repaired.stdout + repaired.stderr)
+        self.assertRegex(repaired.stdout, r'  pi\s+installed ')
+
     def test_missing_pi_bolt_preview_skip_and_menu_do_not_execute_or_write(self):
         self.bolt.unlink()
         report = self.home / 'preview.jsonl'
@@ -1490,6 +1511,19 @@ exit 23
         self.assertEqual(self.calls('appimage'), [])  # never run
         self.assertFalse(os.path.lexists(self.home / '.local/bin/ladybird'))
         self.assertEqual([p.name for p in (self.home / '.local/share/kit/ladybird').iterdir()], [])
+
+    @unittest.skipUnless(install_menu.ladybird_arch(), 'Ladybird ships AppImages for Linux x86-64 and ARM64 only')
+    def test_malformed_ladybird_downloads_fail_the_release_check(self):
+        (self.home / 'ladybird-releases.json').write_text(json.dumps({'format': 1, 'releases': [
+            {'version': LADYBIRD_VERSION, 'downloads': 3}]}))
+
+        result = self.install('--only', 'ladybird')
+        self.assertNotIn('Traceback', result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        row = self.ladybird_row(result)
+        self.assertRegex(row, r'failed .*Ladybird release check failed')
+        self.assertIn('retry ./install.sh --only ladybird', row)
+        self.assertRegex(result.stdout, r'  services\s+installed ')
 
     @unittest.skipUnless(install_menu.ladybird_arch(), 'Ladybird ships AppImages for Linux x86-64 and ARM64 only')
     def test_ladybird_keeps_the_install_when_the_release_check_fails_and_backs_up_foreign_files(self):
