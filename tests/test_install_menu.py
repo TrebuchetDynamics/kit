@@ -3396,6 +3396,15 @@ exit 0
         self.assertEqual(self.calls('pi-bolt install'), [])  # a dry run runs nothing
         self.assertIn('no terminal for the menu', self.install('--menu').stderr)
 
+    def test_menu_end_of_input_cancels_without_a_traceback(self):
+        for stdin in ('', '3\n'):  # closed input at once, or after a toggle
+            with self.subTest(stdin=stdin):
+                result = self.install('--dry-run', '--menu', stdin=stdin, env={'KIT_INSTALL_UI': 'text'})
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn('Nothing installed.', result.stdout)
+                self.assertNotIn('Traceback', result.stdout + result.stderr)
+        self.assertEqual(self.calls('pi-bolt install'), [])
+
     def test_previews_do_not_create_or_change_a_lock_or_receipt(self):
         binary_dir = self.home / '.local/bin'
         lock_path = binary_dir.with_name('bin.kit-install.lock')

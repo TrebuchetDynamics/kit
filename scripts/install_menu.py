@@ -1923,7 +1923,11 @@ def choose_text(all_items, chosen, read=input, write=print):
         write('\nKit installer (all available items are checked):')
         for i, item in enumerate(all_items, 1):
             write(f"  [{'x' if item.key in chosen else ' '}] {i} {item.label:<44} {describe(item)}")
-        answer = read('Toggle numbers (e.g. 4 5), a = all, n = none, Enter = install, q = quit: ').strip().lower()
+        try:
+            answer = read('Toggle numbers (e.g. 4 5), a = all, n = none, Enter = install, q = quit: ').strip().lower()
+        except EOFError:  # Ctrl-D or closed input: cancel, as q does
+            write('')
+            return False
         if answer == '':
             return True
         if answer == 'q':
