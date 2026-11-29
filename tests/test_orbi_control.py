@@ -3969,6 +3969,24 @@ class LifecycleSequenceTests(unittest.TestCase):
         self.assertEqual(doc['queue']['state'], 'unavailable')
         self.assertNotIn('ready', doc['queue'])
 
+    def test_queue_read_sends_owner_and_name_as_raw_strings(self):
+        calls = []
+        page = {'data': {'repository': {'issues': {
+            'nodes': [], 'pageInfo': {'hasNextPage': False, 'endCursor': None}}}}}
+
+        def run(argv, **_):
+            calls.append(argv)
+            return subprocess.CompletedProcess(argv, 0, json.dumps(page), '')
+        ctx = helper.Context(env={})
+        repo = helper.Repo(Path('/repo'), 'true/2048', 'true', '2048', None)
+        with mock.patch.object(ctx, 'run', side_effect=run):
+            evidence = helper.queue_evidence(ctx, repo)
+        self.assertEqual(evidence['state'], 'ok', evidence)
+        argv = calls[0]
+        self.assertEqual(argv[argv.index('owner=true') - 1], '-f')
+        self.assertEqual(argv[argv.index('name=2048') - 1], '-f')
+        self.assertNotIn('-F', argv)
+
 
 class InstallerFleetTests(unittest.TestCase):
     def setUp(self):
