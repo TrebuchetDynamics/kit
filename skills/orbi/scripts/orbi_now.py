@@ -6,6 +6,8 @@ worker would, without a second implementation:
 
   pick      show the issue Orbi would claim next (read-only)
   claim N   take issue N: ai-ready -> ai-in-progress, plus a claim comment
+  publish N push this checkout's HEAD to Orbi's branch for N, open its PR (with
+            `Fixes #N` and the claim's run marker) and hand it off
   handoff N after the session opened a PR from Orbi's own branch for N,
             put ai-ready back so Orbi's next tick adopts the open PR and runs
             its independent review, CI fixes and merge
@@ -54,15 +56,15 @@ class NowError(Exception):
         self.message, self.fix = message, fix
 
 
-def run(argv, *, check=True):
+def run(argv, *, check=True, timeout=TIMEOUT):
     try:
-        proc = subprocess.run(argv, capture_output=True, text=True, timeout=TIMEOUT,
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=timeout,
                               stdin=subprocess.DEVNULL)
     except FileNotFoundError as exc:
         raise NowError(f"required command '{argv[0]}' is not on PATH",
                        f'install {argv[0]} and retry') from exc
     except subprocess.TimeoutExpired as exc:
-        raise NowError(f"'{argv[0]}' did not finish within {TIMEOUT}s",
+        raise NowError(f"'{argv[0]}' did not finish within {timeout}s",
                        'check the network and GitHub status, then retry') from exc
     if check and proc.returncode:
         detail = (proc.stderr or proc.stdout).strip().splitlines()
@@ -120,7 +122,7 @@ FIELDS = 'number,title,url,state,labels,blockedBy,createdAt'
 
 
 def read_issue(repo, number):
-    return gh_json('issue', 'view', str(number), '--repo', repo, '--json', FIELDS + ',comments')
+    return gh_json('issue', 'view', str(number), '--repo', repo, '--json', FIELDS + ',body,comments')
 
 
 def ready_issues(repo):
@@ -197,7 +199,8 @@ def claim(repo, args):
         raise NowError(f'#{args.number}: claim labels did not read back ({", ".join(sorted(labels))})',
                        'inspect the issue labels before doing any work')
     return {'status': 'claimed', **summary(repo, after), 'base': base_branch(repo),
-            'pr_body_must_include': [f'Fixes #{args.number}', marker]}
+            'pr_body_must_include': [f'Fixes #{args.number}', marker],
+            'issue_body': after.get('body') or ''}
 
 
 def require_session_claim(repo, issue):
@@ -246,9 +249,7 @@ def handoff(repo, args):
                        'Orbi cannot create its worktree on it',
                        f'in that worktree run `git branch -m orbi-now-{args.number}`, or remove the '
                        'worktree after pushing, then retry handoff')
-    prs = gh_json('pr', 'list', '--repo', repo, '--head', branch, '--state', 'open',
-                  '--json', 'number,url,headRefName,body')
-    prs = [pr for pr in prs if pr['headRefName'] == branch]
+    prs = open_prs(repo, branch)
     if len(prs) != 1:
         raise NowError(f'#{args.number}: expected one open PR from {branch}, found {len(prs)}',
                        f'push the work to {branch} and open one PR that says "Fixes #{args.number}"')
@@ -270,6 +271,66 @@ def handoff(repo, args):
             'next_action': 'Orbi adopts the PR on its next tick; use `/orbi status` to see pickup'}
 
 
+def open_prs(repo, branch):
+    """Open PRs from `branch`, read through REST (GraphQL can refuse under load)."""
+    owner = repo.split('/')[0]
+    rows = gh_json('api', f'repos/{repo}/pulls?state=open&per_page=100&head={owner}:{branch}')
+    return [{'number': row['number'], 'url': row['html_url'], 'body': row.get('body') or ''}
+            for row in rows or [] if (row.get('head') or {}).get('ref') == branch]
+
+
+def claim_marker(issue):
+    """The run marker of this session's claim comment."""
+    for comment in reversed(issue.get('comments') or []):
+        body = comment.get('body') or ''
+        if CLAIM_MARKER in body and (found := RUN_MARKER.search(body)):
+            return found[0]
+    raise NowError(f"#{issue['number']}: the claim comment has no run marker",
+                   'add `<!-- orbi:run=<8 hex> -->` to the claim comment and the PR body, then use handoff')
+
+
+def with_required_lines(text, required):
+    """Put Orbi's required lines above a trailing attribution line (one that
+    starts with 🤖), so the attribution still ends the PR body."""
+    if not required:
+        return text
+    lines = text.rstrip().split('\n')
+    footer = []
+    if lines and lines[-1].startswith('🤖'):
+        footer = [lines.pop()]
+        while lines and not lines[-1].strip():
+            lines.pop()
+    parts = ['\n'.join(lines).strip(), '\n'.join(required), '\n'.join(footer)]
+    return '\n\n'.join(part for part in parts if part)
+
+
+def publish(repo, args):
+    issue = read_issue(repo, args.number)
+    require_session_claim(repo, issue)
+    marker = claim_marker(issue)
+    branch = delivery_branch(repo, args.number)
+    if held := local_checkouts(branch):
+        raise NowError(f'#{args.number}: {branch} is checked out in {", ".join(held)}',
+                       f'work on a local branch such as orbi-now-{args.number}, then retry publish')
+    try:
+        text = open(args.body_file, encoding='utf-8').read().strip()
+    except OSError as error:
+        raise NowError(f'cannot read --body-file: {error}', 'write the PR description to a file first')
+    body = with_required_lines(text, [line for line in (f'Fixes #{args.number}', marker) if line not in text])
+    # Hooks stay on: the repository's pre-push check can take minutes.
+    run(['git', 'push', '-u', 'origin', f'HEAD:refs/heads/{branch}'], timeout=900)
+    prs = open_prs(repo, branch)
+    if len(prs) > 1:
+        raise NowError(f'#{args.number}: {len(prs)} open PRs from {branch}', 'close the extra PRs, then retry')
+    if prs:
+        if not all(line in prs[0]['body'] for line in (f'Fixes #{args.number}', marker)):
+            run(['gh', 'api', '-X', 'PATCH', f"repos/{repo}/pulls/{prs[0]['number']}", '-f', f'body={body}'])
+    else:
+        run(['gh', 'api', '-X', 'POST', f'repos/{repo}/pulls', '-f', f"title={args.title or issue['title']}",
+             '-f', f'head={branch}', '-f', f'base={base_branch(repo)}', '-f', f'body={body}'])
+    return handoff(repo, args)
+
+
 def release(repo, args):
     issue = read_issue(repo, args.number)
     require_session_claim(repo, issue)
@@ -281,7 +342,7 @@ def release(repo, args):
     return {'status': 'released', **summary(repo, issue), 'branch_pushed': pushed}
 
 
-ACTIONS = {'pick': pick, 'claim': claim, 'handoff': handoff, 'release': release}
+ACTIONS = {'pick': pick, 'claim': claim, 'publish': publish, 'handoff': handoff, 'release': release}
 
 
 def main(argv=None):
@@ -292,6 +353,10 @@ def main(argv=None):
     sub.add_parser('pick', help='show the issue Orbi would claim next (read-only)').add_argument(
         '--skip', type=lambda text: [int(n.lstrip('#')) for n in text.split(',') if n],
         default=[], help='comma-separated issue numbers to pass over, such as ones this run released')
+    published = sub.add_parser('publish', help="push HEAD to N's delivery branch, open its PR and hand it off")
+    published.add_argument('number', type=lambda text: int(text.lstrip('#')))
+    published.add_argument('--body-file', required=True, help='the PR description; the required lines are added')
+    published.add_argument('--title', help='PR title; default: the issue title')
     for name, text in (('claim', 'take issue N for this session'),
                        ('handoff', "hand N's open PR to Orbi for review and merge"),
                        ('release', 'give N back to Orbi without a PR')):
