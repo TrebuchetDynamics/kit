@@ -273,6 +273,14 @@ class DocsManifestTests(unittest.TestCase):
         self.assertIn('broken link docs/missing-ref.md', out)
         self.assertNotIn('zz.md', out)
 
+    def test_list_nested_fence_and_badge_link(self):
+        (self.repo / 'CHANGELOG.md').write_text(
+            '# Changelog\n\n- Example:\n\n  ```md\n  [x](gone.md)\n  ```\n\n'
+            '[![CI](docs/ok.md)](docs/missing.md)\n')
+        out = self.cli('check', expected=1)
+        self.assertIn('broken link docs/missing.md', out)
+        self.assertNotIn('gone.md', out)
+
     def test_footnotes_comments_and_home_scripts_do_not_false_positive(self):
         (self.repo / 'CHANGELOG.md').write_text(
             '# Changelog\n\nNeeds Python[^1] and [^note].\n\n[^1]: Requires Python 3.11.\n'
