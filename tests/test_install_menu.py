@@ -1902,6 +1902,27 @@ Path.iterdir = iterdir
         self.assertEqual(self.calls('uv'), [])
         self.assertFalse((ROOT / 'skills/orbi/scripts/__pycache__').exists())
 
+    def test_refresh_never_schedules_a_slot_above_max_concurrency(self):
+        receipt, state, _ = self.orbi_fleet_fixture()
+        states = json.loads(state.read_text())
+        user = states['--user']
+        for kind in ('timer', 'service'):
+            unit = dict(user[f'paused-worker.{kind}'], Id=f'paused-worker@2.{kind}', Names=f'paused-worker@2.{kind}')
+            if kind == 'timer':
+                unit.update(Unit='paused-worker@2.service', Triggers='paused-worker@2.service')
+            else:
+                unit.update(TriggeredBy='paused-worker@2.timer', ActiveState='failed', Result='exit-code')
+            user[f'paused-worker@2.{kind}'] = unit
+        state.write_text(json.dumps(states))
+        result = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        fleet = next(r['orbi_fleet'] for r in map(json.loads, receipt.read_text().splitlines()) if r['item'] == 'orbi')
+        self.assertEqual(fleet['status'], 'completed')
+        surplus = [line for line in self.calls('systemctl') if 'paused-worker@2.timer' in line
+                   and any(f' {verb} ' in line for verb in ('enable', 'start'))]
+        self.assertEqual(surplus, [])
+        self.assertTrue(any(' enable paused-worker.timer' in line for line in self.calls('systemctl')))
+
     def test_rerun_on_a_current_fleet_leaves_it_running(self):
         receipt, state, head = self.orbi_fleet_fixture()
         first = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})

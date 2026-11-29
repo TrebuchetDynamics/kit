@@ -5559,6 +5559,12 @@ def require_engine_checkout(ctx, target, *, source_repo):
     file_identity(git_dir)
 
 
+def surplus_slot(name, target):
+    """True for an `@N` instance above the deployment's configured slots."""
+    match = re.fullmatch(r'.+@([0-9]+)\.(?:timer|service)', name)
+    return bool(match) and int(match[1]) > target.max_concurrency
+
+
 def fleet_preflight_target(ctx, target, *, resume_track=None, check=True):
     """resume_track: the release track an interrupted refresh left in the config."""
     validate_deployment_paths(target)
@@ -5601,7 +5607,7 @@ def fleet_preflight_target(ctx, target, *, resume_track=None, check=True):
 def fleet_current(target, head, expected, owned):
     """True when a refresh would change nothing: the exact release is pinned and
     every owned timer (the ones the refresh would re-enable) is already on."""
-    timers = [unit for unit in owned if unit.triggers]
+    timers = [unit for unit in owned if unit.triggers and not surplus_slot(unit.name, target)]
     return (head == expected and target.pin == 'sha:' + expected and bool(timers)
             and all(unit.enabled in {'enabled', 'enabled-runtime'} and unit.active == 'active'
                     for unit in timers))
@@ -5886,7 +5892,7 @@ def installer_fleet(ctx, *, report_progress=None):
                         fleet_refuse(f'{unit.label}: requested service start not verified')
                     row['steps'].append({**current, 'status': 'ok'})
                     worker_requested |= timer_worker
-                for unit in (u for u in owned if u.triggers):
+                for unit in (u for u in owned if u.triggers and not surplus_slot(u.name, target)):
                     current = {'step': 'recheck_trigger_before_enable', 'unit': unit.label}
                     fleet_verify_units(ctx, (unit,))
                     action(unit, 'enable_trigger', 'enable',
