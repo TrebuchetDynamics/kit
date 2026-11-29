@@ -268,9 +268,9 @@ if os.environ.get('PI_BOLT_FIXTURE_STAGE') == 'download-empty':
         path.write_text(body)
         path.chmod(0o755)
 
-    def install(self, *args, stdin=None, env=None, umask=-1):
+    def install(self, *args, stdin=None, env=None, umask=-1, cwd=None):
         return subprocess.run(['bash', str(INSTALL), *args], env={**self.env, **(env or {})}, input=stdin,
-                              capture_output=True, text=True, timeout=120, cwd=self.project, umask=umask)
+                              capture_output=True, text=True, timeout=120, cwd=cwd or self.project, umask=umask)
 
     def calls(self, prefix=''):
         return [c for c in self.log.read_text().splitlines() if c.startswith(prefix)]
@@ -290,6 +290,18 @@ if os.environ.get('PI_BOLT_FIXTURE_STAGE') == 'download-empty':
             (skill / 'SKILL.md').write_text(f'---\nname: {name}\n---\n')
         (self.home / 'pi-installed').write_text(NEW + '\n')  # what the fake `pi-bolt list` reports
         return package
+
+    def test_pi_package_found_when_pi_lists_the_source_with_dot_git(self):
+        package = self.installed_package()
+        (self.home / 'pi-installed').write_text(NEW + '.git\n')  # Pi lists the source as typed
+        (self.home / 'pkg/kit.git').symlink_to(package)
+        self.assertEqual(install_menu.pi_package(binary=self.bolt), self.home / 'pkg/kit.git')
+        self.log.write_text('')
+        result = self.install('--only', 'pi')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.calls('pi-bolt '), ['pi-bolt --version', 'pi-bolt list',
+                                                  f'pi-bolt update {NEW}', 'pi-bolt list'])
+        self.assertEqual(self.calls('pi-bolt install'), [])
 
     def fake_bolt(self, body):
         self.bolt.parent.mkdir(parents=True, exist_ok=True)
@@ -493,6 +505,21 @@ fi'''
                     self.assertIn(f'claude plugin marketplace remove neutral-source --scope {scope}', self.calls())
                     self.assertIn(f'claude plugin marketplace add TrebuchetDynamics/kit --scope {scope}', self.calls())
                     self.assertIn(f'claude plugin install kit@kit --scope {scope}', self.calls())
+
+    def test_claude_project_replacement_from_a_subfolder_matches_the_project_root(self):
+        (self.project / '.git').mkdir(exist_ok=True)
+        sub = self.project / 'sub'
+        sub.mkdir(exist_ok=True)
+        for cwd in (self.project, sub):
+            with self.subTest(cwd=cwd.name):
+                self.log.write_text('')
+                self.wrong_source('claude', scope='project')
+                (self.project / '.claude').mkdir(exist_ok=True)
+                result = self.install('--only', 'claude', cwd=cwd)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertNotIn('outside the current project', result.stdout)
+                self.assertIn('claude plugin marketplace remove neutral-source --scope project', self.calls())
+                self.assertIn('claude plugin install kit@kit --scope project', self.calls())
 
     def test_codex_replacement_requires_base_user_layer_and_kit_only_config(self):
         for kind in ('system', 'project', 'profile', 'shadowed', 'other-plugin', 'managed-plugin', 'missing'):
@@ -718,6 +745,19 @@ fi'''
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('claude plugin install kit@kit --scope project', self.calls('claude'))
         self.assertEqual(settings.read_bytes(), before)
+    def test_claude_disabled_project_declaration_never_selects_project_scope(self):
+        self.claude_registry(['kit'])
+        settings = self.project / '.claude/settings.json'
+        settings.parent.mkdir()
+        settings.write_text(json.dumps({'enabledPlugins': {'kit@kit': False}}))
+        before = settings.read_bytes()
+        result = self.install('--only', 'claude')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        install = [call for call in self.calls('claude') if call.startswith('claude plugin install kit@kit')]
+        self.assertEqual(len(install), 1, self.calls('claude'))
+        self.assertNotIn('--scope project', install[0])
+        self.assertEqual(settings.read_bytes(), before)
+
     def test_claude_foreign_unknown_conflicting_and_failed_reads_hold(self):
         cases = (
             ({'source': 'github', 'repo': 'foreign/kit'}, 'foreign'),
@@ -1697,7 +1737,11 @@ case "$1" in
     touch "$(dirname "$3")/sync-attempted"
     if [[ "$3" == "$INTERRUPT_INSTALLER" ]]; then kill -TERM "$PPID"; fi
     test "$3" != "$FAIL_SYNC" ;;
-  check) test "$3" != "$FAIL_PREFLIGHT" &&
+  check) if [[ "$3" == "$FAIL_RELEASE_CHECK" ]] &&
+            [[ "$PYTHONPATH" != "$(dirname "$3")/src" || -e "$(dirname "$3")/sync-attempted" ]]; then
+      exit 1  # the newest release has a prerequisite the host does not meet
+    fi
+    test "$3" != "$FAIL_PREFLIGHT" &&
     {{ test "$3" != "$FAIL_CHECK" || test ! -e "$(dirname "$3")/sync-attempted"; }} ;;
   *) exit 99 ;;
 esac
@@ -1750,6 +1794,11 @@ esac
         self.fake('git', LOGGING + f'''
 if [[ $1 == ls-remote ]]; then
     printf '{old}\\trefs/tags/v1.2.2\\n{old}\\trefs/tags/v1.2.3\\n{head}\\trefs/tags/v1.2.3^{{}}\\n{old}\\trefs/tags/v9.0.0-rc.1\\n'
+    exit 0
+fi
+if [[ $1 == clone ]]; then
+    [[ " $* " == *" --branch v1.2.3 https://github.com/orbi-build/orbi "* ]] || exit 96
+    mkdir -p "${{@: -1}}/src" && echo {head} > "${{@: -1}}/head"
     exit 0
 fi
 if [[ $1 == rev-parse && $2 == --local-env-vars ]]; then
@@ -1996,6 +2045,25 @@ Path.iterdir = iterdir
         self.assertEqual(surplus_actions, [f'systemctl --user --no-ask-password disable {timer}'])
         self.assertIn('systemctl --user --no-ask-password start paused-worker.timer', calls)
 
+    def test_refresh_leaves_a_deployment_the_owner_stopped_stopped(self):
+        receipt, state, head = self.orbi_fleet_fixture()
+        record = {'timestamp': '2026-11-29T17:40:15+00:00', 'action': 'stop', 'user': 'me',
+                  'result': 'stopped', 'argv': ['stop', '--json']}
+        (self.home / 'paused/lifecycle.log').write_text(json.dumps(record) + '\n')
+        config = (self.home / 'paused/orbi.toml').read_text()
+        result = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        fleet = next(r['orbi_fleet'] for r in map(json.loads, receipt.read_text().splitlines()) if r['item'] == 'orbi')
+        self.assertEqual(fleet['status'], 'completed')
+        rows = {Path(r['config']).parent.name: r for r in fleet['deployments']}
+        self.assertEqual((rows['paused']['status'], rows['paused']['engine_update']), ('kept_stopped', 'not_applied'))
+        self.assertEqual(rows['working']['status'], 'started')
+        self.assertEqual((self.home / 'paused/orbi.toml').read_text(), config)  # no new pin
+        self.assertFalse([c for c in self.calls('systemctl') if '--no-ask-password' in c
+                          and any(f' {v} paused-' in c for v in ('enable', 'start'))])
+        self.assertEqual(json.loads(state.read_text())['--user']['paused-worker.timer']['ActiveState'], 'inactive')
+        self.assertIn('stopped by /orbi stop (left stopped)', result.stdout)
+
     def test_rerun_on_a_current_fleet_leaves_it_running(self):
         receipt, state, head = self.orbi_fleet_fixture()
         first = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})
@@ -2219,10 +2287,27 @@ Path.stat = stat
         result = self.install('--only', 'orbi', env={'FAIL_PREFLIGHT': config})
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         progress, summary = result.stdout.split('\nSummary:', 1)
-        self.assertIn(config + ' preflight_deployment: orbi check failed', progress)
+        self.assertIn(config + ' preflight_release: orbi check failed', progress)
         self.assertIn('./install.sh --skip orbi', progress)
         self.assertRegex(summary, r'orbi\s+failed\s+Orbi fleet held: 1 untouched, 1 failed')
-        self.assertNotIn('preflight_deployment', summary)
+        self.assertNotIn('preflight_release', summary)
+        self.assertEqual(state.read_bytes(), original)
+        self.assertEqual(self.calls('orbi sync-engine-source'), [])
+        self.assertFalse(any(f'--no-ask-password {verb} ' in call for call in self.calls('systemctl')
+                             for verb in ('stop', 'disable', 'cancel', 'start', 'enable')))
+
+    def test_orbi_holds_before_downtime_if_the_newest_release_fails_check(self):
+        # A release can raise a host prerequisite (for example the minimum gh).
+        # Check the release engine before stopping anything, not only after sync.
+        _, state, _ = self.orbi_fleet_fixture()
+        original = state.read_bytes()
+        config = str(self.home / 'working/orbi.toml')
+        result = self.install('--only', 'orbi', env={'FAIL_RELEASE_CHECK': config})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        progress, summary = result.stdout.split('\nSummary:', 1)
+        self.assertIn(config + ' preflight_release: orbi check failed', progress)
+        self.assertIn('v1.2.3', progress)
+        self.assertRegex(summary, r'orbi\s+failed\s+Orbi fleet held: 1 untouched, 1 failed')
         self.assertEqual(state.read_bytes(), original)
         self.assertEqual(self.calls('orbi sync-engine-source'), [])
         self.assertFalse(any(f'--no-ask-password {verb} ' in call for call in self.calls('systemctl')
@@ -3325,6 +3410,15 @@ exit 0
         self.assertRegex(result.stdout, r'pi\s+planned')
         self.assertEqual(self.calls('pi-bolt install'), [])  # a dry run runs nothing
         self.assertIn('no terminal for the menu', self.install('--menu').stderr)
+
+    def test_menu_end_of_input_cancels_without_a_traceback(self):
+        for stdin in ('', '3\n'):  # closed input at once, or after a toggle
+            with self.subTest(stdin=stdin):
+                result = self.install('--dry-run', '--menu', stdin=stdin, env={'KIT_INSTALL_UI': 'text'})
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn('Nothing installed.', result.stdout)
+                self.assertNotIn('Traceback', result.stdout + result.stderr)
+        self.assertEqual(self.calls('pi-bolt install'), [])
 
     def test_previews_do_not_create_or_change_a_lock_or_receipt(self):
         binary_dir = self.home / '.local/bin'

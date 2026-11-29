@@ -12,7 +12,10 @@ import re
 import subprocess
 import sys
 
-MARKER = re.compile(rb'^(?:<{7}(?: |$)|={7}$|>{7}(?: |$)|\|{7}(?: |$))')
+MARKER = re.compile(rb'^(?:<{7}(?: |$)|>{7}(?: |$)|\|{7}(?: |$))')
+# `=======` alone is also a Markdown setext heading underline: it is a conflict
+# marker only between a `<<<<<<<` line and its `>>>>>>>`.
+SEPARATOR = re.compile(rb'^={7}$')
 # Files that legitimately hold marker lines. A file may instead carry this comment in
 # its first ALLOW_LINES lines.
 ALLOW_MARKERS = frozenset()
@@ -81,9 +84,15 @@ def check(path, body):
     problems = []
     head = body.split(b'\n', ALLOW_LINES)[:ALLOW_LINES]
     if path not in ALLOW_MARKERS and not any(ALLOW_COMMENT in line for line in head):
+        in_conflict = False
         for number, line in enumerate(body.split(b'\n'), 1):
-            if MARKER.match(line.rstrip(b'\r')):
+            line = line.rstrip(b'\r')
+            if MARKER.match(line) or (in_conflict and SEPARATOR.match(line)):
                 problems.append((number, 'conflict marker'))
+            if line.startswith(b'<' * 7):
+                in_conflict = True
+            elif line.startswith(b'>' * 7):
+                in_conflict = False
     if path.endswith('.py'):
         try:
             compile(body, path, 'exec', dont_inherit=True)
