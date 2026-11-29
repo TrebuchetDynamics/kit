@@ -197,7 +197,7 @@ def affected_selection(root, revision_range):
                              *revisions, '--'], capture_output=True, text=True, check=True)
     changed = sorted(p for p in result.stdout.split('\0') if p)
     selector = runpy.run_path(str(root / 'scripts/affected_tests.py'))
-    tests, reasons, full = selector['select'](changed, revisions[0], conservative=True)
+    tests, reasons, full = selector['select'](changed)
     return dict(base=revisions[0], head=revisions[1], changed=changed, tests=tests,
                 reasons=reasons, full=full, core=['tree_guard', 'docs check'])
 
