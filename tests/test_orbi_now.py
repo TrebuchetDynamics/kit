@@ -1,5 +1,6 @@
 """`/orbi now` helper: claim, hand off and release with fake gh and git."""
 import json
+import re
 import os
 import subprocess
 import sys
@@ -113,6 +114,16 @@ class OrbiNowTests(unittest.TestCase):
                               capture_output=True, text=True, timeout=60)
         return proc.returncode, json.loads(proc.stdout)
 
+    def claim_marker(self, number):
+        issue = next(i for i in self.state()['issues'] if i['number'] == number)
+        return re.search(r'<!-- orbi:run=[0-9a-f]{8} -->', issue['comments'][-1]['body'])[0]
+
+    def pr(self, number, body=None):
+        if body is None:
+            body = f'Summary.\n\nFixes #{number}\n{self.claim_marker(number)}'
+        return {'number': 7, 'url': f'https://github.com/{REPO}/pull/7',
+                'headRefName': BRANCH.format(number), 'body': body}
+
     def writes(self):
         return [c for c in self.state()['calls'] if c[:2] in (['issue', 'edit'], ['issue', 'comment'])]
 
@@ -182,7 +193,7 @@ class OrbiNowTests(unittest.TestCase):
         self.assertIn('expected one open PR', doc['error'])
         self.assertEqual(self.labels(1), {'ai-in-progress'})
         state = self.state()
-        state['prs'] = [{'number': 7, 'url': f'https://github.com/{REPO}/pull/7', 'headRefName': BRANCH.format(1)}]
+        state['prs'] = [self.pr(1)]
         self.write(state)
         code, doc = self.run_helper('handoff', '1')
         self.assertEqual((code, doc['status'], doc['pr']), (0, 'handed_off', f'https://github.com/{REPO}/pull/7'))
@@ -191,7 +202,7 @@ class OrbiNowTests(unittest.TestCase):
     def test_handoff_refuses_while_a_local_worktree_holds_the_delivery_branch(self):
         self.run_helper('claim', '1')
         state = self.state()
-        state['prs'] = [{'number': 7, 'url': f'https://github.com/{REPO}/pull/7', 'headRefName': BRANCH.format(1)}]
+        state['prs'] = [self.pr(1)]
         state['worktrees'] = [('/repo', 'main'), ('/repo/.worktrees/claude-issue-1', BRANCH.format(1))]
         self.write(state)
         code, doc = self.run_helper('handoff', '1')
@@ -204,6 +215,26 @@ class OrbiNowTests(unittest.TestCase):
         self.write(state)
         code, doc = self.run_helper('handoff', '1')
         self.assertEqual((code, doc['status']), (0, 'handed_off'))
+
+    def test_claim_gives_the_pr_lines_orbi_requires(self):
+        code, doc = self.run_helper('claim', '1')
+        self.assertEqual(doc['pr_body_must_include'], ['Fixes #1', self.claim_marker(1)])
+
+    def test_handoff_refuses_a_pr_body_orbi_would_reject(self):
+        self.run_helper('claim', '1')
+        marker = self.claim_marker(1)
+        for body, missing in (('Closes #1\n' + marker, 'Fixes #1'),
+                              ('Fixes #1\n<!-- orbi:run=0badc0de -->', 'run marker'),
+                              ('Fixes #12\n' + marker, 'Fixes #1')):
+            with self.subTest(body=body):
+                state = self.state()
+                state['prs'] = [self.pr(1, body)]
+                self.write(state)
+                code, doc = self.run_helper('handoff', '1')
+                self.assertEqual((code, doc['status']), (2, 'refused'))
+                self.assertIn(missing, doc['error'])
+                self.assertIn(marker, doc['fix'])
+        self.assertEqual(self.labels(1), {'ai-in-progress'})
 
     def test_handoff_and_release_refuse_an_issue_this_session_did_not_claim(self):
         state = self.state()
