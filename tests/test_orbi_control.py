@@ -7511,6 +7511,8 @@ class SetTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         doc = json.loads(result.stdout)
         self.assertEqual(doc['action'], 'set')
+        self.assertTrue(doc['activated'])
+        self.assertEqual(doc['scheduler_confirmation'], 'enabled_active')
         self.assertEqual(doc['change']['old'], {'max_concurrency': 5})
         self.assertEqual(doc['change']['new'], {'max_concurrency': 1})
         backup = Path(doc['change']['backup'])
@@ -7528,6 +7530,43 @@ class SetTests(unittest.TestCase):
         self.assertNotIn('sync-engine-source', [argv[0] for argv in calls if argv])
         self.assertIn(['check', '--config', str(config)], calls)
         self.assert_a_unchanged()
+
+    def test_set_keeps_a_stopped_deployment_stopped(self):
+        config = self.h.deploy / 'orbi.toml'
+        config.write_text(config.read_text().replace('max_concurrency = 1', 'max_concurrency = 2'))
+        PauseUpdateTests.pause_rules(self, timers={1: 'active', 2: 'active'}, enabled={1: True, 2: True},
+                                     extra=self.h.enable_timer_rules(f'{self.prefix}@1.timer'))
+        code, doc, err = self.h.run('stop')
+        self.assertEqual(code, 0, (doc, err))
+        self.assertEqual(doc['status'], 'stopped')
+        self.h.clear_calls()
+
+        result = subprocess.run([sys.executable, '-B', str(HELPER), 'set', 'kit', 'slots', '1', '--json'],
+                                cwd=self.h.root, env=self.h.env, capture_output=True, text=True, timeout=45)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        doc = json.loads(result.stdout)
+        self.assertEqual(self.h.config()['max_concurrency'], 1)
+        self.assertFalse(doc['activated'])
+        self.assertEqual(doc['scheduler_confirmation'], 'stopped')
+        self.assertEqual(doc['activation_reason'], 'scheduling was already stopped')
+        argvs = [call['argv'] for call in self.h.calls() if call['tool'] == 'systemctl']
+        self.assertFalse([argv for argv in argvs if 'enable' in argv or 'start' in argv], argvs)
+
+    def test_set_refuses_mixed_or_unknown_scheduling_without_writes(self):
+        for state, error_code in (('inactive', 'scheduling_unverified'),
+                                  ('unknown', 'scheduler_unavailable')):
+            with self.subTest(state=state):
+                self.h = self.fresh('set-' + state)
+                PauseUpdateTests.pause_rules(self, timers={1: state}, enabled={1: True})
+                before = snapshot(self.h.home)
+                code, doc, err = self.set_command('kit', 'slots', 2)
+                self.assertNotEqual(code, 0, (doc, err))
+                self.assertEqual(doc['error']['code'], error_code)
+                self.assertTrue(doc['error']['fix'])
+                self.assertFalse(doc['error']['mutated'])
+                self.assertEqual(snapshot(self.h.home), before)
+                self.assertFalse([call for call in self.h.calls()
+                                  if set(call['argv']) & {'disable', 'enable', 'start'}])
 
     def test_model_change_drains_under_lock_then_checks_the_saved_selection(self):
         config = self.h.deploy / 'orbi.toml'

@@ -3775,17 +3775,21 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
 
         def preserve_scheduling(snapshot):
             state = fleet_scheduling(target, snapshot)
-            fleet_row['scheduling_before'] = state
+            if fleet:
+                fleet_row['scheduling_before'] = state
             if state not in {'running', 'stopped'}:
                 raise ControlError('scheduling_unverified', 'cannot preserve mixed or unknown timer scheduling',
-                                   fix='inspect enabled/active timers with /orbi status before updating',
+                                   fix=('inspect enabled/active timers with /orbi status; restore consistently '
+                                        'running or stopped scheduling before retrying /orbi set' if setting else
+                                        'inspect enabled/active timers with /orbi status before updating'),
                                    evidence={'scheduler': snapshot})
             args.stop = state == 'stopped'
             if not args.stop:
                 require_start_config_binding(target)
 
         snapshot = update_observation(ctx, target)
-        if fleet:
+        # `set` changes configuration, not scheduling: a stopped deployment stays stopped.
+        if fleet or setting:
             preserve_scheduling(snapshot)
         if args.dry_run:
             return {'action': 'update', 'platform': ctx.platform, 'status': 'planned',
@@ -3856,8 +3860,9 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
             evidence = prerequisites(ctx, candidate, action=action, provider=provider,
                                      allow_bootstrap_install=False)
             snapshot = update_observation(ctx, target)
-            if fleet:
+            if fleet or setting:
                 preserve_scheduling(snapshot)
+            if fleet:
                 old = engine_summary(ctx, target, locked_source, include_bootstrap=False)
                 previous = {'track': target.pin, 'head': locked_source.get('head') or checkout_head(ctx, target)}
                 fleet_row.update(old_version=old['version'], old_revision=previous['head'])
@@ -3865,7 +3870,10 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
             known_indices = snapshot['inventory']['additional_instances'] if setting or fleet else ()
             ctx.lifecycle_home = target.deploy_home
             activation = 'held' if args.stop else 'pending'
-            activation_reason = 'explicit --stop' if args.stop else 'maintenance scheduling request'
+            if args.stop:
+                activation_reason = 'scheduling was already stopped' if setting else 'explicit --stop'
+            else:
+                activation_reason = 'maintenance scheduling request'
             pending = None
             if (not start or update_pending(snapshot)
                     or any(item['enabled'] or item['active'] not in INACTIVE_STATES
@@ -7072,7 +7080,7 @@ ACTIONS = {
     },
     'set': {
         'handler': command_set,
-        'effect': 'Change slots or catalog model, back up the config and apply with the update --wait behavior; do not move the engine pin.',
+        'effect': 'Change slots or catalog model, back up the config and wait for workers; preserve verified scheduling and the engine pin.',
         'mutates': 'scheduler',
         'platforms': ['linux'],
         'applies': ['--json', '--allow-metered'],
