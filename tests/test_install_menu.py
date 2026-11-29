@@ -1102,6 +1102,25 @@ esac
                 self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         self.assertEqual(self.calls('systemctl --user try-restart'), [])
 
+    def test_unavailable_restarts_are_reported_once_on_darwin(self):
+        imports = self.home / 'imports'
+        imports.mkdir()
+        (imports / 'sitecustomize.py').write_text("import platform\nplatform.system = lambda: 'Darwin'\n")
+        env = {'PYTHONPATH': str(imports)}
+        args = ('--no-pull', '--only', 'tx')
+        state = self.bolt.parent.with_name('bin.kit-install-restarts.json')
+
+        first = self.install(*args, env=env)
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        self.assertRegex(first.stdout,
+                         r'services\s+installed\s+service restarts unavailable \(requires Linux user systemd\)')
+        self.assertFalse(state.exists(), state)
+
+        second = self.install(*args, env=env)
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertRegex(second.stdout, r'services\s+installed\s+no restarts needed\n')
+        self.assertEqual(self.calls('systemctl'), [])
+
     def test_interrupted_install_restarts_changed_consumer_on_rerun(self):
         self.recording_services()
         uv = (self.bin / 'uv').read_text()
