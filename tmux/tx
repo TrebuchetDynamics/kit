@@ -444,16 +444,27 @@ load_config() { config_load; }
 
 config_write() (
   ensure_config_parent || return
-  local i tmp
-  tmp=$(mktemp "${CONFIG_PATH}.tmp.XXXXXX") || return
+  local i tmp target=$CONFIG_PATH mode=''
+  # Write through a symlink (a dotfiles link): replace the file it points to,
+  # not the link, and keep that file's mode.
+  if [[ -L "$target" ]]; then
+    target=$(readlink -f -- "$CONFIG_PATH") || die "config: cannot resolve symlink $CONFIG_PATH"
+  fi
+  if [[ -e "$target" ]]; then
+    mode=$(stat -c %a -- "$target" 2>/dev/null || stat -f %Lp -- "$target" 2>/dev/null) || mode=''
+  fi
+  tmp=$(mktemp "${target}.tmp.XXXXXX") || return
   trap 'rm -f -- "$tmp"' EXIT
+  if [[ -n "$mode" ]]; then
+    chmod "$mode" "$tmp" || return
+  fi
   for i in "${!CFG_LINES[@]}"; do
     printf '%s\n' "${CFG_LINES[i]}" >> "$tmp" || return
   done
   # This writer already runs in isolation. Validation must exit this process,
   # even when its caller uses a conditional that disables errexit.
   CONFIG_PATH="$tmp" config_load
-  mv -- "$tmp" "$CONFIG_PATH"
+  mv -- "$tmp" "$target"
 )
 
 config_render_alias_line() {

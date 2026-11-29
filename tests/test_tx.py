@@ -558,6 +558,25 @@ config_rewrite_alias remove a
                         expected = prefix + (f'  {keys} = $WORK/agent with spaces  \n' if keys else '') + 'last=/other\n'
                         self.assertEqual(path.read_bytes(), expected.replace('\n', newline).encode())
 
+    def test_writing_through_a_symlinked_config_updates_the_target_and_keeps_its_mode(self):
+        with tempfile.TemporaryDirectory(prefix='kit-tx-link-') as folder:
+            dotfiles = Path(folder) / 'dotfiles'
+            dotfiles.mkdir()
+            target = dotfiles / 'session.config'
+            target.write_text(f'a={folder}\n')
+            target.chmod(0o644)
+            link = Path(folder) / 'session.config'
+            link.symlink_to(target)
+            env = {**os.environ, 'TX_CONFIG': str(link), 'TX_COLOR': 'never'}
+            result = subprocess.run(['bash', str(TX), 'add', 'b', folder], env=env,
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(link.is_symlink())
+            self.assertEqual(link.resolve(), target.resolve())
+            self.assertIn('b', target.read_text())
+            self.assertEqual(target.stat().st_mode & 0o777, 0o644)
+            self.assertEqual(list(Path(folder).glob('**/session.config.tmp.*')), [])
+
     def test_invalid_mutations_preserve_config_and_reload(self):
         with tempfile.TemporaryDirectory(prefix='kit-tx-reject-') as folder:
             path = Path(folder) / 'session.config'
