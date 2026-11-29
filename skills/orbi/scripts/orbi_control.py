@@ -1791,10 +1791,12 @@ def queue_evidence(ctx, repo):
     pages = 0
     listing_complete = False
     for _ in range(QUEUE_PAGE_LIMIT):
+        # `-f` sends a raw string: `-F` would turn a repository named `2048` or
+        # `true` into a JSON number or boolean and fail the String! variable.
         argv = ['api', 'graphql', '-f', 'query=' + QUEUE_QUERY,
-                '-F', 'owner=' + repo.owner, '-F', 'name=' + repo.name]
+                '-f', 'owner=' + repo.owner, '-f', 'name=' + repo.name]
         if cursor:
-            argv += ['-F', 'cursor=' + cursor]
+            argv += ['-f', 'cursor=' + cursor]
         value = github_read(ctx, argv)
         try:
             if isinstance(value, dict) and value.get('errors'):
@@ -1871,8 +1873,9 @@ def queue_evidence(ctx, repo):
                         retry_unsafe = True
                         if re.search(r'(?:branch|remote).{0,120}(?:chang|conflict)', body, re.I):
                             branch_changed = True
+            # GitHub owner and repository names ignore letter case.
             pr_numbers.update(int(number) for number in re.findall(
-                rf'https://github\.com/{re.escape(repo.full)}/pull/(\d+)\b', body))
+                rf'https://github\.com/{re.escape(repo.full)}/pull/(\d+)\b', body, re.I))
         # A later terse duplicate receipt must not erase the concrete diagnosis.
         if retry_unsafe:
             item['retry_safe'] = False
