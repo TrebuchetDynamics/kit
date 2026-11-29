@@ -53,8 +53,10 @@ class AffectedTestsTests(unittest.TestCase):
         tests, reasons, full = affected_tests.select(['docs/project.md'])
         self.assertFalse(full)
         # The package checks name the skill standard tests, which read project guidance.
+        # Split the path so this assertion does not register as a file reference itself.
+        package_test = 'tests/test_portable_package' + '.py'
         expected = {
-            'tests/test_portable_package.py': 'tests/test_portable_package.py <- tests/test_skill_standard.py <- docs/project.md',
+            package_test: f'{package_test} <- tests/test_skill_standard.py <- docs/project.md',
             'tests/test_project_status.py': 'tests/test_project_status.py <- docs/project.md',
             'tests/test_skill_standard.py': 'tests/test_skill_standard.py <- docs/project.md',
         }
