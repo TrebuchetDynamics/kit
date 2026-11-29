@@ -327,7 +327,10 @@ the same Orbi behavior when selected. Use `--skip orbi` to leave Orbi untouched.
 
 On Linux, selecting Orbi authorizes stopping, updating and restarting all
 verified deployments on the local systemd host, **including deliberately
-paused deployments**. When every deployment is already pinned to the newest
+paused deployments**. A deployment whose last Kit lifecycle record is
+`/orbi stop` (or `update --stop`), and whose timers are all still off, is kept
+stopped: the row reads `stopped by /orbi stop (left stopped)`, and `/orbi start`
+resumes it. When every other deployment is already pinned to the newest
 release and all its configured timers are enabled and active, the installer
 changes nothing: running workers continue and the row reads `already current
 (left running)`. If any deployment needs a change, the whole fleet takes the
@@ -361,8 +364,10 @@ templates in its user unit directory, without changing their contents. The Orbi
 receipt lists each changed path in `repaired_unit_fragments`, even if a later check
 holds the fleet. Other writable fragments still hold the refresh; verify their
 binding and owner before applying the reported permission fix. The installer checks
-the current exact engine pin and runs `orbi check` before any stop, then validates
-the new pin and runs the check again before activation.
+the current exact engine pin, then runs `orbi check` with the newest release's engine
+before any stop, so a prerequisite that release adds (such as a newer `gh`) holds the
+fleet instead of leaving it stopped. It validates the new pin and runs the check again
+before activation.
 
 It disables/stops verified triggers and cancels owned queued starts before stopping
 owned services through systemd, without a natural-drain wait. After proving fleet

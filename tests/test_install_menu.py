@@ -730,6 +730,19 @@ fi'''
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('claude plugin install kit@kit --scope project', self.calls('claude'))
         self.assertEqual(settings.read_bytes(), before)
+    def test_claude_disabled_project_declaration_never_selects_project_scope(self):
+        self.claude_registry(['kit'])
+        settings = self.project / '.claude/settings.json'
+        settings.parent.mkdir()
+        settings.write_text(json.dumps({'enabledPlugins': {'kit@kit': False}}))
+        before = settings.read_bytes()
+        result = self.install('--only', 'claude')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        install = [call for call in self.calls('claude') if call.startswith('claude plugin install kit@kit')]
+        self.assertEqual(len(install), 1, self.calls('claude'))
+        self.assertNotIn('--scope project', install[0])
+        self.assertEqual(settings.read_bytes(), before)
+
     def test_claude_foreign_unknown_conflicting_and_failed_reads_hold(self):
         cases = (
             ({'source': 'github', 'repo': 'foreign/kit'}, 'foreign'),
@@ -1709,7 +1722,11 @@ case "$1" in
     touch "$(dirname "$3")/sync-attempted"
     if [[ "$3" == "$INTERRUPT_INSTALLER" ]]; then kill -TERM "$PPID"; fi
     test "$3" != "$FAIL_SYNC" ;;
-  check) test "$3" != "$FAIL_PREFLIGHT" &&
+  check) if [[ "$3" == "$FAIL_RELEASE_CHECK" ]] &&
+            [[ "$PYTHONPATH" != "$(dirname "$3")/src" || -e "$(dirname "$3")/sync-attempted" ]]; then
+      exit 1  # the newest release has a prerequisite the host does not meet
+    fi
+    test "$3" != "$FAIL_PREFLIGHT" &&
     {{ test "$3" != "$FAIL_CHECK" || test ! -e "$(dirname "$3")/sync-attempted"; }} ;;
   *) exit 99 ;;
 esac
@@ -1762,6 +1779,11 @@ esac
         self.fake('git', LOGGING + f'''
 if [[ $1 == ls-remote ]]; then
     printf '{old}\\trefs/tags/v1.2.2\\n{old}\\trefs/tags/v1.2.3\\n{head}\\trefs/tags/v1.2.3^{{}}\\n{old}\\trefs/tags/v9.0.0-rc.1\\n'
+    exit 0
+fi
+if [[ $1 == clone ]]; then
+    [[ " $* " == *" --branch v1.2.3 https://github.com/orbi-build/orbi "* ]] || exit 96
+    mkdir -p "${{@: -1}}/src" && echo {head} > "${{@: -1}}/head"
     exit 0
 fi
 if [[ $1 == rev-parse && $2 == --local-env-vars ]]; then
@@ -2008,6 +2030,25 @@ Path.iterdir = iterdir
         self.assertEqual(surplus_actions, [f'systemctl --user --no-ask-password disable {timer}'])
         self.assertIn('systemctl --user --no-ask-password start paused-worker.timer', calls)
 
+    def test_refresh_leaves_a_deployment_the_owner_stopped_stopped(self):
+        receipt, state, head = self.orbi_fleet_fixture()
+        record = {'timestamp': '2026-11-29T17:40:15+00:00', 'action': 'stop', 'user': 'me',
+                  'result': 'stopped', 'argv': ['stop', '--json']}
+        (self.home / 'paused/lifecycle.log').write_text(json.dumps(record) + '\n')
+        config = (self.home / 'paused/orbi.toml').read_text()
+        result = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        fleet = next(r['orbi_fleet'] for r in map(json.loads, receipt.read_text().splitlines()) if r['item'] == 'orbi')
+        self.assertEqual(fleet['status'], 'completed')
+        rows = {Path(r['config']).parent.name: r for r in fleet['deployments']}
+        self.assertEqual((rows['paused']['status'], rows['paused']['engine_update']), ('kept_stopped', 'not_applied'))
+        self.assertEqual(rows['working']['status'], 'started')
+        self.assertEqual((self.home / 'paused/orbi.toml').read_text(), config)  # no new pin
+        self.assertFalse([c for c in self.calls('systemctl') if '--no-ask-password' in c
+                          and any(f' {v} paused-' in c for v in ('enable', 'start'))])
+        self.assertEqual(json.loads(state.read_text())['--user']['paused-worker.timer']['ActiveState'], 'inactive')
+        self.assertIn('stopped by /orbi stop (left stopped)', result.stdout)
+
     def test_rerun_on_a_current_fleet_leaves_it_running(self):
         receipt, state, head = self.orbi_fleet_fixture()
         first = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})
@@ -2231,10 +2272,27 @@ Path.stat = stat
         result = self.install('--only', 'orbi', env={'FAIL_PREFLIGHT': config})
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         progress, summary = result.stdout.split('\nSummary:', 1)
-        self.assertIn(config + ' preflight_deployment: orbi check failed', progress)
+        self.assertIn(config + ' preflight_release: orbi check failed', progress)
         self.assertIn('./install.sh --skip orbi', progress)
         self.assertRegex(summary, r'orbi\s+failed\s+Orbi fleet held: 1 untouched, 1 failed')
-        self.assertNotIn('preflight_deployment', summary)
+        self.assertNotIn('preflight_release', summary)
+        self.assertEqual(state.read_bytes(), original)
+        self.assertEqual(self.calls('orbi sync-engine-source'), [])
+        self.assertFalse(any(f'--no-ask-password {verb} ' in call for call in self.calls('systemctl')
+                             for verb in ('stop', 'disable', 'cancel', 'start', 'enable')))
+
+    def test_orbi_holds_before_downtime_if_the_newest_release_fails_check(self):
+        # A release can raise a host prerequisite (for example the minimum gh).
+        # Check the release engine before stopping anything, not only after sync.
+        _, state, _ = self.orbi_fleet_fixture()
+        original = state.read_bytes()
+        config = str(self.home / 'working/orbi.toml')
+        result = self.install('--only', 'orbi', env={'FAIL_RELEASE_CHECK': config})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        progress, summary = result.stdout.split('\nSummary:', 1)
+        self.assertIn(config + ' preflight_release: orbi check failed', progress)
+        self.assertIn('v1.2.3', progress)
+        self.assertRegex(summary, r'orbi\s+failed\s+Orbi fleet held: 1 untouched, 1 failed')
         self.assertEqual(state.read_bytes(), original)
         self.assertEqual(self.calls('orbi sync-engine-source'), [])
         self.assertFalse(any(f'--no-ask-password {verb} ' in call for call in self.calls('systemctl')
