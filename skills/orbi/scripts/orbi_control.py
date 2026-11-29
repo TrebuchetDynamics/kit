@@ -654,7 +654,9 @@ def service_path(ctx, deployment):
         entries.insert(0, str(launcher_path(deployment).parent))
     unique = []
     for entry in entries:
-        if entry not in unique:
+        # A service has no meaningful working folder: an empty or relative caller
+        # entry (a trailing `:`, `.`, `node_modules/.bin`) is dropped, not refused.
+        if os.path.isabs(entry) and entry not in unique:
             unique.append(entry)
     return ':'.join(unique)
 
