@@ -412,6 +412,20 @@ class Check(unittest.TestCase):
         self.assertIn('OUTPUT-chosen', result.stdout)
         self.assertNotIn('OUTPUT-other', result.stdout)
 
+    def test_name_filter_preserves_setup_errors(self):
+        self.write('tests/test_setup.py', '''import unittest
+class Check(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        raise RuntimeError('setup failed')
+
+    def test_chosen(self):
+        pass
+''')
+        result = self.run_check('tests/test_setup.py', '-k', 'chosen')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('RuntimeError: setup failed', result.stdout)
+
     def test_empty_module_fails_without_name_filter(self):
         self.write('tests/test_empty.py', 'import unittest\n')
         result = self.run_check('tests/test_empty.py')
