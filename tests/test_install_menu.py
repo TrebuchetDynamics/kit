@@ -291,6 +291,18 @@ if os.environ.get('PI_BOLT_FIXTURE_STAGE') == 'download-empty':
         (self.home / 'pi-installed').write_text(NEW + '\n')  # what the fake `pi-bolt list` reports
         return package
 
+    def test_pi_package_found_when_pi_lists_the_source_with_dot_git(self):
+        package = self.installed_package()
+        (self.home / 'pi-installed').write_text(NEW + '.git\n')  # Pi lists the source as typed
+        (self.home / 'pkg/kit.git').symlink_to(package)
+        self.assertEqual(install_menu.pi_package(binary=self.bolt), self.home / 'pkg/kit.git')
+        self.log.write_text('')
+        result = self.install('--only', 'pi')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.calls('pi-bolt '), ['pi-bolt --version', 'pi-bolt list',
+                                                  f'pi-bolt update {NEW}', 'pi-bolt list'])
+        self.assertEqual(self.calls('pi-bolt install'), [])
+
     def fake_bolt(self, body):
         self.bolt.parent.mkdir(parents=True, exist_ok=True)
         self.bolt.write_text(body)
