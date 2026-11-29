@@ -1630,7 +1630,7 @@ exit 23
                 self.assertIn('uv tool install --force --python 3.14 git+https://github.com/orbi-build/orbi.git@<release commit>',
                               result.stdout)
         self.assertRegex(self.install('--list').stdout, r'orbi\s+available')
-        self.assertIn('even if paused or already current', self.install('--only', 'orbi', '--dry-run').stdout)
+        self.assertIn('a fleet already pinned to that release with all', self.install('--only', 'orbi', '--dry-run').stdout)
         self.assertEqual(self.calls('orbi'), [])
         self.assertEqual(self.calls('uv'), [])
         self.assertEqual(self.calls('systemctl'), [])
@@ -1884,6 +1884,28 @@ Path.iterdir = iterdir
         self.assertEqual(json.loads(state.read_text())['--user']['paused-worker.timer']['ActiveState'], 'active')
         self.assertEqual(self.calls('uv'), [])
         self.assertFalse((ROOT / 'skills/orbi/scripts/__pycache__').exists())
+
+    def test_rerun_on_a_current_fleet_leaves_it_running(self):
+        receipt, state, head = self.orbi_fleet_fixture()
+        first = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        log = Path(self.env['FAKE_LOG'])
+        log.write_text('')
+        receipt.unlink()
+        result = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        fleet = next(r['orbi_fleet'] for r in map(json.loads, receipt.read_text().splitlines()) if r['item'] == 'orbi')
+        self.assertEqual(fleet['status'], 'completed')
+        self.assertEqual([(r['status'], r['engine_update'], r['steps']) for r in fleet['deployments']],
+                         [('current', 'up_to_date', [])] * 2)
+        calls = self.calls()
+        # No check, sync or unit change: running workers keep their issues.
+        self.assertFalse([line for line in calls if line.startswith(('orbi check', 'orbi sync-engine-source'))])
+        self.assertFalse([line for line in calls if '--no-ask-password' in line and
+                          any(f' {verb} ' in line for verb in ('disable', 'stop', 'cancel', 'enable', 'start'))])
+        summary = result.stdout.split('Summary:', 1)[1]
+        self.assertIn('Orbi fleet completed: 2 already current (left running)', summary)
+        self.assertIn('2 deployments already current (left running), 1 slot each: paused, working', result.stdout)
 
     def writable_orbi_templates(self, *, elsewhere=False, foreign_name=False):
         receipt, state, _ = self.orbi_fleet_fixture()
