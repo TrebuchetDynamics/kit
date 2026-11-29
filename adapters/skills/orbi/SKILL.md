@@ -1,6 +1,6 @@
 ---
 name: orbi
-description: "Inspect and manage local Orbi deployments."
+description: "Run Orbi deployments or deliver ready issues now."
 disable-model-invocation: true
 ---
 
