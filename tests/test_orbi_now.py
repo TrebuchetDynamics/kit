@@ -59,6 +59,9 @@ state = json.load(open(os.environ['FAKE_STATE']))
 args = sys.argv[1:]
 if args[:3] == ['remote', 'get-url', 'origin']:
     print('git@github.com:example/demo.git')
+elif args[:3] == ['worktree', 'list', '--porcelain']:
+    for path, branch in state.get('worktrees', []):
+        print(f'worktree {path}\nHEAD {"b" * 40}\nbranch refs/heads/{branch}\n')
 elif args[:2] == ['ls-remote', '--heads']:
     if args[3] in state['branches']:
         print('a' * 40 + '\trefs/heads/' + args[3])
@@ -184,6 +187,23 @@ class OrbiNowTests(unittest.TestCase):
         code, doc = self.run_helper('handoff', '1')
         self.assertEqual((code, doc['status'], doc['pr']), (0, 'handed_off', f'https://github.com/{REPO}/pull/7'))
         self.assertEqual(self.labels(1), {'ai-ready'})
+
+    def test_handoff_refuses_while_a_local_worktree_holds_the_delivery_branch(self):
+        self.run_helper('claim', '1')
+        state = self.state()
+        state['prs'] = [{'number': 7, 'url': f'https://github.com/{REPO}/pull/7', 'headRefName': BRANCH.format(1)}]
+        state['worktrees'] = [('/repo', 'main'), ('/repo/.worktrees/claude-issue-1', BRANCH.format(1))]
+        self.write(state)
+        code, doc = self.run_helper('handoff', '1')
+        self.assertEqual((code, doc['status']), (2, 'refused'))
+        self.assertIn('/repo/.worktrees/claude-issue-1', doc['error'])
+        self.assertIn('git branch -m orbi-now-1', doc['fix'])
+        self.assertEqual(self.labels(1), {'ai-in-progress'})
+        state = self.state()
+        state['worktrees'] = [('/repo/.worktrees/claude-issue-1', 'orbi-now-1')]
+        self.write(state)
+        code, doc = self.run_helper('handoff', '1')
+        self.assertEqual((code, doc['status']), (0, 'handed_off'))
 
     def test_handoff_and_release_refuse_an_issue_this_session_did_not_claim(self):
         state = self.state()
