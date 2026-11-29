@@ -5227,10 +5227,24 @@ class HostStatusTests(unittest.TestCase):
         self.h.clear_calls()
         self.h.rules(*self.lists('--user', [self.unit(f'orbi@{i}.service') for i in range(4)]),
                      *self.lists('--system'))
-        with mock.patch.object(helper, 'HOST_DETAIL_LIMIT', 2):
+        with mock.patch.object(helper, 'FLEET_CLASSIFY_LIMIT', 2):
             _, doc, _ = self.invoke()
         self.assertEqual(doc['coverage']['state'], 'partial')
         self.assertEqual(sum('show' in c['argv'] for c in self.h.calls()), 2)
+
+    def test_a_normal_host_with_aliases_and_hundreds_of_units_has_full_coverage(self):
+        names = [f'svc{i}.service' for i in range(300)]
+        self.h.rules(*self.lists('--user'),
+                     *self.lists('--system', [self.unit(name) for name in names],
+                                 [{'unit_file': 'sshd.service', 'state': 'alias'},
+                                  {'unit_file': 'svc0.service', 'state': 'enabled'}]),
+                     *(self.detail('--system', name) for name in names))
+        _, doc, _ = self.invoke()
+        self.assertEqual(doc['coverage']['state'], 'ok', doc['coverage'])
+        problems = json.dumps(doc['coverage'])
+        self.assertNotIn('unit detail limit', problems)
+        self.assertNotIn('sshd.service', problems)
+        self.assertFalse(any('sshd.service' in c['argv'] for c in self.h.calls() if 'show' in c['argv']))
 
     def test_config_permission_error_preserves_healthy_repo_and_engine_unknown_without_git(self):
         a = self.h.add_deployment_a()
