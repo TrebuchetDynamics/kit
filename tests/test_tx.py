@@ -1,6 +1,7 @@
 """tx is the tmux session launcher."""
 import json
 import os
+import pty
 import shutil
 from pathlib import Path
 import shlex
@@ -563,6 +564,65 @@ config_rewrite_alias remove a
                         self.assertEqual(result.returncode, 0, result.stderr)
                         expected = prefix + (f'  {keys} = $WORK/agent with spaces  \n' if keys else '') + 'last=/other\n'
                         self.assertEqual(path.read_bytes(), expected.replace('\n', newline).encode())
+
+    def test_writing_through_a_symlinked_config_updates_the_target_and_keeps_its_mode(self):
+        for suffix, mode in (('', 0o644), ('', 0o444), ('\n', 0o1644)):
+            with (self.subTest(suffix=suffix, mode=oct(mode)),
+                  tempfile.TemporaryDirectory(prefix='kit-tx-link-') as folder):
+                root = Path(folder).resolve()
+                dotfiles = root / 'dotfiles'
+                dotfiles.mkdir()
+                target = dotfiles / f'session.config{suffix}'
+                target.write_text(f'a={root}\n')
+                target.chmod(mode)
+                link = root / 'session.config'
+                relative_target = target.relative_to(root)
+                link.symlink_to(relative_target)
+                env = {**os.environ, 'TX_CONFIG': str(link), 'TX_COLOR': 'never'}
+                master, slave = pty.openpty()
+                with os.fdopen(master, 'wb'), os.fdopen(slave, 'rb') as terminal:
+                    os.write(master, b'n\n')  # Decline if mv incorrectly prompts on the terminal.
+                    result = subprocess.run(['bash', str(TX), 'add', 'b', str(root)], env=env,
+                                            stdin=terminal, capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue(link.is_symlink())
+                self.assertEqual(os.readlink(link), str(relative_target))
+                self.assertEqual(target.read_text(), f'a,b={root}\n')
+                self.assertEqual(target.stat().st_mode & 0o7777, mode)
+                self.assertEqual(list(dotfiles.iterdir()), [target])
+                self.assertEqual(list(root.glob('session.config.tmp.*')), [])
+
+    def test_an_all_uppercase_alias_is_refused_because_it_reads_as_a_variable(self):
+        with tempfile.TemporaryDirectory(prefix='kit-tx-upper-') as folder:
+            path = Path(folder) / 'session.config'
+            target = Path(folder).resolve() / 'new-target'
+            target.mkdir()
+            original = f'WORK={folder}\nga=$WORK\n'.encode()
+            path.write_bytes(original)
+            env = {**os.environ, 'TX_CONFIG': str(path), 'TX_COLOR': 'never'}
+
+            def tx(*args):
+                return subprocess.run(['bash', str(TX), *args], env=env,
+                                      capture_output=True, text=True, timeout=30)
+
+            for args in (('add', 'API', target), ('add', '_X1', target), ('edit', 'ga', 'API')):
+                with self.subTest(args=args):
+                    result = tx(*args)
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn('config variable', result.stderr)
+                    self.assertEqual(path.read_bytes(), original)
+            for alias in ('api', 'Api', 'aPI', 'API2x'):
+                with self.subTest(alias=alias):
+                    path.write_bytes(original)
+                    added = tx('add', alias, target)
+                    self.assertEqual(added.returncode, 0, added.stderr)
+                    found = tx('which', alias)
+                    self.assertEqual((found.returncode, found.stdout.strip()), (0, str(target)), found.stderr)
+            for row in (f'a,API={folder}', f'API = {folder}'):
+                with self.subTest(row=row):
+                    path.write_text(f'{row}\n')
+                    found = tx('which', 'API')
+                    self.assertEqual((found.returncode, found.stdout.strip()), (0, folder), found.stderr)
 
     def test_invalid_mutations_preserve_config_and_reload(self):
         with tempfile.TemporaryDirectory(prefix='kit-tx-reject-') as folder:

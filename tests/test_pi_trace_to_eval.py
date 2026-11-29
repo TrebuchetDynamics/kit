@@ -170,7 +170,7 @@ class PiTraceToEvalTests(unittest.TestCase):
             path = Path(temporary) / 'trace.jsonl'
             records = [
                 {'type': 'tool_execution_start', 'toolCallId': '1', 'toolName': 'bash',
-                 'args': {'command': "cat src/a.py | head\npython3 - <<'E'\nprint('git commit')\nE"}},
+                 'args': {'command': "cat src/a.py; python3 - <<'E'\nprint('git commit')\nE"}},
                 {'type': 'tool_execution_end', 'toolCallId': '1',
                  'result': {'structuredContent': {'exit_code': 0}}},
                 {'type': 'message_end', 'message': {
@@ -186,6 +186,26 @@ class PiTraceToEvalTests(unittest.TestCase):
                             for event in trace['events']))
         self.assertEqual(trace['events'][-1], {'type': 'final', 'text': 'No findings.'})
         self.assertEqual(trace['model'], 'fixture/fixture')
+
+    def test_shell_writes_and_pipe_operands_are_not_reads(self):
+        for command, expected in (
+                ("cat > src/new.py <<'EOF'\nprint(1)\nEOF", []),
+                ('cat >> notes.md', []),
+                ('cat a.txt>notes.md', []),
+                ('cat a.txt < input.txt', []),
+                ('cat a.txt 2>/dev/null', []),
+                ('head -n 5 a.txt', ['a.txt']),
+                ('tail -c 100 b.log', ['b.log']),
+                ('head -n 5 a.txt | grep x', []),
+                ('head -n 5 a.txt|grep x', []),
+                ('git diff -- a.txt | grep x', []),
+                ('git diff -- a.txt', ['HEAD', 'a.txt']),
+                ('cat a.txt b.txt', ['a.txt', 'b.txt']),
+                (r"cat '>notes.md' '|' a\>b.txt", ['>notes.md', '|', 'a>b.txt'])):
+            with self.subTest(command=command):
+                trace = self.convert_command(command, {'exit_code': 0})
+                reads = [event['path'] for event in trace['events'] if event['type'] == 'read']
+                self.assertEqual(reads, expected)
 
 
 if __name__ == '__main__':
