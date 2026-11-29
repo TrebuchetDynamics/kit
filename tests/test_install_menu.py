@@ -1684,7 +1684,7 @@ esac
         row = next(row for row in map(json.loads, receipt.read_text().splitlines()) if row['item'] == 'orbi')
         self.assertEqual(row['orbi_fleet']['status'], 'held')
 
-    def orbi_fleet_fixture(self, extra_deployments=()):
+    def orbi_fleet_fixture(self, extra_deployments=(), worker_type='oneshot'):
         receipt = self.home / 'install.jsonl'
         states = {'--system': {}, '--user': {}}
         head = 'a' * 40
@@ -1734,7 +1734,7 @@ esac
                     DynamicUser='no', ExecStart=f'{{ path={bootstrap} ; argv[]={bootstrap} --config {config} ; }}' if not unit else '',
                     Unit=unit, Triggers=unit, TriggeredBy=f'{slug}-{slot}.timer' if slot in {'worker', 'queued'} and kind == 'service' else '',
                     UnitFileState=('enabled' if active else 'disabled') if unit else 'static',
-                    Type='' if kind == 'timer' else 'oneshot' if slot == 'worker' else 'simple', Result='success',
+                    Type='' if kind == 'timer' else worker_type if slot == 'worker' else 'simple', Result='success',
                     ExecMainStatus='0', ExecMainStartTimestampMonotonic='1', ConditionResult='yes',
                     CanStart='yes', CanStop='yes', KillMode='control-group', SendSIGKILL='yes')
         worker = states['--system']['working-worker.service']
@@ -1811,7 +1811,9 @@ elif verb in ('disable', 'stop', 'start', 'enable'):
             (verb == 'stop' and os.environ.get('FAIL_STOP') == args[-1])):
         sys.exit(1)
     if verb in ('stop', 'start'):
-        unit['ActiveState'] = 'inactive' if verb == 'stop' or unit.get('Type') == 'oneshot' else 'active'
+        # FAKE_START_EXITS: units whose run ends at once, as a timer worker with no work does.
+        exits = verb == 'start' and args[-1] in os.environ.get('FAKE_START_EXITS', '').split(',')
+        unit['ActiveState'] = 'inactive' if verb == 'stop' or exits or unit.get('Type') == 'oneshot' else 'active'
         if args[-1].endswith('.timer'):
             unit['SubState'] = ('dead' if verb == 'stop' else
                                 'elapsed' if os.environ.get('ELAPSED_TIMER') == args[-1] else 'waiting')
@@ -1901,6 +1903,21 @@ Path.iterdir = iterdir
         self.assertEqual(json.loads(state.read_text())['--user']['paused-worker.timer']['ActiveState'], 'active')
         self.assertEqual(self.calls('uv'), [])
         self.assertFalse((ROOT / 'skills/orbi/scripts/__pycache__').exists())
+
+    def test_refresh_verifies_a_simple_timer_worker_that_exits_at_once(self):
+        # Installed workers are Type=simple; a tick with no work ends with exit status 0.
+        receipt, state, _ = self.orbi_fleet_fixture(worker_type='simple')
+        workers = [name for manager in json.loads(state.read_text()).values()
+                   for name, unit in manager.items() if name.endswith('-worker.service')]
+        self.assertEqual(json.loads(state.read_text())['--system']['working-worker.service']['Type'], 'simple')
+        result = self.install(env={'KIT_INSTALL_REPORT': str(receipt), 'FAKE_START_EXITS': ','.join(workers)})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        fleet = next(r['orbi_fleet'] for r in map(json.loads, receipt.read_text().splitlines()) if r['item'] == 'orbi')
+        self.assertEqual(fleet['status'], 'completed')
+        started = [step for row in fleet['deployments'] for step in row['steps']
+                   if step['step'] == 'verify_service_start' and step['unit'].endswith('working-worker.service')]
+        self.assertEqual([step['status'] for step in started], ['ok'])
+        self.assertEqual(json.loads(state.read_text())['--system']['working-worker.service']['ActiveState'], 'inactive')
 
     def test_rerun_on_a_current_fleet_leaves_it_running(self):
         receipt, state, head = self.orbi_fleet_fixture()
