@@ -187,6 +187,18 @@ class PiTraceToEvalTests(unittest.TestCase):
         self.assertEqual(trace['events'][-1], {'type': 'final', 'text': 'No findings.'})
         self.assertEqual(trace['model'], 'fixture/fixture')
 
+    def test_shell_writes_and_pipe_operands_are_not_reads(self):
+        def reads(command):
+            trace = self.convert_command(command, {'exit_code': 0})
+            return [event['path'] for event in trace['events'] if event['type'] == 'read']
+        self.assertEqual(reads("cat > src/new.py <<'EOF'\nprint(1)\nEOF"), [])
+        self.assertEqual(reads('cat >> notes.md'), [])
+        self.assertEqual(reads('cat a.txt 2>/dev/null'), [])
+        self.assertEqual(reads('head -n 5 a.txt'), ['a.txt'])
+        self.assertEqual(reads('tail -c 100 b.log'), ['b.log'])
+        self.assertEqual(reads('head -n 5 a.txt | grep x'), ['a.txt'])
+        self.assertEqual(reads('cat a.txt b.txt'), ['a.txt', 'b.txt'])
+
 
 if __name__ == '__main__':
     unittest.main()

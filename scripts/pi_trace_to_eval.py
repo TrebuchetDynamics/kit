@@ -71,6 +71,13 @@ def _read_paths(segment):
         return paths
     if tokens[0] not in ('cat', 'head', 'tail', 'sed'):
         return []
+    # Pipe operands belong to the next command, not this read.
+    if '|' in tokens:
+        tokens = tokens[:tokens.index('|')]
+    # A redirect makes the paths ambiguous (`cat > new.py <<EOF` writes):
+    # derive no read rather than a wrong one.
+    if any(re.match(r'[0-9]*(?:<|>)', token) for token in tokens[1:]):
+        return []
     if tokens[0] == 'sed':
         # Skip the script argument after -n/-e; the remaining tokens are paths.
         skip = False
@@ -86,7 +93,15 @@ def _read_paths(segment):
                 continue
             paths.append(token)
         return paths
-    return [token for token in tokens[1:] if not token.startswith('-')]
+    paths, skip = [], False
+    for token in tokens[1:]:
+        if skip:
+            skip = False
+        elif tokens[0] in ('head', 'tail') and token in ('-n', '-c'):
+            skip = True  # the line or byte count, not a path
+        elif not token.startswith('-'):
+            paths.append(token)
+    return paths
 
 
 def convert(path, skill, name=None):
