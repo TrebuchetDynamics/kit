@@ -1,6 +1,6 @@
 ---
 name: orbi
-description: "Set up, inspect, update, stop or prune Orbi deployments."
+description: "Run Orbi deployments or deliver ready issues now."
 license: MIT
 ---
 
@@ -9,8 +9,11 @@ license: MIT
 Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
 [shared communication rules](../shared/COMMUNICATION.md) within this workflow's
 scope. The [GitHub-native contract](../../docs/github-native.md) owns delivery
-gates. This skill is a lifecycle client, not an executor. The one exception is
-`/orbi now`: this session delivers ready issues one after another and hands each PR to Orbi.
+gates.
+
+**Route first.** `/orbi now [#N] [--max N]` is session delivery: follow
+[now.md](references/now.md) and skip the rest of this file. Every other action is a
+lifecycle action: read on, and run it through `scripts/orbi_control.py`.
 
 ## Intent and state: fast path
 
@@ -35,8 +38,7 @@ call and completion live in its own section below; these steps apply to all of t
    and `/orbi set DEPLOYMENT ...` use
    `python3 -B <this-skill>/scripts/orbi_control.py` with the mapping below on **every host**.
    These are public skill arguments, not direct Python helper syntax; all unlisted
-   actions pass through unchanged. **`/orbi now [#N] [--max N]`** is the exception: it does
-   not use `orbi_control.py`. Load [session delivery](references/now.md) and follow it.
+   actions pass through unchanged.
 
    | Public skill arguments | Helper arguments |
    | --- | --- |
@@ -213,16 +215,6 @@ A `sync_unverified` engine result means source may have changed without
 validation; relay it with the bound recovery command.
 For lock, ownership and sync detail, see [release update](references/lifecycle.md#release-update).
 
-### Fleet update
-
-Forward literal `update all` from any directory with only its listed flags.
-The helper discovers the same local configs as `status all` and uses each config's
-own checkout. It lets workers finish without stopping them and restores verified
-running or stopped scheduling after a successful update or a drain timeout. The
-shared drain budget is 120 minutes unless `--wait-minutes MINUTES` is supplied.
-Relay each deployment's version, scheduling and drift, including pending rows and
-their bound repair commands. See [fleet update recovery](references/lifecycle.md#fleet-update).
-
 ## Stop
 
 Explicit `stop` disables owned timers, cancels verified queued starts and stops
@@ -235,54 +227,14 @@ Scheduling resumes only through explicit `start`, plain `update` or an installer
 refresh that selects Orbi. For quiesce detail, see
 [stop, status and drain](references/lifecycle.md#stop-status-and-drain).
 
-## Prune
+## Other actions
 
-Forward `prune [--apply] [--json]`. On Linux, preview is the default. Both modes
-fetch the configured base for worktree checks; only explicit `--apply` removes
-verified finished task worktrees and stale unloaded user templates. Relay why
-worktrees stayed and the estimated bytes freed. See
-[prune safety checks](references/lifecycle.md#prune).
+Load the [actions reference](references/actions.md) for the action you run:
 
-## Change slots or model
-
-```text
-/orbi set sdrhf slots 1
-/orbi set sdrhf model PROVIDER/MODEL [THINKING] [--allow-metered]
-```
-
-Select a prepared local deployment by a unique unit name prefix, repository
-name, or path to its `orbi.toml`. Use the exact config path if a name is
-ambiguous. Slots must be a positive integer from 1 to 5, the supported Orbi
-scheduler range. Use a provider and model already listed in that deployment's
-Pi metadata; an unknown model is refused before any writes. Omit `THINKING` to
-keep the saved value, or pass `off`, `minimal`, `low`, `medium`, `high`, `xhigh`,
-or `max`.
-
-A move from a subscription provider to a metered provider (such as OpenRouter)
-requires explicit `--allow-metered`. It also applies to an explicit metered
-provider on first setup/start. A deployment's optional `allowed_providers`
-list in `orbi.toml` still applies, even with the flag. Status marks metered models.
-See [provider selection policy](references/lifecycle.md#provider-selection-policy).
-
-Like `update --wait`, `set` pauses owned timers and gives workers up to 30 minutes
-to finish without stopping them. If they don't finish, scheduling stays paused and
-the config is unchanged. Under the same lifecycle lock, the helper saves the old
-config as `orbi.toml.bak-<UTC timestamp>` beside the config before replacing it
-atomically. It validates the new config and, if scheduling was running, starts only
-its configured timers, without syncing or changing the engine pin. A stopped
-deployment stays stopped; mixed or unknown scheduling is refused. The receipt shows old and new values
-and the backup path. If applying fails after the write, preserve the backup and
-inspect the failed step before retrying; there is no automatic rollback.
-
-## Deployed engine version
-
-`version [--repo-dir PATH] [--config PATH] [--json]` reads only the selected
-deployment identity and engine evidence on Linux/macOS. Pass `version` unchanged
-in one helper invocation. It does not run full status, bootstrap, scheduler, worker,
-queue, authentication or network probes, acquire a lock or write files. There is
-no `version all`; mutation/bootstrap selectors (including `--dry-run`) are refused.
-No deployment means unconfigured. An observed revision is not a verified release;
-unverifiable pin, manifest or clean source means unknown with a reason.
+- `update all`: [fleet update](references/actions.md#fleet-update).
+- `prune [--apply]`: [prune](references/actions.md#prune).
+- `set DEPLOYMENT slots|model …`: [change slots or model](references/actions.md#change-slots-or-model).
+- `version`: [deployed engine version](references/actions.md#deployed-engine-version).
 
 ## Exceptional paths
 
@@ -311,7 +263,7 @@ For host/fixture measurement limits, use the reference's
 | "A passing preview authorizes activation." | Only an explicit activating command authorizes it; previews perform no activation. |
 | "The command failed, so nothing changed and retry is safe." | Preserve mutation/activation evidence and repair deliberately; failure can be partially applied. |
 | "The queue is empty because the status read failed." | Failed reads are unavailable; partial reads disclose gaps. Zero verified ready is not zero pending. |
-| "Activating plus an open PR proves progress." | Activating is transitional, not pickup. An open PR is not successful delivery; preserve existing ownership and recovery inputs. |
+| "Activating plus an open PR proves progress." | Each is evidence of its own step only (*live delivery*, step 4). Report that step, and keep existing ownership and recovery inputs. |
 
 ## Red Flags
 
@@ -327,12 +279,12 @@ For host/fixture measurement limits, use the reference's
 
 ## Boundaries
 
-- Not an executor/scheduler: no tick, review or merge. Only `/orbi now` claims,
-  and only for this session's own delivery; Orbi still reviews and merges it.
-  No worker-inference or independent-review reduction.
+- Lifecycle actions are a client, not an executor: they run no tick, claim, review
+  or merge, and keep worker inference and independent review intact. `/orbi now`
+  has its own [boundaries](references/now.md#boundaries).
 - Not `/unblock`: recovery follows [service boundaries](../unblock/references/services.md).
-- Not `/git-commit-push`: no commit, push or PR for the managed repository, except
-  each `/orbi now` delivery branch and its one PR.
+- Not `/git-commit-push`: lifecycle actions make no commit, push or PR for the
+  managed repository.
 - Not `/plan-with-me` or `/plan-for-me`: planning grants no live service authority.
 - Not `/update-kit`: update moves deployment engines, not Kit or this helper.
 - Local visibility only: no cross-machine lock or global capacity guarantee.

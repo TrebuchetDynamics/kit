@@ -102,8 +102,9 @@ before the first run:
   and prints the command to get them back. It never drops the stash. Use `--no-pull`
   to skip this.
 - **It updates your Orbi deployments.** On Linux it updates each Orbi deployment to
-  the newest release and starts its scheduling again, even if you paused it. If
-  every deployment is already current, it changes nothing. Use `--skip orbi` to
+  the newest release and starts its scheduling again, even if its timers were
+  paused. A deployment you stopped with `/orbi stop` stays stopped, and if every
+  deployment is already current, it changes nothing. Use `--skip orbi` to
   leave Orbi alone.
 
 See [everything `install.sh` does](docs/installation.md#everything-installsh-does).

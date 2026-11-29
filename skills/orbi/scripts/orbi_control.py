@@ -654,7 +654,9 @@ def service_path(ctx, deployment):
         entries.insert(0, str(launcher_path(deployment).parent))
     unique = []
     for entry in entries:
-        if entry not in unique:
+        # A service has no meaningful working folder: an empty or relative caller
+        # entry (a trailing `:`, `.`, `node_modules/.bin`) is dropped, not refused.
+        if os.path.isabs(entry) and entry not in unique:
             unique.append(entry)
     return ':'.join(unique)
 
@@ -1515,22 +1517,26 @@ def locked(ctx, key, *, nonblocking=False):
                 raise
 
 
-def orbi(ctx, deployment, *argv, timeout=CHECK_TIMEOUT, allow_failure=False):
+def orbi(ctx, deployment, *argv, timeout=CHECK_TIMEOUT, allow_failure=False, engine_src=None):
+    """engine_src: run another engine source (a release preview) instead of the deployment's own."""
     require_harness(ctx, deployment)
     bootstrap = home_dir(ctx) / '.local/bin/orbi'
     # The engine creates unit templates with the process umask. Do not change
     # the parent mask (the installer can call this helper in-process).
     umask = 0o022 if argv[:1] in (('setup',), ('install-units',), ('sync-engine-source',)) else -1
-    return ctx.run([str(bootstrap), *argv], env=scoped_env(ctx, deployment),
+    env = scoped_env(ctx, deployment)
+    if engine_src is not None:
+        env['PYTHONPATH'] = str(engine_src)
+    return ctx.run([str(bootstrap), *argv], env=env,
                    timeout=timeout, allow_failure=allow_failure, cwd=ctx.cwd, umask=umask)
 
 
 CHECK_FAILED = re.compile(r'^check_failed check=([a-z][a-z0-9_]{0,40})(?:\s|$)', re.M)
 
 
-def run_orbi_check(ctx, deployment):
+def run_orbi_check(ctx, deployment, *, engine_src=None, fix=None):
     proc = orbi(ctx, deployment, 'check', '--config', str(deployment.config_path),
-                allow_failure=True)
+                allow_failure=True, engine_src=engine_src)
     if proc.returncode != 0:
         # Name only the failed checks: they come from a fixed vocabulary. The
         # reason text can hold paths or provider detail, so keep it private.
@@ -1541,11 +1547,11 @@ def run_orbi_check(ctx, deployment):
                    'inspect diagnostics privately')
         raise ControlError(
             'validation_failed', message,
-            fix='inspect and repair the partially prepared native config/provider metadata; '
+            fix=fix or 'inspect and repair the partially prepared native config/provider metadata; '
                 'rerun `/orbi setup --prepare-only` without bootstrap inputs for non-activating validation '
                 '(or run orbi check --config ' + str(deployment.config_path) + '); '
                 'use `/orbi status` to inspect scheduler state; upstream setup/install-units '
-                'are activating and are not preparation repairs', mutated=True)
+                'are activating and are not preparation repairs', mutated=engine_src is None)
     return {'step': 'validate', 'status': 'ok'}
 
 
@@ -3760,11 +3766,13 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
 
         def preserve_scheduling(snapshot):
             state = fleet_scheduling(target, snapshot)
-            if fleet_row is not None:
+            if fleet:
                 fleet_row['scheduling_before'] = state
             if state not in {'running', 'stopped'}:
                 raise ControlError('scheduling_unverified', 'cannot preserve mixed or unknown timer scheduling',
-                                   fix='inspect enabled/active timers with /orbi status before updating',
+                                   fix=('inspect enabled/active timers with /orbi status; restore consistently '
+                                        'running or stopped scheduling before retrying /orbi set' if setting else
+                                        'inspect enabled/active timers with /orbi status before updating'),
                                    evidence={'scheduler': snapshot})
             args.stop = state == 'stopped'
             if not args.stop:
@@ -3843,10 +3851,9 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
             evidence = prerequisites(ctx, candidate, action=action, provider=provider,
                                      allow_bootstrap_install=False)
             snapshot = update_observation(ctx, target)
-            if setting:
+            if fleet or setting:
                 preserve_scheduling(snapshot)
             if fleet:
-                preserve_scheduling(snapshot)
                 old = engine_summary(ctx, target, locked_source, include_bootstrap=False)
                 previous = {'track': target.pin, 'head': locked_source.get('head') or checkout_head(ctx, target)}
                 fleet_row.update(old_version=old['version'], old_revision=previous['head'])
@@ -3854,7 +3861,10 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
             known_indices = snapshot['inventory']['additional_instances'] if setting or fleet else ()
             ctx.lifecycle_home = target.deploy_home
             activation = 'held' if args.stop else 'pending'
-            activation_reason = 'explicit --stop' if args.stop else 'maintenance scheduling request'
+            if args.stop:
+                activation_reason = 'scheduling was already stopped' if setting else 'explicit --stop'
+            else:
+                activation_reason = 'maintenance scheduling request'
             pending = None
             if (not start or update_pending(snapshot)
                     or any(item['enabled'] or item['active'] not in INACTIVE_STATES
@@ -4608,12 +4618,16 @@ def host_linux(ctx, coverage, *, bindings=None):
                 metadata.setdefault(name, {'configs': [], 'runner': False})
         # Detail listed loaded/installed units (also arbitrary names), and local
         # definitions. Only Orbi/config-evidenced units survive the output filter.
-        names = sorted(set(loaded) | set(installed) | set(metadata))
+        # An `alias` unit file is a second name for a unit already listed; `show`
+        # reports the real unit's Id for it, so it is not a unit of its own.
+        aliases = {n for n, item in installed.items() if isinstance(item, dict) and item.get('state') == 'alias'}
+        names = sorted(set(loaded) | (set(installed) - aliases) | set(metadata))
         templates = {n for n in names if n.endswith(('@.service', '@.timer'))}
         query_names = [n for n in names if n not in templates]
-        if len(query_names) > HOST_DETAIL_LIMIT:
-            host_problem(coverage, manager, f'unit detail limit {HOST_DETAIL_LIMIT}; remaining identities unobserved')
-            query_names = sorted(query_names, key=lambda n: ('orbi' not in n.lower() and n not in metadata, n))[:HOST_DETAIL_LIMIT]
+        # The same per-manager cap as the fleet refresh: a normal host has a few hundred units.
+        if len(query_names) > FLEET_CLASSIFY_LIMIT:
+            host_problem(coverage, manager, f'unit detail limit {FLEET_CLASSIFY_LIMIT}; remaining identities unobserved')
+            query_names = sorted(query_names, key=lambda n: ('orbi' not in n.lower() and n not in metadata, n))[:FLEET_CLASSIFY_LIMIT]
         # A bare template has no runtime properties; inspect its fragment instead.
         details = {name: {} for name in names if name in templates}
         failures = {}
@@ -5562,6 +5576,23 @@ def latest_release(tags):
     return tag, latest.get((tag, True)) or latest[tag, False]
 
 
+def official_release_source(ctx, directory, tag, expected):
+    """Check out the verified release engine for a non-activating preflight check.
+
+    A release can raise host prerequisites (such as the minimum gh). Checking
+    only each deployment's current engine lets the installer stop the fleet
+    and then fail validation after sync, leaving everything stopped.
+    """
+    env = {key: value for key, value in ctx.env.items() if not key.startswith('GIT_')}
+    env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT='0')
+    checkout = Path(directory) / 'engine'
+    ctx.run(['git', 'clone', '--quiet', '--depth', '1', '--branch', tag, OFFICIAL_ORIGIN, str(checkout)],
+            cwd='/', env=env, timeout=MUTATION_TIMEOUT)
+    if ctx.run(['git', '-C', str(checkout), 'rev-parse', 'HEAD'], env=env).stdout.strip() != expected:
+        fleet_refuse(f'release preview HEAD does not match the verified official release {tag}')
+    return checkout / 'src'
+
+
 def official_latest_release(ctx):
     return latest_release(official_release_tags(ctx))
 
@@ -5631,6 +5662,18 @@ def fleet_preflight_target(ctx, target, *, resume_tracks=(), check=True):
     if check:
         run_orbi_check(ctx, target)
     return identities, source['head'], bootstrap
+
+
+def kept_stopped(target, owned):
+    """True when the owner stopped this deployment through Kit and it is still stopped:
+    the last lifecycle record is `stop` or `update --stop`, and no owned timer is on."""
+    last = last_lifecycle(target) or {}
+    asked = (last.get('action') == 'stop' and last.get('result') == 'stopped') or (
+        last.get('action') == 'update' and '--stop' in last.get('argv', ()))
+    timers = [unit for unit in owned if unit.triggers]
+    return bool(asked and timers) and all(
+        unit.enabled not in {'enabled', 'enabled-runtime'} and unit.active not in ACTIVE_STATES
+        for unit in timers)
 
 
 def fleet_current(target, head, expected, owned):
@@ -5785,18 +5828,32 @@ def installer_fleet(ctx, *, report_progress=None):
                 current = {'step': 'preflight_deployment', 'config': str(config)}
                 before[config] = fleet_preflight_target(ctx, target, resume_tracks=resume_tracks, check=False)
             current = {}
-            if all(fleet_current(target, before[config][1], expected,
-                                 [unit for unit in units if unit.config == config])
+            # A deployment the owner stopped through Kit stays stopped: the refresh
+            # neither updates nor starts it, and it does not force the full path.
+            kept = {config for config, target in targets.items()
+                    if kept_stopped(target, [unit for unit in units if unit.config == config])}
+            for config in kept:
+                rows[config].update(status='kept_stopped', engine_update='not_applied')
+            if all(config in kept or fleet_current(target, before[config][1], expected,
+                                                   [unit for unit in units if unit.config == config])
                    for config, target in targets.items()):
                 # Like `start` on a current deployment: stop nothing, so running
                 # workers finish their issues. Nothing is activated, so no check.
-                for row in rows.values():
-                    row.update(status='current', engine_update='up_to_date')
+                for config, row in rows.items():
+                    if config not in kept:
+                        row.update(status='current', engine_update='up_to_date')
                 receipt['status'] = 'completed'
                 return receipt
+            # Check each deployment with the engine it will be activated under,
+            # before any downtime, so a new release prerequisite holds the fleet.
+            preview = locks.enter_context(tempfile.TemporaryDirectory(prefix='orbi-release-'))
+            current = {'step': 'preflight_release'}
+            release_src = official_release_source(ctx, preview, tag, expected)
             for config, target in sorted(targets.items()):
-                current = {'step': 'preflight_deployment', 'config': str(config)}
-                run_orbi_check(ctx, target)
+                current = {'step': 'preflight_release', 'config': str(config)}
+                run_orbi_check(ctx, target, engine_src=release_src, fix=(
+                    f'Orbi {tag} needs a host prerequisite the failed check names (for example a newer gh); '
+                    'repair it, then rerun ./install.sh --only orbi'))
             current = {}
             if (fleet_managers(ctx) != manager_coverage
                     or fleet_recheck_key(*fleet_inventory(ctx, managers)) != fleet_recheck_key(units, targets, jobs)):
@@ -5867,13 +5924,16 @@ def installer_fleet(ctx, *, report_progress=None):
                 fleet_refuse('fleet bindings changed while stopping')
             fleet_verify_units(ctx, units, idle=True)
             fleet_no_jobs(ctx, units)
-            for row in rows.values():
-                row['status'] = 'stopped'
+            for config, row in rows.items():
+                if config not in kept:
+                    row['status'] = 'stopped'
 
             # Do not activate a deployment until its exact stable release is
             # pinned and check has passed. Stop on the first failure; later
             # deployments remain quiescent rather than resuming speculatively.
             for config, target in sorted(targets.items()):
+                if config in kept:
+                    continue
                 row = rows[config]
                 owned = tuple(unit for unit in units if unit.config == config)
                 current = {'step': 'recheck_before_update', 'config': str(config)}
@@ -7011,7 +7071,7 @@ ACTIONS = {
     },
     'set': {
         'handler': command_set,
-        'effect': 'Change slots or catalog model, back up the config and apply with the update --wait behavior; do not move the engine pin.',
+        'effect': 'Change slots or catalog model, back up the config and wait for workers; preserve verified scheduling and the engine pin.',
         'mutates': 'scheduler',
         'platforms': ['linux'],
         'applies': ['--json', '--allow-metered'],
