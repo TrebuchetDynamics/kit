@@ -2149,16 +2149,18 @@ Path.stat = stat
             self.assertIn(str(self.home / slug / 'orbi.toml'), verbose.stdout)
 
     def test_orbi_resumes_a_deployment_an_interrupted_refresh_left_on_the_release_tag(self):
-        receipt, _, head = self.orbi_fleet_fixture()
-        config = self.home / 'paused/orbi.toml'
-        stranded = config.read_text().replace('engine_source_track = "sha:' + 'b' * 40 + '"',
-                                              'engine_source_track = "tag:v1.2.3"')
-        for track, code in (('tag:v1.2.2', 1), ('tag:v1.2.3', 0)):
+        # An older release tag is resumable too: a newer release may have
+        # appeared since the failed refresh. A hand-set non-tag track still holds.
+        for track, code in (('tag:v1.2.2', 0), ('tag:v1.2.3', 0), ('tag:main', 1), ('tag:v9.0.0', 1)):
             with self.subTest(track=track):
-                config.write_text(stranded.replace('tag:v1.2.3', track))
+                receipt, _, head = self.orbi_fleet_fixture()
+                (self.home / 'install.jsonl').unlink(missing_ok=True)
+                config = self.home / 'paused/orbi.toml'
+                config.write_text(config.read_text().replace(
+                    'engine_source_track = "sha:' + 'b' * 40 + '"', f'engine_source_track = "{track}"'))
                 result = self.install('--only', 'orbi', env={'KIT_INSTALL_REPORT': str(receipt)})
                 self.assertEqual(result.returncode, code, result.stdout + result.stderr)
-                if code:  # only the exact release this refresh applies is resumable
+                if code:
                     self.assertIn('current engine is not pinned to its exact checkout commit', result.stdout)
                 else:
                     self.assertIn(f'engine_source_track = "sha:{head}"', config.read_text())

@@ -5559,6 +5559,15 @@ def require_engine_checkout(ctx, target, *, source_repo):
     file_identity(git_dir)
 
 
+RELEASE_TRACK = re.compile(r'tag:v([0-9]+)\.([0-9]+)\.([0-9]+)')
+
+
+def stranded_release_track(pin, current):
+    """True for a stable release tag track no newer than the release this refresh applies."""
+    left, right = RELEASE_TRACK.fullmatch(pin or ''), RELEASE_TRACK.fullmatch(current or '')
+    return bool(left and right) and tuple(map(int, left.groups())) <= tuple(map(int, right.groups()))
+
+
 def fleet_preflight_target(ctx, target, *, resume_track=None, check=True):
     """resume_track: the release track an interrupted refresh left in the config."""
     validate_deployment_paths(target)
@@ -5576,10 +5585,11 @@ def fleet_preflight_target(ctx, target, *, resume_track=None, check=True):
         fleet_refuse(f'{target.config_path}: deployment files are not writable')
     # Test the exact rewrite without touching the config.
     engine_track_replacement(target.config_path, 'tag:installer-preflight')
-    if resume_track is not None and target.pin == resume_track:
-        # A previous refresh set this exact release track, then stopped before
-        # pinning the synced commit (for example a transient fetch failure). This
-        # refresh re-syncs to that release and pins its commit, so resume it.
+    if resume_track is not None and stranded_release_track(target.pin, resume_track):
+        # A previous refresh set a release track, then stopped before pinning the
+        # synced commit (for example a transient fetch failure). A newer release
+        # may have appeared since. This refresh re-syncs to the newest release and
+        # pins its commit, so resume it.
         source = {'head': checkout_head(ctx, target)}
     else:
         source = require_source(ctx, target)
