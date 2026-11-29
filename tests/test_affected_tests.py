@@ -157,6 +157,17 @@ class AffectedTestsTests(unittest.TestCase):
 
 
 class ExecutionTests(unittest.TestCase):
+    def test_invalid_base_fails_before_selecting_tests(self):
+        for base in ('no-such-rev', 'README.md', '--stat', '--', ''):
+            with self.subTest(base=base):
+                stderr = io.StringIO()
+                with patch.object(affected_tests, 'select', return_value=([], {}, False)) as select, \
+                        contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as error:
+                    affected_tests.main([f'--base={base}', '--run'])
+                self.assertNotEqual(error.exception.code, 0)
+                self.assertIn(f'cannot resolve base revision: {base!r}', stderr.getvalue())
+                select.assert_not_called()
+
     def invoke(self, argv, *, full=True, tests=None):
         tests = ['tests/test_example.py'] if tests is None else tests
         reasons = {test: 'unmapped.py has no resolved test mapping: the whole suite' for test in tests}
