@@ -554,6 +554,11 @@ def claude_registration(output):
                 break
         else:
             contexts = [cwd]
+
+    def in_current_project(project):
+        """One rule for "this project": the resolved current folder or a parent up to the Git root."""
+        return isinstance(project, str) and Path(project).is_absolute() and Path(project).resolve() in contexts
+
     settings = [(config / 'settings.json', 'user')]
     for parent in reversed(contexts):
         settings.extend([(parent / '.claude/settings.json', 'project'),
@@ -610,7 +615,7 @@ def claude_registration(output):
             project = row.get('projectPath')
             if not isinstance(project, str) or not Path(project).is_absolute():
                 marketplace_hold('Claude', 'missing installed Kit projectPath')
-            if Path(project).resolve() not in contexts:
+            if not in_current_project(project):
                 continue
         installed.append(scope)
         identities.append({key: row.get(key) for key in ('id', 'scope', 'enabled', 'version', 'projectPath')})
@@ -658,7 +663,7 @@ def claude_registration(output):
             installed_scope = row.get('scope')
             if installed_scope not in ('user', 'project', 'local') or not isinstance(row.get('enabled'), bool):
                 marketplace_hold('Claude', 'unknown or managed replacement plugin scope')
-            if installed_scope in ('project', 'local') and row.get('projectPath') != str(cwd):
+            if installed_scope in ('project', 'local') and not in_current_project(row.get('projectPath')):
                 marketplace_hold('Claude', 'replacement affects a plugin outside the current project')
             affected_scopes.append(installed_scope)
         affected_scopes = set(affected_scopes or ['user'])
