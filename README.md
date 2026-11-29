@@ -1,5 +1,7 @@
 # Kit
 
+**English** · [Español](README.es.md)
+
 [![Offline CI](https://github.com/TrebuchetDynamics/kit/actions/workflows/test.yml/badge.svg)](https://github.com/TrebuchetDynamics/kit/actions/workflows/test.yml)
 
 <a id="a-toolset-of-skills-for-coding-agents"></a>
