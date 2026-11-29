@@ -268,9 +268,9 @@ if os.environ.get('PI_BOLT_FIXTURE_STAGE') == 'download-empty':
         path.write_text(body)
         path.chmod(0o755)
 
-    def install(self, *args, stdin=None, env=None, umask=-1):
+    def install(self, *args, stdin=None, env=None, umask=-1, cwd=None):
         return subprocess.run(['bash', str(INSTALL), *args], env={**self.env, **(env or {})}, input=stdin,
-                              capture_output=True, text=True, timeout=120, cwd=self.project, umask=umask)
+                              capture_output=True, text=True, timeout=120, cwd=cwd or self.project, umask=umask)
 
     def calls(self, prefix=''):
         return [c for c in self.log.read_text().splitlines() if c.startswith(prefix)]
@@ -493,6 +493,21 @@ fi'''
                     self.assertIn(f'claude plugin marketplace remove neutral-source --scope {scope}', self.calls())
                     self.assertIn(f'claude plugin marketplace add TrebuchetDynamics/kit --scope {scope}', self.calls())
                     self.assertIn(f'claude plugin install kit@kit --scope {scope}', self.calls())
+
+    def test_claude_project_replacement_from_a_subfolder_matches_the_project_root(self):
+        (self.project / '.git').mkdir(exist_ok=True)
+        sub = self.project / 'sub'
+        sub.mkdir(exist_ok=True)
+        for cwd in (self.project, sub):
+            with self.subTest(cwd=cwd.name):
+                self.log.write_text('')
+                self.wrong_source('claude', scope='project')
+                (self.project / '.claude').mkdir(exist_ok=True)
+                result = self.install('--only', 'claude', cwd=cwd)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertNotIn('outside the current project', result.stdout)
+                self.assertIn('claude plugin marketplace remove neutral-source --scope project', self.calls())
+                self.assertIn('claude plugin install kit@kit --scope project', self.calls())
 
     def test_codex_replacement_requires_base_user_layer_and_kit_only_config(self):
         for kind in ('system', 'project', 'profile', 'shadowed', 'other-plugin', 'managed-plugin', 'missing'):
