@@ -280,6 +280,16 @@ class OrbiNowTests(unittest.TestCase):
         self.assertIn(self.claim_marker_from_claim(1), pr['body'])
         self.assertEqual(self.labels(1), {'ai-ready'})
 
+    def test_publish_keeps_the_attribution_line_last(self):
+        self.run_helper('claim', '1')
+        body = Path(self.tmp.name) / 'body.md'
+        body.write_text('Summary.\n\n🤖 Generated with a tool\n')
+        code, doc = self.run_helper('publish', '1', '--body-file', str(body))
+        self.assertEqual((code, doc['status']), (0, 'handed_off'), doc)
+        lines = self.state()['prs'][0]['body'].split('\n')
+        self.assertEqual(lines[-1], '🤖 Generated with a tool')
+        self.assertLess(lines.index('Fixes #1'), len(lines) - 1)
+
     def test_publish_adds_missing_lines_to_an_existing_pr(self):
         self.run_helper('claim', '1')
         state = self.state()
