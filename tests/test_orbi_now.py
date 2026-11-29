@@ -1,0 +1,211 @@
+"""`/orbi now` helper: claim, hand off and release with fake gh and git."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+HELPER = ROOT / 'skills/orbi/scripts/orbi_now.py'
+REPO = 'example/demo'
+BRANCH = 'orbi/example-demo-issue-{}'
+
+FAKE_GH = r'''#!/usr/bin/env python3
+import json, os, sys
+state_path = os.environ['FAKE_STATE']
+state = json.load(open(state_path))
+args = sys.argv[1:]
+state['calls'].append(args)
+def save():
+    json.dump(state, open(state_path, 'w'))
+def issue(number):
+    return next(i for i in state['issues'] if i['number'] == int(number))
+if args[:2] == ['issue', 'list']:
+    label = args[args.index('--label') + 1]
+    print(json.dumps([i for i in state['issues'] if i['state'] == 'OPEN'
+                      and label in [l['name'] for l in i['labels']]]))
+elif args[:2] == ['issue', 'view']:
+    print(json.dumps(issue(args[2])))
+elif args[:2] == ['issue', 'edit']:
+    item = issue(args[2])
+    names = [l['name'] for l in item['labels']]
+    for flag, value in zip(args, args[1:]):
+        if flag == '--add-label' and value not in names:
+            names.append(value)
+        if flag == '--remove-label' and value in names:
+            names.remove(value)
+    item['labels'] = [{'name': n} for n in names]
+    if state.get('race_on_edit'):
+        item['comments'].append({'body': '<!-- orbi:comment=started -->', 'createdAt': state['race_on_edit']})
+elif args[:2] == ['issue', 'comment']:
+    issue(args[2])['comments'].append({'body': args[args.index('--body') + 1],
+                                       'createdAt': '2026-11-29T00:00:00Z'})
+elif args[:2] == ['pr', 'list']:
+    head = args[args.index('--head') + 1]
+    print(json.dumps([p for p in state['prs'] if p['headRefName'] == head]))
+elif args[:2] == ['repo', 'view']:
+    print(json.dumps({'defaultBranchRef': {'name': 'main'}}))
+else:
+    sys.exit(f'unexpected gh {args}')
+save()
+'''
+
+FAKE_GIT = r'''#!/usr/bin/env python3
+import json, os, sys
+state = json.load(open(os.environ['FAKE_STATE']))
+args = sys.argv[1:]
+if args[:3] == ['remote', 'get-url', 'origin']:
+    print('git@github.com:example/demo.git')
+elif args[:2] == ['ls-remote', '--heads']:
+    if args[3] in state['branches']:
+        print('a' * 40 + '\trefs/heads/' + args[3])
+else:
+    sys.exit(f'unexpected git {args}')
+'''
+
+
+def issue(number, labels, created, blockers=(), comments=()):
+    return {'number': number, 'title': f'Issue {number}', 'url': f'https://github.com/{REPO}/issues/{number}',
+            'state': 'OPEN', 'labels': [{'name': name} for name in labels], 'createdAt': created,
+            'blockedBy': {'nodes': [{'number': n, 'state': s} for n, s in blockers]},
+            'comments': list(comments)}
+
+
+class OrbiNowTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        bin_dir = root / 'bin'
+        bin_dir.mkdir()
+        for name, text in (('gh', FAKE_GH), ('git', FAKE_GIT)):
+            (bin_dir / name).write_text(text.replace('#!/usr/bin/env python3', f'#!{sys.executable}', 1))
+            (bin_dir / name).chmod(0o755)
+        self.state_path = root / 'state.json'
+        self.env = {**os.environ, 'PATH': f'{bin_dir}:{os.environ["PATH"]}', 'FAKE_STATE': str(self.state_path)}
+        self.write({'issues': [
+            issue(1, ['ai-ready'], '2026-01-01T00:00:00Z'),
+            issue(2, ['ai-ready', 'bug'], '2026-01-03T00:00:00Z'),
+            issue(3, ['ai-ready', 'ai-epic'], '2026-01-01T00:00:00Z'),
+            issue(4, ['ai-ready'], '2026-01-01T00:00:00Z', blockers=[(9, 'OPEN')]),
+            issue(5, ['ai-ready', 'p0'], '2026-01-05T00:00:00Z'),
+        ], 'prs': [], 'branches': [], 'calls': []})
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, state):
+        self.state_path.write_text(json.dumps(state))
+
+    def state(self):
+        return json.loads(self.state_path.read_text())
+
+    def labels(self, number):
+        return {l['name'] for l in next(i for i in self.state()['issues'] if i['number'] == number)['labels']}
+
+    def run_helper(self, *args):
+        proc = subprocess.run([sys.executable, '-B', str(HELPER), '--json', *args], env=self.env,
+                              capture_output=True, text=True, timeout=60)
+        return proc.returncode, json.loads(proc.stdout)
+
+    def writes(self):
+        return [c for c in self.state()['calls'] if c[:2] in (['issue', 'edit'], ['issue', 'comment'])]
+
+    def test_pick_follows_orbi_order_and_skips_held_work(self):
+        code, doc = self.run_helper('pick')
+        self.assertEqual((code, doc['status'], doc['issue']), (0, 'ready', 5))  # p0 first
+        self.assertEqual(doc['branch'], BRANCH.format(5))
+        state = self.state()
+        state['issues'] = [i for i in state['issues'] if i['number'] != 5]
+        state['branches'] = [BRANCH.format(2)]  # bug, but its delivery branch exists
+        self.write(state)
+        code, doc = self.run_helper('pick')
+        self.assertEqual(doc['issue'], 1)
+        self.assertEqual({s['issue']: s['reason'] for s in doc['skipped']},
+                         {2: 'delivery branch already exists'})
+        self.assertEqual(self.writes(), [])
+
+    def test_pick_reports_why_nothing_is_claimable(self):
+        state = self.state()
+        state['issues'] = [i for i in state['issues'] if i['number'] in (3, 4)]
+        self.write(state)
+        code, doc = self.run_helper('pick')
+        self.assertEqual(doc['status'], 'empty')
+        reasons = {s['issue']: s['reason'] for s in doc['skipped']}
+        self.assertEqual(reasons, {3: 'issue carries ai-epic', 4: 'blocked by open issue #9'})
+
+    def test_claim_swaps_labels_and_records_the_session(self):
+        code, doc = self.run_helper('claim', '#1')
+        self.assertEqual((code, doc['status'], doc['base']), (0, 'claimed', 'main'))
+        self.assertEqual(self.labels(1), {'ai-in-progress'})
+        comment = next(i for i in self.state()['issues'] if i['number'] == 1)['comments'][-1]['body']
+        self.assertIn('<!-- kit:orbi-now claimed -->', comment)
+        self.assertIn(BRANCH.format(1), comment)
+
+    def test_claim_refuses_owned_blocked_or_branched_issues_without_writes(self):
+        state = self.state()
+        state['branches'] = [BRANCH.format(2)]
+        self.write(state)
+        for number, reason in ((3, 'ai-epic'), (4, 'blocked by open issue #9'), (2, 'already exists')):
+            code, doc = self.run_helper('claim', str(number))
+            self.assertEqual((code, doc['status']), (2, 'refused'), number)
+            self.assertIn(reason, doc['error'])
+        self.assertEqual(self.writes(), [])
+
+    def test_claim_yields_to_a_recent_orbi_start(self):
+        recent = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat().replace('+00:00', 'Z')
+        state = self.state()
+        state['issues'][0]['comments'].append({'body': '<!-- orbi:comment=started -->', 'createdAt': recent})
+        self.write(state)
+        code, doc = self.run_helper('claim', '1')
+        self.assertEqual((code, doc['status']), (2, 'refused'))
+        self.assertIn('Orbi worker started it', doc['error'])
+        self.assertEqual(self.writes(), [])
+
+    def test_claim_reports_a_same_moment_orbi_claim_as_conflict(self):
+        state = self.state()
+        state['race_on_edit'] = datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')
+        self.write(state)
+        code, doc = self.run_helper('claim', '1')
+        self.assertEqual((code, doc['status']), (3, 'conflict'))
+        self.assertIn('do not implement', doc['next_action'])
+
+    def test_handoff_needs_the_one_pr_then_gives_the_issue_to_orbi(self):
+        self.run_helper('claim', '1')
+        code, doc = self.run_helper('handoff', '1')
+        self.assertEqual((code, doc['status']), (2, 'refused'))
+        self.assertIn('expected one open PR', doc['error'])
+        self.assertEqual(self.labels(1), {'ai-in-progress'})
+        state = self.state()
+        state['prs'] = [{'number': 7, 'url': f'https://github.com/{REPO}/pull/7', 'headRefName': BRANCH.format(1)}]
+        self.write(state)
+        code, doc = self.run_helper('handoff', '1')
+        self.assertEqual((code, doc['status'], doc['pr']), (0, 'handed_off', f'https://github.com/{REPO}/pull/7'))
+        self.assertEqual(self.labels(1), {'ai-ready'})
+
+    def test_handoff_and_release_refuse_an_issue_this_session_did_not_claim(self):
+        state = self.state()
+        state['issues'][0]['labels'] = [{'name': 'ai-in-progress'}]  # Orbi's own claim
+        self.write(state)
+        for action in ('handoff', 'release'):
+            code, doc = self.run_helper(action, '1')
+            self.assertEqual((code, doc['status']), (2, 'refused'))
+            self.assertIn('no `/orbi now` claim', doc['error'])
+        self.assertEqual(self.labels(1), {'ai-in-progress'})
+
+    def test_release_gives_the_issue_back_and_names_a_pushed_branch(self):
+        self.run_helper('claim', '1')
+        state = self.state()
+        state['branches'] = [BRANCH.format(1)]
+        self.write(state)
+        code, doc = self.run_helper('release', '1')
+        self.assertEqual((code, doc['status'], doc['branch_pushed']), (0, 'released', True))
+        self.assertEqual(self.labels(1), {'ai-ready'})
+        comment = next(i for i in self.state()['issues'] if i['number'] == 1)['comments'][-1]['body']
+        self.assertIn('Orbi continues from that branch', comment)
+
+
+if __name__ == '__main__':
+    unittest.main()

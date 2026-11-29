@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""Claim one ready issue for this host session, then hand its PR to Orbi.
+
+`/orbi now` lets an interactive session deliver an issue the way an Orbi
+worker would, without a second implementation:
+
+  pick      show the issue Orbi would claim next (read-only)
+  claim N   take issue N: ai-ready -> ai-in-progress, plus a claim comment
+  handoff N after the session opened a PR from Orbi's own branch for N,
+            put ai-ready back so Orbi's next tick adopts the open PR and runs
+            its independent review, CI fixes and merge
+  release N give the issue back to Orbi without a PR
+
+Orbi's ready scans skip `ai-in-progress`, and its restart scan resumes only
+runs whose worktree this deployment holds, so a session claim is left alone.
+A fresh Orbi claim that finds an open PR on `orbi/<owner>-<repo>-issue-<N>`
+skips its own implementation and reviews that PR. Labels and comments on
+GitHub are the only state; this helper keeps no local record.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from datetime import datetime, timedelta, timezone
+
+READY = 'ai-ready'
+IN_PROGRESS = 'ai-in-progress'
+# Delivery states and task types an interactive session must not take:
+# Orbi owns them, a human holds them, or they are not code deliveries.
+NOT_CLAIMABLE = frozenset({
+    IN_PROGRESS, 'ai-pr-opened', 'ai-fix-needed', 'ai-merged', 'ai-blocked',
+    'ai-awaiting-merge', 'ai-epic', 'ai-release', 'ai-content-only', 'ai-ops-only',
+    'ai-planning',
+})
+CLAIM_MARKER = '<!-- kit:orbi-now claimed -->'
+HANDOFF_MARKER = '<!-- kit:orbi-now handed-off -->'
+RELEASE_MARKER = '<!-- kit:orbi-now released -->'
+ORBI_STARTED = 'orbi:comment=started'
+# An Orbi started comment this recent means a worker may be on the issue.
+RACE_WINDOW = timedelta(minutes=30)
+TIMEOUT = 60
+
+
+class NowError(Exception):
+    def __init__(self, message, fix=''):
+        super().__init__(message)
+        self.message, self.fix = message, fix
+
+
+def run(argv, *, check=True):
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=TIMEOUT,
+                              stdin=subprocess.DEVNULL)
+    except FileNotFoundError as exc:
+        raise NowError(f"required command '{argv[0]}' is not on PATH",
+                       f'install {argv[0]} and retry') from exc
+    except subprocess.TimeoutExpired as exc:
+        raise NowError(f"'{argv[0]}' did not finish within {TIMEOUT}s",
+                       'check the network and GitHub status, then retry') from exc
+    if check and proc.returncode:
+        detail = (proc.stderr or proc.stdout).strip().splitlines()
+        raise NowError(f"{' '.join(argv[:3])} failed: {detail[-1] if detail else f'exit {proc.returncode}'}")
+    return proc
+
+
+def gh_json(*args):
+    return json.loads(run(['gh', *args]).stdout or 'null')
+
+
+def current_repo():
+    url = run(['git', 'remote', 'get-url', 'origin']).stdout.strip()
+    match = re.search(r'github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$', url)
+    if not match:
+        raise NowError('origin is not a GitHub repository', 'pass --repo OWNER/NAME')
+    return f'{match[1]}/{match[2]}'
+
+
+def delivery_branch(repo, number):
+    """Orbi's stable delivery branch: the one name its takeover recognizes."""
+    return f"orbi/{repo.replace('/', '-')}-issue-{number}"
+
+
+def labels_of(issue):
+    return {label['name'] for label in issue.get('labels') or []}
+
+
+def open_blockers(issue):
+    nodes = (issue.get('blockedBy') or {}).get('nodes') or []
+    # A blocker whose state is missing is treated as open: fail closed.
+    return [node.get('number') for node in nodes if node.get('state', 'OPEN') != 'CLOSED']
+
+
+def remote_branch_exists(repo, branch):
+    proc = run(['git', 'ls-remote', '--heads', f'https://github.com/{repo}.git', branch])
+    return bool(proc.stdout.strip())
+
+
+def ineligible(issue):
+    """Why this session must not claim the issue, or '' when it may."""
+    if issue.get('state') != 'OPEN':
+        return 'issue is not open'
+    labels = labels_of(issue)
+    if READY not in labels:
+        return f'issue is not {READY}'
+    if held := sorted(labels & NOT_CLAIMABLE):
+        return 'issue carries ' + ', '.join(held)
+    if blockers := open_blockers(issue):
+        return 'blocked by open issue ' + ', '.join(f'#{n}' for n in blockers)
+    return ''
+
+
+FIELDS = 'number,title,url,state,labels,blockedBy,createdAt'
+
+
+def read_issue(repo, number):
+    return gh_json('issue', 'view', str(number), '--repo', repo, '--json', FIELDS + ',comments')
+
+
+def ready_issues(repo):
+    issues = gh_json('issue', 'list', '--repo', repo, '--state', 'open', '--label', READY,
+                     '--limit', '200', '--json', FIELDS)
+    # Orbi's pickup order: p0, then bug, then the rest; oldest first in each.
+    def rank(issue):
+        labels = labels_of(issue)
+        return (0 if 'p0' in labels else 1 if 'bug' in labels else 2, issue['createdAt'], issue['number'])
+    return sorted(issues, key=rank)
+
+
+def recent_orbi_start(issue, now):
+    for comment in issue.get('comments') or []:
+        created = datetime.fromisoformat(comment['createdAt'].replace('Z', '+00:00'))
+        if ORBI_STARTED in (comment.get('body') or '') and now - created < RACE_WINDOW:
+            return comment['createdAt']
+    return None
+
+
+def base_branch(repo):
+    return gh_json('repo', 'view', repo, '--json', 'defaultBranchRef')['defaultBranchRef']['name']
+
+
+def summary(repo, issue, **extra):
+    return {'repo': repo, 'issue': issue['number'], 'title': issue['title'], 'url': issue['url'],
+            'branch': delivery_branch(repo, issue['number']), **extra}
+
+
+def pick(repo, _args):
+    skipped = []
+    for issue in ready_issues(repo):
+        reason = ineligible(issue)
+        if not reason and remote_branch_exists(repo, delivery_branch(repo, issue['number'])):
+            reason = 'delivery branch already exists'
+        if reason:
+            skipped.append({'issue': issue['number'], 'reason': reason})
+            continue
+        return {'status': 'ready', **summary(repo, issue), 'skipped': skipped}
+    return {'status': 'empty', 'repo': repo, 'skipped': skipped,
+            'next_action': f'no claimable {READY} issue; nothing to do now'}
+
+
+def claim(repo, args):
+    issue = read_issue(repo, args.number)
+    if reason := ineligible(issue):
+        raise NowError(f'#{args.number}: {reason}; not claimed',
+                       'pick another issue with `/orbi now`, or use /unblock for held work')
+    branch = delivery_branch(repo, args.number)
+    if remote_branch_exists(repo, branch):
+        raise NowError(f'#{args.number}: {branch} already exists; Orbi or another session may own it',
+                       'inspect the branch and its PR; do not start a second implementation')
+    now = datetime.now(timezone.utc)
+    if started := recent_orbi_start(issue, now):
+        raise NowError(f'#{args.number}: an Orbi worker started it at {started}; not claimed',
+                       'let Orbi finish, or pick another issue')
+    run(['gh', 'issue', 'edit', str(args.number), '--repo', repo,
+         '--add-label', IN_PROGRESS, '--remove-label', READY])
+    run(['gh', 'issue', 'comment', str(args.number), '--repo', repo, '--body',
+         f'{CLAIM_MARKER}\nClaimed by an interactive session with `/orbi now`. '
+         f'The work happens on `{branch}`. When its PR is open, the session puts `{READY}` back '
+         'and Orbi reviews and merges that PR. If this session stops without a PR, '
+         f'replace `{IN_PROGRESS}` with `{READY}` to give the issue back to Orbi.'])
+    after = read_issue(repo, args.number)
+    labels = labels_of(after)
+    # Orbi may have claimed in the same moment: its started comment wins.
+    if started := recent_orbi_start(after, now - timedelta(seconds=1)):
+        return {'status': 'conflict', **summary(repo, after), 'orbi_started': started,
+                'next_action': 'an Orbi worker claimed it at the same time; do not implement it'}
+    if IN_PROGRESS not in labels or READY in labels:
+        raise NowError(f'#{args.number}: claim labels did not read back ({", ".join(sorted(labels))})',
+                       'inspect the issue labels before doing any work')
+    return {'status': 'claimed', **summary(repo, after), 'base': base_branch(repo)}
+
+
+def require_session_claim(repo, issue):
+    labels = labels_of(issue)
+    if issue.get('state') != 'OPEN':
+        raise NowError(f"#{issue['number']}: issue is not open")
+    if IN_PROGRESS not in labels:
+        raise NowError(f"#{issue['number']}: issue is not {IN_PROGRESS}; nothing to hand back")
+    if not any(CLAIM_MARKER in (c.get('body') or '') for c in issue.get('comments') or []):
+        raise NowError(f"#{issue['number']}: no `/orbi now` claim on this issue; Orbi may own it",
+                       'leave the labels alone')
+
+
+def give_back(repo, number, marker, text):
+    run(['gh', 'issue', 'edit', str(number), '--repo', repo,
+         '--add-label', READY, '--remove-label', IN_PROGRESS])
+    run(['gh', 'issue', 'comment', str(number), '--repo', repo, '--body', f'{marker}\n{text}'])
+    labels = labels_of(read_issue(repo, number))
+    if READY not in labels or IN_PROGRESS in labels:
+        raise NowError(f'#{number}: labels did not read back ({", ".join(sorted(labels))})',
+                       'inspect the issue labels')
+
+
+def handoff(repo, args):
+    issue = read_issue(repo, args.number)
+    require_session_claim(repo, issue)
+    branch = delivery_branch(repo, args.number)
+    prs = gh_json('pr', 'list', '--repo', repo, '--head', branch, '--state', 'open',
+                  '--json', 'number,url,headRefName')
+    prs = [pr for pr in prs if pr['headRefName'] == branch]
+    if len(prs) != 1:
+        raise NowError(f'#{args.number}: expected one open PR from {branch}, found {len(prs)}',
+                       f'push the work to {branch} and open one PR that says "Closes #{args.number}"')
+    pr = prs[0]
+    give_back(repo, args.number, HANDOFF_MARKER,
+              f"PR {pr['url']} is open from `{branch}`. Handed to Orbi: its next tick reviews, "
+              'fixes and merges this PR under the normal gates.')
+    return {'status': 'handed_off', **summary(repo, issue), 'pr': pr['url'],
+            'next_action': 'Orbi adopts the PR on its next tick; use `/orbi status` to see pickup'}
+
+
+def release(repo, args):
+    issue = read_issue(repo, args.number)
+    require_session_claim(repo, issue)
+    branch = delivery_branch(repo, args.number)
+    pushed = remote_branch_exists(repo, branch)
+    give_back(repo, args.number, RELEASE_MARKER,
+              'Released by the `/orbi now` session without a PR; Orbi may claim it again.'
+              + (f' `{branch}` was pushed, so Orbi continues from that branch.' if pushed else ''))
+    return {'status': 'released', **summary(repo, issue), 'branch_pushed': pushed}
+
+
+ACTIONS = {'pick': pick, 'claim': claim, 'handoff': handoff, 'release': release}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog='orbi_now.py', description=__doc__.split('\n\n')[0])
+    parser.add_argument('--repo', help='OWNER/NAME; default: the origin of the current checkout')
+    parser.add_argument('--json', action='store_true', help='print the receipt as JSON')
+    sub = parser.add_subparsers(dest='action', required=True)
+    sub.add_parser('pick', help='show the issue Orbi would claim next (read-only)')
+    for name, text in (('claim', 'take issue N for this session'),
+                       ('handoff', "hand N's open PR to Orbi for review and merge"),
+                       ('release', 'give N back to Orbi without a PR')):
+        sub.add_parser(name, help=text).add_argument(
+            'number', type=lambda text: int(text.lstrip('#')))
+    args = parser.parse_args(argv)
+    try:
+        repo = args.repo or current_repo()
+        receipt = ACTIONS[args.action](repo, args)
+        code = 0 if receipt['status'] != 'conflict' else 3
+    except NowError as error:
+        receipt, code = {'status': 'refused', 'error': error.message, 'fix': error.fix}, 2
+    if args.json:
+        print(json.dumps(receipt, indent=2))
+    else:
+        for key, value in receipt.items():
+            if key == 'skipped':
+                value = ', '.join(f"#{s['issue']} ({s['reason']})" for s in value) or 'none'
+            if value != '':
+                print(f'{key}={value}')
+    return code
+
+
+if __name__ == '__main__':
+    sys.exit(main())
