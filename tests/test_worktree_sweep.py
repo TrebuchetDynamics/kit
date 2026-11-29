@@ -154,6 +154,32 @@ class WorktreeSweepTests(unittest.TestCase):
                                   'ahead-dirty': 'unmerged-dirty', 'held': 'locked'})
         self.assertEqual(git(self.repo, 'rev-parse', 'HEAD'), before)
 
+    def test_corrupt_index_stops_sweep_before_reporting_merging_or_closing(self):
+        dirty = self.worktree('ahead-dirty', commit='pending work', dirty=True)
+        index = Path(git(dirty, 'rev-parse', '--absolute-git-dir')) / 'index'
+        original_index = index.read_bytes()
+        index.write_bytes(b'corrupt')
+        status = run('git', '-C', str(dirty), 'status', '--porcelain',
+                     '--untracked-files=normal', check=False)
+        self.assertNotEqual(status.returncode, 0)
+        self.assertTrue(status.stderr.strip())
+        helper, marker = self.recording_closeout()
+
+        for args in ((), ('--apply', '--remove', '--closeout', helper)):
+            with self.subTest(args=args):
+                done = self.sweep(*args, check=False)
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertEqual(done.stdout, '')
+                self.assertIn(str(dirty), done.stderr)
+                self.assertIn(status.stderr.strip(), done.stderr)
+
+        self.assertEqual(git(self.repo, 'rev-parse', 'HEAD'), self.base)
+        self.assertFalse(marker.exists())
+        self.assertEqual(index.read_bytes(), b'corrupt')
+        self.assertEqual((dirty / 'app.txt').read_text(), 'edited but uncommitted\n')
+        index.write_bytes(original_index)
+        self.assertEqual(self.inventory()['ahead-dirty']['state'], 'unmerged-dirty')
+
     def test_inventory_reports_missing_worktrees_as_prunable(self):
         stale = self.worktree('stale')
         detached = self.worktree('stale-detached')
