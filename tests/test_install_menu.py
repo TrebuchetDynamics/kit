@@ -933,6 +933,18 @@ fi'''
         self.assertEqual(install_menu.revision_note(None, state(True, True, paths=[self.home / 'plain'])), '')
         self.assertIsNone(install_menu.payload_revision(state(True, False, paths=[new])))
 
+    def test_summary_writes_the_home_folder_as_a_tilde(self):
+        result = self.install('--only', 'tx')
+        summary = result.stdout.split('\nSummary:', 1)[1]
+        self.assertIn('  tx        installed ~/.local/bin/tx written', summary)
+        self.assertNotIn(str(self.home), summary)
+        self.assertIn(str(self.home / '.local/bin/tx'), result.stdout.split('\nSummary:', 1)[0])  # progress keeps it
+        verbose = self.install('--only', 'tx', '--verbose').stdout.split('\nSummary:', 1)[1]
+        self.assertIn(str(self.home / '.local/bin/tx'), verbose)
+        with patch.dict(os.environ, {'HOME': '/home/me'}):
+            self.assertEqual(install_menu.home_relative('/home/me/a; /home/me2/b; /data/home/me/c (/home/me)'),
+                             '~/a; /home/me2/b; /data/home/me/c (~)')
+
     def test_pi_row_leads_with_the_skills_pi_now_has(self):
         package = self.installed_package()
         shipped = len([p for p in (ROOT / 'adapters/skills').iterdir() if (p / 'SKILL.md').is_file()])
@@ -940,7 +952,7 @@ fi'''
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = result.stdout.split('\nSummary:', 1)[1]
         row = next(line for line in summary.splitlines() if line.startswith('  pi '))
-        self.assertRegex(row, rf'^  pi\s+installed {shipped} skills in {re.escape(str(package))} '
+        self.assertRegex(row, rf'^  pi\s+installed {shipped} skills in ~/pkg/kit '
                               rf'\(pi-bolt update {re.escape(NEW)}\) — (updated|already current)$')
 
     def test_pi_destination_version_probe_is_bounded_and_actionable(self):
@@ -1005,7 +1017,7 @@ fi'''
         self.assertNotIn('Traceback', result.stdout + result.stderr)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         summary = result.stdout.split('\nSummary:', 1)[1]
-        self.assertRegex(summary, rf'  pi\s+failed .*cannot read {re.escape(str(settings))}: Expecting value')
+        self.assertRegex(summary, r'  pi\s+failed .*cannot read ~/\.pi/agent/settings\.json: Expecting value')  # summary writes home as ~
         self.assertRegex(summary, r'  tx\s+installed ')
         self.assertRegex(summary, r'  services\s+installed .*repair and rerun ./install\.sh --only pi')
         self.assertTrue((self.home / '.local/bin/tx').is_file())
@@ -1396,7 +1408,7 @@ elif [[ "$*" == *show* ]]; then echo 'ExecStart={{ path=/unrelated ; }}'; fi
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         row = next(r for r in map(json.loads, report.read_text().splitlines()) if r['item'] == 'claude')
         self.assertEqual(row['change'], 'unverified')
-        self.assertIn(str(self.home / 'unavailable-payload'), result.stdout)
+        self.assertIn('~/unavailable-payload', result.stdout)  # the summary writes the home folder as ~
         self.assertIn('Inspect named inputs', result.stdout)
         self.assertEqual(self.calls('systemctl --user try-restart'), [])
 
@@ -2152,7 +2164,7 @@ Path.stat = stat
         draft.write_text('source_repos = ["OWNER/PILOT-REPO"]\nrepo_dir = "."\n')
         result = self.install('--only', 'orbi')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn(f'ignored {draft} (no installed Orbi service uses it)', result.stdout)
+        self.assertIn('ignored ~/project/orbi.toml (no installed Orbi service uses it)', result.stdout)
         self.assertIn('CLI only, no deployment configured or started', result.stdout)
         self.assertEqual(self.calls('uv'), [ORBI_UV])
         self.assertEqual(draft.read_text(), 'source_repos = ["OWNER/PILOT-REPO"]\nrepo_dir = "."\n')
