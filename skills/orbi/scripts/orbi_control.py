@@ -5559,7 +5559,7 @@ def require_engine_checkout(ctx, target, *, source_repo):
     file_identity(git_dir)
 
 
-def fleet_preflight_target(ctx, target, *, resume_track=None):
+def fleet_preflight_target(ctx, target, *, resume_track=None, check=True):
     """resume_track: the release track an interrupted refresh left in the config."""
     validate_deployment_paths(target)
     identities = setup_file_identities(target)
@@ -5593,8 +5593,18 @@ def fleet_preflight_target(ctx, target, *, resume_track=None):
     state, _ = bootstrap_evidence(ctx, target)
     if state != 'compatible':
         fleet_refuse(f'{target.config_path}: deployment bootstrap is {state}')
-    run_orbi_check(ctx, target)
+    if check:
+        run_orbi_check(ctx, target)
     return identities, source['head'], bootstrap
+
+
+def fleet_current(target, head, expected, owned):
+    """True when a refresh would change nothing: the exact release is pinned and
+    every owned timer (the ones the refresh would re-enable) is already on."""
+    timers = [unit for unit in owned if unit.triggers]
+    return (head == expected and target.pin == 'sha:' + expected and bool(timers)
+            and all(unit.enabled in {'enabled', 'enabled-runtime'} and unit.active == 'active'
+                    for unit in timers))
 
 
 def fleet_bootstrap_identity(ctx):
@@ -5729,7 +5739,20 @@ def installer_fleet(ctx, *, report_progress=None):
             before = {}
             for config, target in sorted(targets.items()):
                 current = {'step': 'preflight_deployment', 'config': str(config)}
-                before[config] = fleet_preflight_target(ctx, target, resume_track=f'tag:{tag}')
+                before[config] = fleet_preflight_target(ctx, target, resume_track=f'tag:{tag}', check=False)
+            current = {}
+            if all(fleet_current(target, before[config][1], expected,
+                                 [unit for unit in units if unit.config == config])
+                   for config, target in targets.items()):
+                # Like `start` on a current deployment: stop nothing, so running
+                # workers finish their issues. Nothing is activated, so no check.
+                for row in rows.values():
+                    row.update(status='current', engine_update='up_to_date')
+                receipt['status'] = 'completed'
+                return receipt
+            for config, target in sorted(targets.items()):
+                current = {'step': 'preflight_deployment', 'config': str(config)}
+                run_orbi_check(ctx, target)
             current = {}
             if (fleet_managers(ctx) != manager_coverage
                     or fleet_recheck_key(*fleet_inventory(ctx, managers)) != fleet_recheck_key(units, targets, jobs)):
