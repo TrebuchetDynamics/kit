@@ -47,9 +47,11 @@ def default_base():
 
 
 def changed_files(base):
-    tracked = (git('diff', '--name-only', '--no-renames', base) or '').split('\n')
+    tracked = git('diff', '--name-only', '--no-renames', '--end-of-options', base, '--')
+    if tracked is None:
+        raise ValueError(f'cannot resolve base revision: {base!r}')
     untracked = (git('ls-files', '--others', '--exclude-standard') or '').split('\n')
-    return sorted({p for p in tracked + untracked if p})
+    return sorted({p for p in tracked.split('\n') + untracked if p})
 
 
 def check_module():
@@ -264,8 +266,11 @@ def main(argv=None):
                            help='with --run, leave whole-suite selections to CI (used by pre-push)')
     parser.add_argument('-k', dest='pattern', help='passed to scripts/check.py with --run')
     args = parser.parse_args(argv)
-    base = args.base or default_base()
-    changed = changed_files(base)
+    base = args.base if args.base is not None else default_base()
+    try:
+        changed = changed_files(base)
+    except ValueError as error:
+        parser.error(str(error))
     if args.full:
         changed = ['scripts/check.py']
     tests, reasons, full = select(changed, base, conservative=True)
