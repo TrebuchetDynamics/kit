@@ -140,7 +140,8 @@ def run_unit(directory, names, env, timeout, pattern=None):
                 process.kill()
             output, _ = process.communicate()
             return False, output + f'TIMEOUT: {directory} after {timeout:g}s\n'
-    return process.returncode == 0, output
+    # unittest exits 5 when no tests run; this is expected with a name filter.
+    return process.returncode == 0 or (bool(pattern) and process.returncode == 5), output
 
 
 def _cpu_times():
