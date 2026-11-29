@@ -196,9 +196,15 @@ class WorktreeSweepTests(unittest.TestCase):
         self.assertTrue(ahead.is_dir(), 'a merged worktree stays until it is closed out')
 
     def test_apply_refuses_while_interactive_writer_has_an_untracked_draft(self):
+        self.assert_writer_blocks_apply('draft.md')
+
+    def test_apply_treats_recorded_writer_paths_as_literal(self):
+        self.assert_writer_blocks_apply(':draft.md')
+
+    def assert_writer_blocks_apply(self, filename):
         self.worktree('ahead', commit='add ahead file')
         writer = {'session_id': 'fixture-writer', 'cwd': str(self.repo)}
-        draft = self.repo / 'draft.md'
+        draft = self.repo / filename
         run(sys.executable, str(CHECKOUT_LOCK), input=json.dumps({
             **writer, 'hook_event_name': 'PreToolUse', 'tool_name': 'Write',
             'tool_input': {'file_path': str(draft)},

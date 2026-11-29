@@ -140,7 +140,10 @@ def preflight(repo, base, *, apply):
         common = git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir',
                      literal=True).removesuffix('\n')
         writer = checkout_lock.read(common)
-        if writer and checkout_lock.dirty(repo, writer.get('files') or []):
+        files = writer.get('files') if writer else None
+        # The record holds filenames, not Git pathspec patterns (e.g. :draft.md).
+        if files and git(repo, '--literal-pathspecs', 'status', '--porcelain', '-z',
+                         '--untracked-files=all', '--ignored=traditional', '--', *files, literal=True):
             raise SystemExit(f'refusing: interactive writer session {writer["session"]!r} has '
                              'uncommitted changes in the canonical checkout. Wait for the writer '
                              'to commit or revert the changes or end the session, then retry.')
