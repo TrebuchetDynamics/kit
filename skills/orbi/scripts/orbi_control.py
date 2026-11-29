@@ -1525,11 +1525,20 @@ def orbi(ctx, deployment, *argv, timeout=CHECK_TIMEOUT, allow_failure=False):
                    timeout=timeout, allow_failure=allow_failure, cwd=ctx.cwd, umask=umask)
 
 
+CHECK_FAILED = re.compile(r'^check_failed check=([a-z][a-z0-9_]{0,40})(?:\s|$)', re.M)
+
+
 def run_orbi_check(ctx, deployment):
     proc = orbi(ctx, deployment, 'check', '--config', str(deployment.config_path),
                 allow_failure=True)
     if proc.returncode != 0:
-        message = f'orbi check failed with exit {proc.returncode}; inspect diagnostics privately'
+        # Name only the failed checks: they come from a fixed vocabulary. The
+        # reason text can hold paths or provider detail, so keep it private.
+        names = sorted({match.group(1) for match in CHECK_FAILED.finditer(
+            f'{proc.stdout or ""}\n{proc.stderr or ""}')})
+        failed = f' (failed: {", ".join(names)})' if names else ''
+        message = (f'orbi check failed with exit {proc.returncode}{failed}; '
+                   'inspect diagnostics privately')
         raise ControlError(
             'validation_failed', message,
             fix='inspect and repair the partially prepared native config/provider metadata; '
