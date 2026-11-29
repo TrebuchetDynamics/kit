@@ -64,19 +64,17 @@ def _read_paths(segment):
         tokens.pop(0)
     if not tokens:
         return []
+    # Inspect the original text: shlex removes quotes, and operators need not
+    # be separated by whitespace.
+    unquoted = re.sub(r"""'[^']*'|"(?:[^"\\]|\\.)*"|\\.""", '', segment, flags=re.S)
+    if re.search(r'[<>|]', unquoted):
+        return []
     if tokens[:2] in (['git', 'show'], ['git', 'diff'], ['git', 'log']):
         paths = ['HEAD']
         if '--' in tokens:
             paths.extend(token for token in tokens[tokens.index('--') + 1:] if not token.startswith('-'))
         return paths
     if tokens[0] not in ('cat', 'head', 'tail', 'sed'):
-        return []
-    # Pipe operands belong to the next command, not this read.
-    if '|' in tokens:
-        tokens = tokens[:tokens.index('|')]
-    # A redirect makes the paths ambiguous (`cat > new.py <<EOF` writes):
-    # derive no read rather than a wrong one.
-    if any(re.match(r'[0-9]*(?:<|>)', token) for token in tokens[1:]):
         return []
     if tokens[0] == 'sed':
         # Skip the script argument after -n/-e; the remaining tokens are paths.
@@ -94,10 +92,13 @@ def _read_paths(segment):
             paths.append(token)
         return paths
     paths, skip = [], False
+    count_options = tokens[0] in ('head', 'tail')
     for token in tokens[1:]:
         if skip:
             skip = False
-        elif tokens[0] in ('head', 'tail') and token in ('-n', '-c'):
+        elif token == '--':
+            count_options = False
+        elif count_options and token in ('-n', '-c'):
             skip = True  # the line or byte count, not a path
         elif not token.startswith('-'):
             paths.append(token)
