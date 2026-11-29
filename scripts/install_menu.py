@@ -2413,6 +2413,8 @@ def _install(all_items, chosen, dry_run=False, output=None, mode='install',
             elif (change := observations.get(key, {}).get('change')) in SHORT_OUTCOMES:
                 # Keep the first fact (path and version, or plugin ID) and the verified outcome.
                 detail = f"{detail.split('; ')[0]} — {SHORT_OUTCOMES[change]}"
+        if not output.verbose:
+            detail = home_relative(detail)
         output.line(f'  {key:<9} {outcome:<9} {detail}', outcome)
     counts = {state: sum(outcome == state for _, outcome, _ in results)
               for state in ('installed', 'planned', 'skipped', 'failed')}
@@ -2440,6 +2442,15 @@ def service_summary(detail):
     """Drop routine notes from the default summary; keep restarts, holds and advice verbatim."""
     kept = [part for part in detail.split('; ') if not any(note in part for note in ROUTINE_SERVICE_NOTES)]
     return '; '.join(kept) or 'no restarts needed'
+
+
+def home_relative(text):
+    """Write the user's home folder as ~ so summary rows stay short and readable."""
+    home = os.environ.get('HOME', '').rstrip('/')
+    if not home or not os.path.isabs(home):
+        return text
+    # Only a whole path that starts at the home folder, never /data/home/... or /home/user2.
+    return re.sub(r'(?<![\w/.~-])' + re.escape(home) + r'(?=/|$|[\s;,)])', '~', text)
 
 
 def has_checkout(root):
