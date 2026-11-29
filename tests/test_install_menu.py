@@ -1017,7 +1017,7 @@ fi'''
         self.assertNotIn('Traceback', result.stdout + result.stderr)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         summary = result.stdout.split('\nSummary:', 1)[1]
-        self.assertRegex(summary, rf'  pi\s+failed .*cannot read {re.escape(str(settings))}: Expecting value')
+        self.assertRegex(summary, r'  pi\s+failed .*cannot read ~/\.pi/agent/settings\.json: Expecting value')  # summary writes home as ~
         self.assertRegex(summary, r'  tx\s+installed ')
         self.assertRegex(summary, r'  services\s+installed .*repair and rerun ./install\.sh --only pi')
         self.assertTrue((self.home / '.local/bin/tx').is_file())
