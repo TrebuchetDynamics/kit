@@ -258,6 +258,45 @@ class CheckoutLockTests(unittest.TestCase):
         self.assertEqual(self.edit('S1', str(outside), cwd=self.temp.name), '')
         self.assertEqual(self.edit('S2', str(outside), cwd=self.temp.name), '')
 
+    def test_unreadable_index_denies_edit_until_repaired(self):
+        common = self.repo / '.git'
+        holder = {'session': 'S1', 'files': ['a.py'], 'touched': self.now - checkout_lock.GRACE - 1}
+        checkout_lock.write(common, holder)
+        index = common / 'index'
+        original_index = index.read_bytes()
+        index.write_bytes(b'not a git index')
+        payload = {'hook_event_name': 'PreToolUse', 'session_id': 'S2', 'tool_name': 'Edit',
+                   'cwd': str(self.repo), 'tool_input': {'file_path': 'b.py'}}
+
+        def run():
+            return subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload),
+                                  capture_output=True, text=True, timeout=10)
+
+        result = run()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        verdict = json.loads(result.stdout)['hookSpecificOutput']
+        self.assertEqual(verdict['hookEventName'], 'PreToolUse')
+        self.assertEqual(verdict['permissionDecision'], 'deny')
+        reason = verdict['permissionDecisionReason']
+        self.assertTrue(reason.startswith('checkout lock could not verify the holder: '), reason)
+        self.assertIn('.git/index', reason)
+        self.assertEqual(checkout_lock.read(common), holder)
+
+        index.write_bytes(original_index)
+        result = run()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, '')
+        self.assertEqual(checkout_lock.read(common)['session'], 'S2')
+
+    def test_session_end_filesystem_error_stays_on_stderr(self):
+        (self.repo / '.git' / (checkout_lock.LOCK + '.lock')).mkdir()
+        payload = {'hook_event_name': 'SessionEnd', 'session_id': 'S1', 'cwd': str(self.repo)}
+        result = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload),
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, '')
+        self.assertTrue(result.stderr.startswith('Checkout lock: '), result.stderr)
+
     def test_the_hook_reads_its_payload_from_stdin(self):
         payload = {'hook_event_name': 'PreToolUse', 'session_id': 'S1', 'tool_name': 'Write',
                    'cwd': str(self.repo), 'tool_input': {'file_path': 'a.py'}}
