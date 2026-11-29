@@ -166,10 +166,14 @@ is_reserved_alias() {
 }
 
 validate_alias_list() {
-  local keys=$1 context=${2:-alias} part
+  local keys=$1 context=${2:-alias} sep=${3:-=} part
   local -a parts
   local -A seen=()
   [[ -n "$keys" ]] || die "$context: alias is required"
+  # NAME=value is a variable; existing alias rows can have space before '='.
+  if [[ "$sep" == =* && "$keys" =~ ^[A-Z_][A-Z0-9_]*$ ]]; then
+    die "$context: alias '$keys' is reserved: an all-uppercase name (A-Z, 0-9, _) is a config variable; use lowercase or mixed case"
+  fi
   IFS=',' read -ra parts <<< "$keys"
   for part in "${parts[@]}"; do
     [[ -n "$part" ]] || die "$context: empty alias in '$keys' (check for stray commas)"
@@ -419,7 +423,7 @@ config_load() {
       path=$(expand_tilde "$path")
       [[ -n "$path" ]] || die "config:$lineno: empty path"
 
-      validate_alias_list "$keys" "config:$lineno"
+      validate_alias_list "$keys" "config:$lineno" "$sep"
       IFS=',' read -ra parts <<< "$keys"
       for part in "${parts[@]}"; do
         if [[ -n "${ALIAS_TO_PATH[$part]+x}" ]]; then
@@ -448,23 +452,28 @@ config_write() (
   # Write through a symlink (a dotfiles link): replace the file it points to,
   # not the link, and keep that file's mode.
   if [[ -L "$target" ]]; then
-    target=$(readlink -f -- "$CONFIG_PATH") || die "config: cannot resolve symlink $CONFIG_PATH"
-  fi
-  if [[ -e "$target" ]]; then
-    mode=$(stat -c %a -- "$target" 2>/dev/null || stat -f %Lp -- "$target" 2>/dev/null) || mode=''
+    # Keep trailing newlines in the target path through command substitution.
+    target=$(readlink -fn -- "$CONFIG_PATH" && printf '.') ||
+      die "config: cannot resolve symlink $CONFIG_PATH (check its target and readlink -f support)"
+    target=${target%.}
+    mode=$(stat -c %a -- "$target" 2>/dev/null || stat -f '%Mp%03Lp' -- "$target" 2>/dev/null) ||
+      die "config: cannot read mode of $target (check that the target exists and is accessible)"
   fi
   tmp=$(mktemp "${target}.tmp.XXXXXX") || return
   trap 'rm -f -- "$tmp"' EXIT
-  if [[ -n "$mode" ]]; then
-    chmod "$mode" "$tmp" || return
-  fi
   for i in "${!CFG_LINES[@]}"; do
     printf '%s\n' "${CFG_LINES[i]}" >> "$tmp" || return
   done
   # This writer already runs in isolation. Validation must exit this process,
   # even when its caller uses a conditional that disables errexit.
   CONFIG_PATH="$tmp" config_load
-  mv -- "$tmp" "$target"
+  if [[ -n "$mode" ]]; then
+    chmod "$mode" "$tmp" || return
+    # Replace even a read-only target without prompting on a terminal.
+    mv -f -- "$tmp" "$target"
+  else
+    mv -- "$tmp" "$target"
+  fi
 )
 
 config_render_alias_line() {
