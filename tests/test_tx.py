@@ -105,13 +105,19 @@ class TxTests(unittest.TestCase):
             with self.subTest(shell=shell):
                 result = self.tx('completion', shell)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                if shell == 'zsh':
-                    # Zsh embeds the command-table discovery at generation time.
-                    self.assertIn('alias_commands=(kill\n-k\n--kill\nremove\nedit\nwhich)',
-                                  result.stdout)
-                else:
-                    self.assertIn('__complete_alias_commands', result.stdout)
+                # Every shell asks tx for alias commands at completion time.
+                self.assertIn('__complete_alias_commands', result.stdout)
                 self.assertIn('__complete_aliases', result.stdout)
+
+    def test_zsh_completion_does_not_depend_on_tx_being_on_path(self):
+        # The installer can generate completions before its bin folder is on PATH.
+        result = subprocess.run(['bash', str(TX), 'completion', 'zsh'],
+                                env={**os.environ, 'PATH': '/usr/bin:/bin', 'TX_COLOR': 'never'},
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('alias_commands=()', result.stdout)
+        self.assertIn('alias_commands=(${(f)"$(tx __complete_alias_commands 2>/dev/null)"})',
+                      result.stdout)
 
     def test_install_print_paths_is_read_only(self):
         with tempfile.TemporaryDirectory(prefix='kit-tx-install-') as folder:
