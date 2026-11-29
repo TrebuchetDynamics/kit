@@ -169,7 +169,7 @@ la actualización y la activación de los despliegues locales de Linux verificad
 no tocarlos, también cuando están en pausa. La activación requiere una propiedad verificada de las unidades y
 los archivos, un pin de versión validado y que `orbi check` pase.
 
-Usa `/orbi [status|version|setup|start|update|stop|prune|help]` en Pi, `/kit:orbi` en Claude
+Usa `/orbi [status|version|setup|start|update|stop|prune|now|help]` en Pi, `/kit:orbi` en Claude
 Code o `$kit:orbi` en Codex. La [skill de Orbi](skills/orbi/SKILL.md) ofrece:
 
 | Acción | Efecto y límite |
@@ -183,6 +183,7 @@ Code o `$kit:orbi` en Codex. La [skill de Orbi](skills/orbi/SKILL.md) ofrece:
 | `update` | `update` sin opciones autoriza el mantenimiento y la activación, incluso después de un `stop` anterior. Deshabilita los timers propios, cancela los arranques en cola y detiene los workers propios; luego fija y valida la versión oficial más reciente antes de iniciar la planificación. `update --stop` actualiza y deja la planificación detenida. No es `/update-kit`. |
 | `stop` | Deshabilita los timers propios, cancela los arranques en cola y detiene los workers propios a través de systemd. Reporta `stopped` después de verificar la inactividad. |
 | `prune` | En Linux, muestra una vista previa de los worktrees de tareas de Orbi terminados y verificados, y de las plantillas de unidades de usuario obsoletas y no cargadas. Usa `prune --apply` para eliminar los candidatos. Consulta [comprobaciones de seguridad de prune](skills/orbi/references/lifecycle.md#prune). |
+| `now [#N]` | Esta sesión reclama el issue que Orbi tomaría a continuación (o el issue N), lo implementa en la rama de entrega de Orbi y abre su PR; después entrega el PR a Orbi para la revisión independiente y el merge. `now --dry-run` solo muestra el issue. Consulta [entrega desde la sesión](skills/orbi/references/now.md). |
 
 Linux admite cambios del ciclo de vida. macOS solo admite status, version y help.
 Nunca ejecutes `orbi` sin argumentos para inspeccionar: ejecuta un tick del Runner, no el estado.
@@ -330,7 +331,8 @@ La CLI `orbi` se lleva a la versión estable oficial más reciente de
 con `uv` y Python 3.14 (primero deben estar instalados `uv` y Git).
 Con despliegues existentes en Linux, seleccionar Orbi detiene el trabajo local verificado de systemd
 sin esperar a que se vacíe de forma natural, fija y comprueba la versión estable
-más reciente y restaura la planificación, incluso en despliegues en pausa o ya actualizados.
+más reciente y restaura la planificación, incluso en despliegues en pausa. Si todos los despliegues
+ya están al día con sus timers activos, no cambia nada y los workers en ejecución continúan.
 El comando de instalación autoriza ese reinicio. Una cobertura o propiedad incompleta
 detiene el componente de Orbi antes de cualquier tiempo de inactividad; macOS no actualiza los despliegues.
 Sin un despliegue, Kit conserva una CLI que funcione o la instala sin setup.
