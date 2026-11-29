@@ -26,7 +26,8 @@ the only Pi harness Kit installs; its destination executable manages the Kit pac
 The Pi package is refreshed on both `install` and `update` even when its files look
 complete; Pi-Bolt checks release metadata and skips a proven current native build.
 Orbi selection authorizes stopping, updating and restarting verified local Linux
-deployments, including paused deployments. Use --skip orbi to leave them alone.
+deployments, including paused deployments; one stopped with /orbi stop stays stopped.
+Use --skip orbi to leave them alone.
 With no deployment, bootstrap/reuse the pinned CLI. Pi-Bolt bootstraps or refreshes the upstream
 native Pi build and never installs its optional extensions.
 Ladybird installs the newest official Linux AppImage, checked against the SHA-256
@@ -1154,7 +1155,8 @@ def refresh_orbi_fleet(*, report_progress=None):
 
 # A current deployment is pinned to the newest release with its timers on;
 # the refresh left it running instead of restarting it.
-FLEET_LABELS = {'current': 'already current (left running)'}
+FLEET_LABELS = {'current': 'already current (left running)',
+                'kept_stopped': 'stopped by /orbi stop (left stopped)'}
 
 
 def orbi_fleet_summary(receipt):
@@ -1165,7 +1167,7 @@ def orbi_fleet_summary(receipt):
         rows = receipt['deployments']
         counts = Counter(row['status'] for row in rows)
         if status == 'completed':
-            counts.update(row['engine_update'] for row in rows if row['status'] != 'current')
+            counts.update(row['engine_update'] for row in rows if row['status'] not in FLEET_LABELS)
         summary = f'Orbi fleet {status}'
         if counts:
             summary += ': ' + ', '.join(f"{count} {FLEET_LABELS.get(label, label.replace('_', ' '))}"
@@ -1200,7 +1202,7 @@ def orbi_fleet_details(receipt, *, verbose=False):
             continue
         result = FLEET_LABELS.get(row['status']) or \
             f"{row['status']} ({row.get('engine_update', 'not_applied').replace('_', ' ')})"
-        needs_repair = failed and row['status'] != 'started'
+        needs_repair = failed and row['status'] not in ('started', 'kept_stopped')
         if needs_repair:
             line = f"{row['config']}: {result}"
         else:
@@ -1242,7 +1244,7 @@ def orbi_fleet_details(receipt, *, verbose=False):
 
 def orbi_item(output=None):
     return Item('orbi', 'Orbi host deployment refresh / CLI bootstrap',
-                note='stop, update and restart verified local Linux deployments, including paused ones; --skip orbi opts out',
+                note='stop, update and restart verified local Linux deployments, including paused ones (not ones /orbi stop stopped); --skip orbi opts out',
                 missing='unsupported Orbi platform: Windows' if platform.system() == 'Windows' else '',
                 steps=[Step('verify local managers and ownership; stop deployments without natural drain, '
                             'pin and validate the newest official stable release, then restart scheduling '
