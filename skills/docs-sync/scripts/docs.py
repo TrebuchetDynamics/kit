@@ -38,9 +38,9 @@ MAPPED = {'maintained', 'created', 'unchanged_verified', 'created_with_open_ques
 UNMAPPED = {'conditional_not_applicable', 'not_applicable'}
 FIELDS = {'status', 'path', 'reason', 'covers', 'verified_at'}
 COMMIT = re.compile(r'^[0-9a-f]{7,40}$')
-FENCE = re.compile(r'^[ \t]{0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^[ \t]{0,3}\1[`~]*[ \t]*$|\Z)', re.M | re.S)
+FENCE = re.compile(r'^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?(?:^[ \t]*\1[`~]*[ \t]*$|\Z)', re.M | re.S)
 CODE = re.compile(r'`([^`\n]+)`')
-LINK = re.compile(r'!?\[[^\]\n]*\]\(\s*<?([^)\s>]+)>?(?:\s+(?:"[^"\n]*"|\'[^\'\n]*\'))?\s*\)')
+LINK = re.compile(r'!?\[(?:!\[[^\]\n]*\]\([^)]+\)|[^\]\n]*)\]\(\s*<?([^)\s>]+)>?(?:\s+(?:"[^"\n]*"|\'[^\'\n]*\'))?\s*\)')
 SCRIPT = re.compile(r'(?:^|\s)(?:python3?|sh|bash|node)\s+(?:-\S+\s+)*([^\s`]+\.(?:py|sh|mjs|js))(?=\s|$)')
 HEADING = re.compile(r'^(?:#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*|(?![ \t]*[-=>*+#|])([^\n]*\S[^\n]*)\n[ \t]{0,3}(?:=+|-+)[ \t]*)$', re.M)
 REFERENCE = re.compile(r'^[ \t]{0,3}\[(?!\^)[^\]\n]+\]:[ \t]*<?([^\s>]+)>?', re.M)

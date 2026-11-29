@@ -419,17 +419,6 @@ def set_aside(path, *, backup_dir=None):
     return backup
 
 
-def link(target, name):
-    """~/.local/bin/<name> -> target; an existing different file is kept as a backup."""
-    BIN.mkdir(parents=True, exist_ok=True)
-    path = BIN / name
-    if path.is_symlink() and Path(os.readlink(path)) == target:
-        return f'{path} already links to {target}'
-    note = f' (the old one is {set_aside(path)})' if path.exists() or path.is_symlink() else ''
-    path.symlink_to(target)
-    return f'{path} -> {target}{note}'
-
-
 def install_tx():
     """tx and its completions; tmux config and helpers only where none exist yet."""
     BIN.mkdir(parents=True, exist_ok=True)
