@@ -5221,7 +5221,14 @@ def fleet_service(ctx, manager, name, values, fragments):
                          allow_failure=True)
         native_hooks = re.findall(pattern, native.stdout.replace('{{ORBI_REPO_DIR}}', str(cwd)), re.M)
         if native.returncode or fragment_hooks != native_hooks or len(fleet_exec(values, 'ExecStartPre')) != len(native_hooks):
-            fleet_refuse(f'{label}: ExecStartPre differs from the pinned engine template')
+            fix = ''
+            if not native.returncode and fragment_hooks != native_hooks:
+                # A mismatch alone does not distinguish release drift from a local hook.
+                fix = (f'If this is a stale Orbi-rendered user unit, run '
+                       f'/orbi update --config {shlex.quote(str(config))} to re-render it. '
+                       'For a custom or system unit, inspect and repair the named unit in its manager.')
+            raise ControlError('installer_fleet_hold',
+                               f'{label}: ExecStartPre differs from the pinned engine template', fix=fix)
     return target, command['runner']
 
 
