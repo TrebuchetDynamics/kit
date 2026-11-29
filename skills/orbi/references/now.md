@@ -34,43 +34,52 @@ stop the loop at any time; finish or release the current issue first.
 Run the helper as `python3 -B <this-skill>/scripts/orbi_now.py [--repo OWNER/NAME] --json ACTION`.
 Without `--repo` it uses the `origin` of the current checkout.
 
-Repeat steps 1–7 for one issue at a time. Keep a list of the issues this run
+Repeat steps 1–6 for one issue at a time. Keep a list of the issues this run
 released and pass it to `pick --skip`.
 
 1. **Pick.** Without `#N`, run `pick --skip <released>`. If the status is
    `empty`, the loop is done: go to the receipt.
 2. **Claim.** Run `claim N`. On `refused` or `conflict`, note `error` (or
-   `next_action`), add N to the skip list and go back to step 1. Do not change
-   labels by hand to force a claim, and do not work on an issue that Orbi or
-   another session owns.
-3. **Prepare.** Read the issue with its comments (`gh issue view N --comments`)
-   and the repository instructions (`AGENTS.md`, `CLAUDE.md`). Use the issue's
-   Outcome, Scope, Exclusions, Acceptance and Verification as the contract.
-   Create a worktree with the host's own tool and the user's placement rules.
-   In it, work on a local branch with another name, never `<branch>` itself:
+   `next_action`), add N to the skip list and go back to step 1. Claim only
+   through the helper; an issue that Orbi or another session owns stays theirs.
+3. **Prepare.** The claim receipt's `issue_body` is the contract: its Outcome,
+   Scope, Exclusions, Acceptance and Verification are all present before you
+   start. Read the repository instructions (`AGENTS.md`, `CLAUDE.md`). Create a
+   worktree with the host's own tool and the user's placement rules, on a local
+   branch named `orbi-now-N`:
    `git fetch origin <base> && git switch -C orbi-now-N origin/<base>`.
-   Orbi's deployment can share this repository's Git directory, and Git does not
-   let Orbi create its worktree on a branch that a local worktree has checked out.
-4. **Implement.** Stay inside Scope and Exclusions. Add or change tests for each
-   Acceptance item. Run the issue's Verification commands and the affected tests.
-   A failed check is not done: fix it, or release the issue (step 7) and
-   continue with the next one.
-5. **Publish.** Commit with the repository's conventions, then
-   `git push -u origin HEAD:<branch>`. Keep hooks on; never force-push. Open one PR
-   from `<branch>` to `<base>` with the issue title. The body lists the checks
-   that ran and their results, and includes both lines from the claim receipt's
-   `pr_body_must_include`: `Fixes #N` and the claim's `<!-- orbi:run=… -->`
-   marker. Orbi rejects a PR without them.
-6. **Hand off.** Run `handoff N`. It confirms the one open PR from `<branch>`,
-   its `Fixes #N` and run marker, and that no local worktree has `<branch>`
-   checked out, then puts `ai-ready` back and removes `ai-in-progress`. Orbi
-   adopts the PR on its next tick.
-7. **Release.** To stop without a PR, run `release N`. It gives the issue back
+4. **Implement.** Stay inside Scope and Exclusions. Each Acceptance item gets a
+   test that goes **red** on the base commit and green with the change: run it
+   against the original file before you trust it. Then run the issue's
+   Verification commands and the affected tests. The step is done when every
+   new test has gone red then green and every check passes; otherwise fix it, or
+   release the issue (step 6) and continue with the next one.
+5. **Publish.** Commit with the repository's conventions. Write the PR
+   description (the change and each check with its result) to a file, then run
+   `publish N --body-file FILE`. It pushes `HEAD` to `<branch>` with hooks on,
+   opens the PR through the REST API with `Fixes #N` and the claim's run marker
+   added, and hands it off. Done when its status is `handed_off`; on `refused`,
+   apply its `fix` and run it again.
+6. **Release.** To stop without a PR, run `release N`. It gives the issue back
    to Orbi. If the branch was pushed, Orbi continues from it. Add N to the skip
    list.
 
-After step 6 or 7, go back to step 1, unless the run was for one `#N` or has
-reached `--max`.
+After step 5 or 6, go back to step 1, unless the run was for one `#N` or has
+reached `--max`. While only the current issue's full test suite is still
+running, you may claim and prepare the next issue: hold at most two claims, and
+publish them in claim order.
+
+`handoff N` does step 5's last part alone, for a PR you opened by hand.
+
+## Known failures
+
+| Symptom | Cause and action |
+| --- | --- |
+| `GraphQL: API rate limit already exceeded` while the budget shows room | GitHub refuses bursts from this account (Orbi deployments share it). `publish` uses REST; for other reads wait a few minutes, then retry once. |
+| `cannot force update the branch … used by worktree` in Orbi's failure comment | A local worktree holds the delivery branch. Rename it to `orbi-now-N` or remove the worktree, then put `ai-ready` back. |
+| `PR body is missing the stable run marker` in Orbi's failure comment | The PR body lacks the claim's marker or `Fixes #N`. Run `publish N` again, or add both lines by hand. |
+| `Connection reset by peer` from `claim` | The branch check failed before any write. Retry once. |
+| A worktree guard refuses a `git commit` | It cannot verify a long inline message. Write the message to a file and use `git commit -F FILE`, one Git command per call. |
 
 ## Receipt
 
@@ -86,9 +95,14 @@ If the session stops between claim and handoff, the issue stays
 
 ## Boundaries
 
-- One writer per issue: never claim an issue with an Orbi or session owner, an
-  open native blocker, an existing delivery branch, or a hold label
-  (`ai-blocked`, `ai-epic`, `ai-planning` and the other delivery states).
-- No review, approval or merge of the session's own PR. No change to scheduling,
-  units or deployments: `now` is not `start` or `update`.
-- Release, content-only and ops tasks stay with Orbi.
+- One writer per issue: claim only an unowned `ai-ready` issue with no open
+  native blocker, no delivery branch and no hold label (`ai-blocked`, `ai-epic`,
+  `ai-planning` and the other delivery states).
+- The session writes only its delivery: the `orbi-now-N` branch, its push to the
+  delivery branch, and one PR per issue. Orbi reviews, approves and merges it.
+- Scheduling, units and deployments stay as they are: `now` is not `start` or
+  `update`. Release, content-only and ops tasks stay with Orbi.
+
+**Done when:** the loop stopped for a stated reason (empty queue, `--max`, the
+user, or one `#N`) and every issue this run claimed is `handed_off` or
+`released`, with its PR link and checks in the receipt.
