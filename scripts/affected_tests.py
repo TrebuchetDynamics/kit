@@ -47,7 +47,8 @@ def default_base():
 
 
 def changed_files(base):
-    tracked = git('diff', '--name-only', '--no-renames', '--end-of-options', base, '--')
+    # Git still treats a literal '--' as the path separator after --end-of-options.
+    tracked = None if base == '--' else git('diff', '--name-only', '--no-renames', '--end-of-options', base, '--')
     if tracked is None:
         raise ValueError(f'cannot resolve base revision: {base!r}')
     untracked = (git('ls-files', '--others', '--exclude-standard') or '').split('\n')

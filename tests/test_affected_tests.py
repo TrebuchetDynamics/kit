@@ -158,7 +158,7 @@ class AffectedTestsTests(unittest.TestCase):
 
 class ExecutionTests(unittest.TestCase):
     def test_invalid_base_fails_before_selecting_tests(self):
-        for base in ('no-such-rev', 'README.md', '--stat', ''):
+        for base in ('no-such-rev', 'README.md', '--stat', '--', ''):
             with self.subTest(base=base):
                 stderr = io.StringIO()
                 with patch.object(affected_tests, 'select', return_value=([], {}, False)) as select, \
