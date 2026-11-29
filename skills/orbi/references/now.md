@@ -41,17 +41,19 @@ Without `--repo` it uses the `origin` of the current checkout.
    and the repository instructions (`AGENTS.md`, `CLAUDE.md`). Use the issue's
    Outcome, Scope, Exclusions, Acceptance and Verification as the contract.
    Create a worktree with the host's own tool and the user's placement rules.
-   In it, put the work on the claimed branch:
-   `git fetch origin <base> && git switch -C <branch> origin/<base>`.
+   In it, work on a local branch with another name, never `<branch>` itself:
+   `git fetch origin <base> && git switch -C orbi-now-N origin/<base>`.
+   Orbi's deployment can share this repository's Git directory, and Git does not
+   let Orbi create its worktree on a branch that a local worktree has checked out.
 4. **Implement.** Stay inside Scope and Exclusions. Add or change tests for each
    Acceptance item. Run the issue's Verification commands and the affected tests.
    A failed check is not done: fix it, or release the issue (step 7).
 5. **Publish.** Commit with the repository's conventions, then
-   `git push -u origin <branch>`. Keep hooks on; never force-push. Open one PR
+   `git push -u origin HEAD:<branch>`. Keep hooks on; never force-push. Open one PR
    from `<branch>` to `<base>` with the issue title. The body says
    `Closes #N` and lists the checks that ran and their results.
-6. **Hand off.** Run `handoff N`. It confirms the one open PR from `<branch>`,
-   then puts `ai-ready` back and removes `ai-in-progress`. Orbi adopts the PR on
+6. **Hand off.** Run `handoff N`. It confirms the one open PR from `<branch>`
+   and that no local worktree has `<branch>` checked out, then puts `ai-ready` back and removes `ai-in-progress`. Orbi adopts the PR on
    its next tick.
 7. **Release.** To stop without a PR, run `release N`. It gives the issue back
    to Orbi. If the branch was pushed, Orbi continues from it.
