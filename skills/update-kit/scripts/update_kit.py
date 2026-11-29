@@ -139,14 +139,9 @@ def parse(argv):
         raise Hold('No-restarts restriction cannot be honored: the installer restarts proven affected services; no changes made')
     if args.menu:
         raise Hold('Menu scope cannot be checked before mutation; use --only/--skip, or the unrestricted full suite')
-    selected = set(COMPONENTS)
     for value in (args.only, args.skip):
         if value and set(value.split(',')) - COMPONENTS - {''}:
             raise Hold('Unknown component; choose from ' + ','.join(sorted(COMPONENTS)))
-    if args.only:
-        selected = set(filter(None, args.only.split(',')))
-    if args.skip:
-        selected -= set(args.skip.split(','))
     # Keep literal caller tokens (including spaces) and order; strip only helper-owned flags.
     stripped = {'--dry-run', '--read-only', '--questions-only', '--list', '--no-pull'}
     forwarded = []
@@ -226,7 +221,7 @@ def ensure_idle(source):
                 raise Hold('Unknown process ownership; resolve process visibility before retry') from error
 
 
-def update(source, flags, args):
+def update(source, flags):
     import fcntl
     # Check whole subtrees, not just XDG_DATA_HOME == /tmp. Normalize '..' without
     # following symlinks (safe_path rejects those separately).
@@ -323,7 +318,7 @@ def main(argv=None):
                 raise Hold(f'Missing required tool {tool}; install {tool}, put it on PATH, then retry')
         old_umask = os.umask(0o077)
         try:
-            return update(source, flags, args)
+            return update(source, flags)
         finally:
             os.umask(old_umask)
     except SystemExit as error:

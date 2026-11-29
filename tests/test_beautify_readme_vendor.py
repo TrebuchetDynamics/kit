@@ -241,6 +241,15 @@ class BeautifyReadmeVendorTests(unittest.TestCase):
             with self.subTest(prefix=prefix):
                 self.assertEqual(audit(prefix * 80000, timeout=5)[0], 0)
 
+    def test_toolset_audit_skips_comments_and_reports_images_outside_the_repository(self):
+        code, out = audit('# Demo\n\n<!-- <img src="old.png" alt="old"> ![gone](gone.png) -->\n')
+        self.assertEqual(code, 0, out)
+        self.assertIn('Local images checked: 0', out)
+        code, out = audit('# Demo\n\n![a](../../outside.png)\n![b](../assets/ok.svg)\n')
+        self.assertEqual(code, 1, out)
+        self.assertIn('image outside the repository, not reachable on GitHub: ../../outside.png', out)
+        self.assertNotIn('../assets/ok.svg', out.split('Issues:', 1)[1])
+
     def test_toolset_audit_keeps_upstream_svg_checks(self):
         code, output = audit('![hero](../assets/bad.svg)\n', files=())
         self.assertEqual(code, 1, output)
