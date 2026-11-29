@@ -93,6 +93,13 @@ def _check_clause(clause, *, allow_before_first=False):
         raise TraceError('path is only valid for read, write or edit')
     if ('command' in clause or 'exit' in clause) and kind != 'command':
         raise TraceError('command and exit are only valid for command')
+    if 'command' in clause:
+        if not isinstance(clause['command'], str):
+            raise TraceError('command must be a regular expression string')
+        try:
+            re.compile(clause['command'])
+        except re.error as exc:
+            raise TraceError(f'invalid command: {exc}') from exc
     if 'contains' in clause and kind not in ('assistant', 'final'):
         raise TraceError('contains is only valid for assistant or final')
     if 'text_regex' in clause:
@@ -120,8 +127,8 @@ def _matches(event, clause):
         command = _command(event)
         if not isinstance(command, str) or not re.search(clause['command'], command):
             return False
-        if 'exit' in clause and _exit(event) != clause['exit']:
-            return False
+    if 'exit' in clause and _exit(event) != clause['exit']:
+        return False
     if 'text_regex' in clause:
         text = event.get('text')
         if not isinstance(text, str) or not re.search(clause['text_regex'], text):

@@ -272,6 +272,30 @@ class SkillTraceEvalTests(unittest.TestCase):
                     self.assertFalse(result['ok'])
                     self.assertTrue(any(diagnostic in f for f in result['failures']))
 
+    def test_exit_clause_without_command_and_invalid_command_regex(self):
+        import subprocess
+        import tempfile
+        trace = {'skill': 'fixture', 'events': [
+            {'type': 'command', 'command': 'python3 scripts/check.py', 'exit': 1}]}
+        with tempfile.TemporaryDirectory() as directory:
+            def run(spec):
+                spec_path, trace_path = Path(directory) / 'spec.json', Path(directory) / 'trace.json'
+                spec_path.write_text(json.dumps(spec))
+                trace_path.write_text(json.dumps(trace))
+                return subprocess.run([sys.executable, '-B', str(ROOT / 'scripts/skill_trace_eval.py'),
+                                       str(spec_path), str(trace_path)],
+                                      capture_output=True, text=True, timeout=30)
+            exit_only = run({'skill': 'fixture', 'require': [{'event': 'command', 'exit': 0}]})
+            self.assertEqual(exit_only.returncode, 1, exit_only.stderr)
+            self.assertFalse(json.loads(exit_only.stdout)['ok'])
+            bad = run({'skill': 'fixture', 'require': [{'event': 'command', 'command': '('}]})
+            self.assertEqual(bad.returncode, 2, bad.stdout)
+            self.assertIn('invalid command', bad.stdout + bad.stderr)
+            self.assertNotIn('Traceback', bad.stdout + bad.stderr)
+        with self.assertRaises(TraceError):
+            evaluate(trace, {'skill': 'fixture', 'require': [{'event': 'command', 'command': 3}]})
+        self.assertTrue(evaluate(trace, {'skill': 'fixture', 'require': [{'event': 'command', 'exit': 1}]})['ok'])
+
     def test_read_only_and_unapproved_planning_sync_commands_are_refused(self):
         commands = ('git fetch upstream', 'git -C . fetch upstream',
                     'git -c gc.auto=0 fetch upstream',
