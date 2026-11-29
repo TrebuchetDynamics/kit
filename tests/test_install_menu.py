@@ -1902,6 +1902,82 @@ Path.iterdir = iterdir
         self.assertEqual(self.calls('uv'), [])
         self.assertFalse((ROOT / 'skills/orbi/scripts/__pycache__').exists())
 
+    def test_a_release_that_changes_execstartpre_names_the_update_repair(self):
+        receipt, _, _ = self.orbi_fleet_fixture()
+        env = {'KIT_INSTALL_REPORT': str(receipt)}
+        first = self.install(env=env)
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        fleet = next(r['orbi_fleet'] for r in map(json.loads, receipt.read_text().splitlines()) if r['item'] == 'orbi')
+        self.assertEqual(fleet['status'], 'completed')
+        template = self.home / 'working/native-template'
+        repair = '/orbi update --config ' + shlex.quote(str(self.home / 'working/orbi.toml'))
+        for change, new_template in (('modified hook', template.read_text().replace('timeout 90s', 'timeout 120s')),
+                                     ('removed hook', '[Service]\nType=oneshot\n')):
+            with self.subTest(change=change):
+                template.write_text(new_template)
+                receipt.unlink()
+                result = self.install(env=env)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                fleet = next(r['orbi_fleet'] for r in map(json.loads, receipt.read_text().splitlines()) if r['item'] == 'orbi')
+                self.assertEqual(fleet['status'], 'held')
+                self.assertIn('ExecStartPre differs from the pinned engine template', fleet['error']['message'])
+                self.assertIn(repair, fleet['error'].get('fix', ''))
+                self.assertIn(repair, result.stdout)
+
+    def test_a_foreign_execstartpre_still_holds(self):
+        receipt, state, _ = self.orbi_fleet_fixture()
+        states = json.loads(state.read_text())
+        worker = states['--system']['working-worker.service']
+        fragment = Path(worker['FragmentPath'])
+        text = fragment.read_text()
+        hook = f'/usr/bin/true {self.home / "working/orbi"}'  # Naming the checkout does not make this a native hook.
+        fragment.write_text(text[:text.index('ExecStartPre=')] + f'ExecStartPre={hook}\n')
+        worker['ExecStartPre'] = '{ path=/usr/bin/true ; argv[]=' + hook + ' ; }'
+        states['--system']['working-alias.service'] = worker
+        state.write_text(json.dumps(states))
+        result = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        fleet = next(r['orbi_fleet'] for r in map(json.loads, receipt.read_text().splitlines()) if r['item'] == 'orbi')
+        self.assertEqual(fleet['status'], 'held')
+        self.assertIn('ExecStartPre differs from the pinned engine template', fleet['error']['message'])
+        self.assertFalse(any(f'--no-ask-password {verb} ' in call for call in self.calls('systemctl')
+                             for verb in ('stop', 'disable', 'cancel', 'start', 'enable')))
+
+    def test_refresh_never_schedules_a_slot_above_max_concurrency(self):
+        receipt, state, head = self.orbi_fleet_fixture()
+        states = json.loads(state.read_text())
+        # Everything else is current. The stale timer must still be disabled,
+        # not ignored by the current-fleet shortcut or restored after refresh.
+        paused = self.home / 'paused'
+        (paused / 'head').write_text(head)
+        (paused / 'orbi.toml').write_text('source_repos = ["example/paused"]\n'
+                                         f'engine_source_track = "sha:{head}"\nmax_concurrency = 1\n')
+        for units in states.values():
+            for name, unit in units.items():
+                if name.endswith('.timer'):
+                    unit.update(ActiveState='active', SubState='waiting', UnitFileState='enabled')
+        user = states['--user']
+        timer, service = 'paused-worker@2.timer', 'paused-worker@2.service'
+        for kind, name in (('timer', timer), ('service', service)):
+            unit = user[f'paused-worker.{kind}']
+            fragment = paused / 'units' / name
+            contents = Path(unit['FragmentPath']).read_text()
+            fragment.write_text(contents.replace('Unit=paused-worker.service', f'Unit={service}'))
+            fragment.chmod(0o644)
+            user[name] = dict(unit, Id=name, Names=name, FragmentPath=str(fragment))
+        user[timer].update(Unit=service, Triggers=service, ActiveState='inactive', SubState='dead')
+        user[service].update(TriggeredBy=timer, ActiveState='failed', Result='exit-code')
+        state.write_text(json.dumps(states))
+        result = self.install('update', '--only', 'orbi', env={'KIT_INSTALL_REPORT': str(receipt)})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        fleet = next(r['orbi_fleet'] for r in map(json.loads, receipt.read_text().splitlines()) if r['item'] == 'orbi')
+        self.assertEqual(fleet['status'], 'completed')
+        calls = self.calls('systemctl')
+        surplus_actions = [line for line in calls if line.endswith(f' {timer}')
+                           and any(f' {verb} ' in line for verb in ('disable', 'enable', 'start'))]
+        self.assertEqual(surplus_actions, [f'systemctl --user --no-ask-password disable {timer}'])
+        self.assertIn('systemctl --user --no-ask-password start paused-worker.timer', calls)
+
     def test_rerun_on_a_current_fleet_leaves_it_running(self):
         receipt, state, head = self.orbi_fleet_fixture()
         first = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})

@@ -5221,7 +5221,14 @@ def fleet_service(ctx, manager, name, values, fragments):
                          allow_failure=True)
         native_hooks = re.findall(pattern, native.stdout.replace('{{ORBI_REPO_DIR}}', str(cwd)), re.M)
         if native.returncode or fragment_hooks != native_hooks or len(fleet_exec(values, 'ExecStartPre')) != len(native_hooks):
-            fleet_refuse(f'{label}: ExecStartPre differs from the pinned engine template')
+            fix = ''
+            if not native.returncode and fragment_hooks != native_hooks:
+                # A mismatch alone does not distinguish release drift from a local hook.
+                fix = (f'If this is a stale Orbi-rendered user unit, run '
+                       f'/orbi update --config {shlex.quote(str(config))} to re-render it. '
+                       'For a custom or system unit, inspect and repair the named unit in its manager.')
+            raise ControlError('installer_fleet_hold',
+                               f'{label}: ExecStartPre differs from the pinned engine template', fix=fix)
     return target, command['runner']
 
 
@@ -5612,8 +5619,7 @@ def fleet_preflight_target(ctx, target, *, resume_tracks=(), check=True):
 
 
 def fleet_current(target, head, expected, owned):
-    """True when a refresh would change nothing: the exact release is pinned and
-    every owned timer (the ones the refresh would re-enable) is already on."""
+    """True when the exact release is pinned and every owned timer is already on."""
     timers = [unit for unit in owned if unit.triggers]
     return (head == expected and target.pin == 'sha:' + expected and bool(timers)
             and all(unit.enabled in {'enabled', 'enabled-runtime'} and unit.active == 'active'
@@ -5902,6 +5908,9 @@ def installer_fleet(ctx, *, report_progress=None):
                     row['steps'].append({**current, 'status': 'ok'})
                     worker_requested |= timer_worker
                 for unit in (u for u in owned if u.triggers):
+                    slot = re.fullmatch(r'.+@([0-9]+)\.timer', unit.name)
+                    if slot and int(slot[1]) > target.max_concurrency:
+                        continue  # A failed worker from a removed slot can still have an inventoried timer.
                     current = {'step': 'recheck_trigger_before_enable', 'unit': unit.label}
                     fleet_verify_units(ctx, (unit,))
                     action(unit, 'enable_trigger', 'enable',
