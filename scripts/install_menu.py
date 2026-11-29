@@ -1668,7 +1668,10 @@ def install_pi_package(output=None, mode='install'):
             raise OSError(f'Pi package {action} did not complete: {detail}; '
                           'check Pi-Bolt output and PI_OFFLINE (offline mode skips package updates), '
                           'then retry ./install.sh --only pi')
-        return Refresh(f'{binary}: {action} {PI_SOURCE}', before,
+        skills = skill_folders(package / 'adapters/skills')
+        count = f'{len(skills)} skills' if skills else 'Kit package'
+        # Lead with what Pi now has; the command that put it there follows.
+        return Refresh(f'{count} in {package} ({binary.name} {action} {PI_SOURCE})', before,
                        installed_evidence([package, pi_settings_path()], identity=str(package)))
     except (OSError, subprocess.SubprocessError) as exc:
         exc.installed_evidence = before

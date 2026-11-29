@@ -161,7 +161,7 @@ time; commands that change the system (the Orbi CLI install and service restarts
 are shown too. Use `--verbose` (or `--dry-run`) to also print each step's contract
 and every helper command, all service decisions and completed Orbi deployment steps.
 The default summary recaps each component in one row: its first fact (a path and
-version, or a plugin ID) and `updated` or `already current`. A failed row keeps its
+version, a plugin ID, or how many skills the Pi package holds and where) and `updated` or `already current`. A failed row keeps its
 full cause. The `services` row drops routine notes (skipped units, inputs with no
 active consumer); holds, restarts and failures stay verbatim, and it reads
 `no restarts needed` when nothing else applies. The reminder to open a new host
