@@ -1203,6 +1203,30 @@ class FirstDeploymentTests(unittest.TestCase):
         self.options = ['--pi-providers', str(self.catalog), '--pi-provider', 'openai',
                         '--pi-model', 'gpt-6.1-sol', '--pi-thinking', 'high', '--allow-metered']
 
+    def test_setup_writes_a_config_toml_accepts_for_an_emoji_path(self):
+        h = Harness(Path(self.tmp.name) / 'repo-😀')
+        catalog = h.home / 'models.json'
+        catalog.write_text(json.dumps(self.metadata))
+        code, doc, err = h.run('setup', options=['--pi-providers', str(catalog), *self.options[2:]])
+        self.assertEqual(code, 0, (doc, err))
+        config = tomllib.loads((h.deploy / 'orbi.toml').read_text(encoding='utf-8'))
+        self.assertIn('repo-😀', config['repo_dir'])
+        self.assertEqual(config['repo_dir'], str(h.repo))
+
+    def test_setup_drops_empty_and_relative_caller_path_entries(self):
+        for tail in (':', ':.', ':node_modules/.bin'):
+            with self.subTest(tail=tail):
+                h = Harness(Path(self.tmp.name) / f'path{len(tail)}')
+                catalog = h.home / 'models.json'
+                catalog.write_text(json.dumps(self.metadata))
+                options = ['--pi-providers', str(catalog), *self.options[2:]]
+                env = dict(h.env, PATH=h.env['PATH'] + tail)
+                code, doc, err = h.run('setup', options=options, env=env)
+                self.assertEqual(code, 0, (doc, err))
+                stored = env_dict((h.deploy / '.orbi/env').read_text())['PATH'].split(':')
+                self.assertTrue(stored)
+                self.assertTrue(all(os.path.isabs(part) for part in stored), stored)
+
     def test_explicit_metered_bootstrap_requires_confirmation(self):
         options = self.options[:6]
         before = snapshot(self.h.home)
@@ -3969,6 +3993,24 @@ class LifecycleSequenceTests(unittest.TestCase):
         self.assertEqual(doc['queue']['state'], 'unavailable')
         self.assertNotIn('ready', doc['queue'])
 
+    def test_queue_read_sends_owner_and_name_as_raw_strings(self):
+        calls = []
+        page = {'data': {'repository': {'issues': {
+            'nodes': [], 'pageInfo': {'hasNextPage': False, 'endCursor': None}}}}}
+
+        def run(argv, **_):
+            calls.append(argv)
+            return subprocess.CompletedProcess(argv, 0, json.dumps(page), '')
+        ctx = helper.Context(env={})
+        repo = helper.Repo(Path('/repo'), 'true/2048', 'true', '2048', None)
+        with mock.patch.object(ctx, 'run', side_effect=run):
+            evidence = helper.queue_evidence(ctx, repo)
+        self.assertEqual(evidence['state'], 'ok', evidence)
+        argv = calls[0]
+        self.assertEqual(argv[argv.index('owner=true') - 1], '-f')
+        self.assertEqual(argv[argv.index('name=2048') - 1], '-f')
+        self.assertNotIn('-F', argv)
+
 
 class InstallerFleetTests(unittest.TestCase):
     def setUp(self):
@@ -5213,10 +5255,24 @@ class HostStatusTests(unittest.TestCase):
         self.h.clear_calls()
         self.h.rules(*self.lists('--user', [self.unit(f'orbi@{i}.service') for i in range(4)]),
                      *self.lists('--system'))
-        with mock.patch.object(helper, 'HOST_DETAIL_LIMIT', 2):
+        with mock.patch.object(helper, 'FLEET_CLASSIFY_LIMIT', 2):
             _, doc, _ = self.invoke()
         self.assertEqual(doc['coverage']['state'], 'partial')
         self.assertEqual(sum('show' in c['argv'] for c in self.h.calls()), 2)
+
+    def test_a_normal_host_with_aliases_and_hundreds_of_units_has_full_coverage(self):
+        names = [f'svc{i}.service' for i in range(300)]
+        self.h.rules(*self.lists('--user'),
+                     *self.lists('--system', [self.unit(name) for name in names],
+                                 [{'unit_file': 'sshd.service', 'state': 'alias'},
+                                  {'unit_file': 'svc0.service', 'state': 'enabled'}]),
+                     *(self.detail('--system', name) for name in names))
+        _, doc, _ = self.invoke()
+        self.assertEqual(doc['coverage']['state'], 'ok', doc['coverage'])
+        problems = json.dumps(doc['coverage'])
+        self.assertNotIn('unit detail limit', problems)
+        self.assertNotIn('sshd.service', problems)
+        self.assertFalse(any('sshd.service' in c['argv'] for c in self.h.calls() if 'show' in c['argv']))
 
     def test_config_permission_error_preserves_healthy_repo_and_engine_unknown_without_git(self):
         a = self.h.add_deployment_a()
@@ -5832,6 +5888,26 @@ class PendingStatusTests(unittest.TestCase):
             if call['tool'] == 'git':
                 self.assertFalse(set(call['argv']) & {'fetch', 'checkout', 'merge', 'push'})
         self.assertFalse([c for c in self.h.calls() if c['tool'] == 'uv'])
+
+    def test_pr_link_is_found_when_the_repository_name_case_differs(self):
+        self.h.add_deployment_a()
+        code, _, err = self.h.run('setup')
+        self.assertEqual(code, 0, err)
+        self.h.clear_calls()
+        link = f'https://github.com/{REPO.swapcase()}/pull/64'  # Orbi wrote the other case
+        self.assertNotIn(REPO, link)
+        self.rules([self.issue(62, ['ai-ready', 'ai-blocked'])],
+                   {'tool': 'gh', 'argv_contains': ['issues/62/comments'],
+                    'stdout': json.dumps([{'body': f'Orbi: blocked. {link}',
+                                           'html_url': f'https://github.com/{REPO}/issues/62#c1'}])},
+                   {'tool': 'gh', 'argv_contains': ['pr', 'view', '64'],
+                    'stdout': json.dumps({'number': 64, 'state': 'OPEN', 'url': link,
+                                         'headRefName': 'delivery', 'headRefOid': 'a' * 40})},
+                   *self.h.scheduler_rules())
+        code, doc, err = self.h.run('status')
+        self.assertEqual(code, 0, err)
+        blocked = doc['queue']['pending']['actionable_blocker'][0]
+        self.assertEqual([pr['number'] for pr in blocked['pull_requests']], [64])
 
     def test_six_pending_activating_and_unsafe_branch_recovery(self):
         self.h.add_deployment_a()
@@ -7435,6 +7511,8 @@ class SetTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         doc = json.loads(result.stdout)
         self.assertEqual(doc['action'], 'set')
+        self.assertTrue(doc['activated'])
+        self.assertEqual(doc['scheduler_confirmation'], 'enabled_active')
         self.assertEqual(doc['change']['old'], {'max_concurrency': 5})
         self.assertEqual(doc['change']['new'], {'max_concurrency': 1})
         backup = Path(doc['change']['backup'])
@@ -7452,6 +7530,43 @@ class SetTests(unittest.TestCase):
         self.assertNotIn('sync-engine-source', [argv[0] for argv in calls if argv])
         self.assertIn(['check', '--config', str(config)], calls)
         self.assert_a_unchanged()
+
+    def test_set_keeps_a_stopped_deployment_stopped(self):
+        config = self.h.deploy / 'orbi.toml'
+        config.write_text(config.read_text().replace('max_concurrency = 1', 'max_concurrency = 2'))
+        PauseUpdateTests.pause_rules(self, timers={1: 'active', 2: 'active'}, enabled={1: True, 2: True},
+                                     extra=self.h.enable_timer_rules(f'{self.prefix}@1.timer'))
+        code, doc, err = self.h.run('stop')
+        self.assertEqual(code, 0, (doc, err))
+        self.assertEqual(doc['status'], 'stopped')
+        self.h.clear_calls()
+
+        result = subprocess.run([sys.executable, '-B', str(HELPER), 'set', 'kit', 'slots', '1', '--json'],
+                                cwd=self.h.root, env=self.h.env, capture_output=True, text=True, timeout=45)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        doc = json.loads(result.stdout)
+        self.assertEqual(self.h.config()['max_concurrency'], 1)
+        self.assertFalse(doc['activated'])
+        self.assertEqual(doc['scheduler_confirmation'], 'stopped')
+        self.assertEqual(doc['activation_reason'], 'scheduling was already stopped')
+        argvs = [call['argv'] for call in self.h.calls() if call['tool'] == 'systemctl']
+        self.assertFalse([argv for argv in argvs if 'enable' in argv or 'start' in argv], argvs)
+
+    def test_set_refuses_mixed_or_unknown_scheduling_without_writes(self):
+        for state, error_code in (('inactive', 'scheduling_unverified'),
+                                  ('unknown', 'scheduler_unavailable')):
+            with self.subTest(state=state):
+                self.h = self.fresh('set-' + state)
+                PauseUpdateTests.pause_rules(self, timers={1: state}, enabled={1: True})
+                before = snapshot(self.h.home)
+                code, doc, err = self.set_command('kit', 'slots', 2)
+                self.assertNotEqual(code, 0, (doc, err))
+                self.assertEqual(doc['error']['code'], error_code)
+                self.assertTrue(doc['error']['fix'])
+                self.assertFalse(doc['error']['mutated'])
+                self.assertEqual(snapshot(self.h.home), before)
+                self.assertFalse([call for call in self.h.calls()
+                                  if set(call['argv']) & {'disable', 'enable', 'start'}])
 
     def test_model_change_drains_under_lock_then_checks_the_saved_selection(self):
         config = self.h.deploy / 'orbi.toml'

@@ -654,7 +654,9 @@ def service_path(ctx, deployment):
         entries.insert(0, str(launcher_path(deployment).parent))
     unique = []
     for entry in entries:
-        if entry not in unique:
+        # A service has no meaningful working folder: an empty or relative caller
+        # entry (a trailing `:`, `.`, `node_modules/.bin`) is dropped, not refused.
+        if os.path.isabs(entry) and entry not in unique:
             unique.append(entry)
     return ':'.join(unique)
 
@@ -1264,6 +1266,12 @@ def install_bootstrap(ctx, deployment, selected):
     return {'step': 'install_bootstrap', 'status': 'installed', 'python': selected}
 
 
+def toml_literal(value):
+    """A one-line TOML value. TOML takes UTF-8 text but not the surrogate-pair
+    escapes `json.dumps` writes for characters outside the BMP (such as emoji)."""
+    return json.dumps(value, ensure_ascii=False).replace('\x7f', r'\u007f')
+
+
 def write_config(deployment, repo, provider):
     path = checked_path(deployment.config_path, 'config')
     if path.exists() or path.is_symlink():
@@ -1274,25 +1282,25 @@ def write_config(deployment, repo, provider):
     lines = [
         '# Prepared by /orbi lifecycle controls (Issue #18).',
         '# One repository per deployment; never edit a pin in place.',
-        f'source_repos = [{json.dumps(repo.full)}]',
-        f'repo_dir = {json.dumps(str(repo.path))}',
-        f'deploy_home = {json.dumps(str(deployment.deploy_home))}',
-        f'workspace_root = {json.dumps(str(repo.path.parent))}',
-        f'unit_name = {json.dumps(deployment.unit_name)}',
+        f'source_repos = [{toml_literal(repo.full)}]',
+        f'repo_dir = {toml_literal(str(repo.path))}',
+        f'deploy_home = {toml_literal(str(deployment.deploy_home))}',
+        f'workspace_root = {toml_literal(str(repo.path.parent))}',
+        f'unit_name = {toml_literal(deployment.unit_name)}',
         '# Verified retention-capable source; a change is a deliberate operation.',
-        f'engine_source_track = {json.dumps(PIN_TRACK)}',
+        f'engine_source_track = {toml_literal(PIN_TRACK)}',
         'keep_failed_worktrees = true',
         'max_concurrency = 1',
         '# Optional human-label gate disabled; required CI and independent AI review remain.',
         'human_review_gate = false',
         'base_branch = "main"',
-        f'git_transport = {json.dumps(repo.git_transport)}',
+        f'git_transport = {toml_literal(repo.git_transport)}',
         'pi_providers = ".orbi/pi-providers.json"',
-        f'pi_provider = {json.dumps(provider["provider"])}',
-        f'pi_model = {json.dumps(provider["model"])}',
+        f'pi_provider = {toml_literal(provider["provider"])}',
+        f'pi_model = {toml_literal(provider["model"])}',
     ]
     if provider.get('thinking'):
-        lines.append(f'pi_thinking = {json.dumps(provider["thinking"])}')
+        lines.append(f'pi_thinking = {toml_literal(provider["thinking"])}')
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_publish(path, '\n'.join(lines) + '\n', mode=0o644, reuse_only=True)
 
@@ -1789,10 +1797,12 @@ def queue_evidence(ctx, repo):
     pages = 0
     listing_complete = False
     for _ in range(QUEUE_PAGE_LIMIT):
+        # `-f` sends a raw string: `-F` would turn a repository named `2048` or
+        # `true` into a JSON number or boolean and fail the String! variable.
         argv = ['api', 'graphql', '-f', 'query=' + QUEUE_QUERY,
-                '-F', 'owner=' + repo.owner, '-F', 'name=' + repo.name]
+                '-f', 'owner=' + repo.owner, '-f', 'name=' + repo.name]
         if cursor:
-            argv += ['-F', 'cursor=' + cursor]
+            argv += ['-f', 'cursor=' + cursor]
         value = github_read(ctx, argv)
         try:
             if isinstance(value, dict) and value.get('errors'):
@@ -1869,8 +1879,9 @@ def queue_evidence(ctx, repo):
                         retry_unsafe = True
                         if re.search(r'(?:branch|remote).{0,120}(?:chang|conflict)', body, re.I):
                             branch_changed = True
+            # GitHub owner and repository names ignore letter case.
             pr_numbers.update(int(number) for number in re.findall(
-                rf'https://github\.com/{re.escape(repo.full)}/pull/(\d+)\b', body))
+                rf'https://github\.com/{re.escape(repo.full)}/pull/(\d+)\b', body, re.I))
         # A later terse duplicate receipt must not erase the concrete diagnosis.
         if retry_unsafe:
             item['retry_safe'] = False
@@ -3159,7 +3170,7 @@ def engine_track_replacement(path, track):
                          re.MULTILINE)
     if len(pattern.findall(text)) == 1:
         replacement = pattern.sub(lambda match: match[1] + (
-            json.dumps(track) if match[2] == '"' else "'" + track + "'"), text, count=1)
+            toml_literal(track) if match[2] == '"' else "'" + track + "'"), text, count=1)
         try:
             previous = tomllib.loads(text).get('engine_source_track')
             # If the value is already right, do not change a lookalike elsewhere.
@@ -3642,7 +3653,7 @@ def setting_replacement(target, text, changes):
     for key, value in changes.items():
         if type(data.get(key)) is type(value) and data[key] == value:
             continue
-        literal = json.dumps(value, ensure_ascii=False).replace('\x7f', r'\u007f')
+        literal = toml_literal(value)
         if key not in data:
             text = f'{key} = {literal}{newline}' + text
             data[key] = value
@@ -3764,17 +3775,21 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
 
         def preserve_scheduling(snapshot):
             state = fleet_scheduling(target, snapshot)
-            fleet_row['scheduling_before'] = state
+            if fleet:
+                fleet_row['scheduling_before'] = state
             if state not in {'running', 'stopped'}:
                 raise ControlError('scheduling_unverified', 'cannot preserve mixed or unknown timer scheduling',
-                                   fix='inspect enabled/active timers with /orbi status before updating',
+                                   fix=('inspect enabled/active timers with /orbi status; restore consistently '
+                                        'running or stopped scheduling before retrying /orbi set' if setting else
+                                        'inspect enabled/active timers with /orbi status before updating'),
                                    evidence={'scheduler': snapshot})
             args.stop = state == 'stopped'
             if not args.stop:
                 require_start_config_binding(target)
 
         snapshot = update_observation(ctx, target)
-        if fleet:
+        # `set` changes configuration, not scheduling: a stopped deployment stays stopped.
+        if fleet or setting:
             preserve_scheduling(snapshot)
         if args.dry_run:
             return {'action': 'update', 'platform': ctx.platform, 'status': 'planned',
@@ -3845,8 +3860,9 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
             evidence = prerequisites(ctx, candidate, action=action, provider=provider,
                                      allow_bootstrap_install=False)
             snapshot = update_observation(ctx, target)
-            if fleet:
+            if fleet or setting:
                 preserve_scheduling(snapshot)
+            if fleet:
                 old = engine_summary(ctx, target, locked_source, include_bootstrap=False)
                 previous = {'track': target.pin, 'head': locked_source.get('head') or checkout_head(ctx, target)}
                 fleet_row.update(old_version=old['version'], old_revision=previous['head'])
@@ -3854,7 +3870,10 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
             known_indices = snapshot['inventory']['additional_instances'] if setting or fleet else ()
             ctx.lifecycle_home = target.deploy_home
             activation = 'held' if args.stop else 'pending'
-            activation_reason = 'explicit --stop' if args.stop else 'maintenance scheduling request'
+            if args.stop:
+                activation_reason = 'scheduling was already stopped' if setting else 'explicit --stop'
+            else:
+                activation_reason = 'maintenance scheduling request'
             pending = None
             if (not start or update_pending(snapshot)
                     or any(item['enabled'] or item['active'] not in INACTIVE_STATES
@@ -4608,12 +4627,16 @@ def host_linux(ctx, coverage, *, bindings=None):
                 metadata.setdefault(name, {'configs': [], 'runner': False})
         # Detail listed loaded/installed units (also arbitrary names), and local
         # definitions. Only Orbi/config-evidenced units survive the output filter.
-        names = sorted(set(loaded) | set(installed) | set(metadata))
+        # An `alias` unit file is a second name for a unit already listed; `show`
+        # reports the real unit's Id for it, so it is not a unit of its own.
+        aliases = {n for n, item in installed.items() if isinstance(item, dict) and item.get('state') == 'alias'}
+        names = sorted(set(loaded) | (set(installed) - aliases) | set(metadata))
         templates = {n for n in names if n.endswith(('@.service', '@.timer'))}
         query_names = [n for n in names if n not in templates]
-        if len(query_names) > HOST_DETAIL_LIMIT:
-            host_problem(coverage, manager, f'unit detail limit {HOST_DETAIL_LIMIT}; remaining identities unobserved')
-            query_names = sorted(query_names, key=lambda n: ('orbi' not in n.lower() and n not in metadata, n))[:HOST_DETAIL_LIMIT]
+        # The same per-manager cap as the fleet refresh: a normal host has a few hundred units.
+        if len(query_names) > FLEET_CLASSIFY_LIMIT:
+            host_problem(coverage, manager, f'unit detail limit {FLEET_CLASSIFY_LIMIT}; remaining identities unobserved')
+            query_names = sorted(query_names, key=lambda n: ('orbi' not in n.lower() and n not in metadata, n))[:FLEET_CLASSIFY_LIMIT]
         # A bare template has no runtime properties; inspect its fragment instead.
         details = {name: {} for name in names if name in templates}
         failures = {}
@@ -7057,7 +7080,7 @@ ACTIONS = {
     },
     'set': {
         'handler': command_set,
-        'effect': 'Change slots or catalog model, back up the config and apply with the update --wait behavior; do not move the engine pin.',
+        'effect': 'Change slots or catalog model, back up the config and wait for workers; preserve verified scheduling and the engine pin.',
         'mutates': 'scheduler',
         'platforms': ['linux'],
         'applies': ['--json', '--allow-metered'],

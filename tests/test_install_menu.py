@@ -268,9 +268,9 @@ if os.environ.get('PI_BOLT_FIXTURE_STAGE') == 'download-empty':
         path.write_text(body)
         path.chmod(0o755)
 
-    def install(self, *args, stdin=None, env=None, umask=-1):
+    def install(self, *args, stdin=None, env=None, umask=-1, cwd=None):
         return subprocess.run(['bash', str(INSTALL), *args], env={**self.env, **(env or {})}, input=stdin,
-                              capture_output=True, text=True, timeout=120, cwd=self.project, umask=umask)
+                              capture_output=True, text=True, timeout=120, cwd=cwd or self.project, umask=umask)
 
     def calls(self, prefix=''):
         return [c for c in self.log.read_text().splitlines() if c.startswith(prefix)]
@@ -290,6 +290,18 @@ if os.environ.get('PI_BOLT_FIXTURE_STAGE') == 'download-empty':
             (skill / 'SKILL.md').write_text(f'---\nname: {name}\n---\n')
         (self.home / 'pi-installed').write_text(NEW + '\n')  # what the fake `pi-bolt list` reports
         return package
+
+    def test_pi_package_found_when_pi_lists_the_source_with_dot_git(self):
+        package = self.installed_package()
+        (self.home / 'pi-installed').write_text(NEW + '.git\n')  # Pi lists the source as typed
+        (self.home / 'pkg/kit.git').symlink_to(package)
+        self.assertEqual(install_menu.pi_package(binary=self.bolt), self.home / 'pkg/kit.git')
+        self.log.write_text('')
+        result = self.install('--only', 'pi')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.calls('pi-bolt '), ['pi-bolt --version', 'pi-bolt list',
+                                                  f'pi-bolt update {NEW}', 'pi-bolt list'])
+        self.assertEqual(self.calls('pi-bolt install'), [])
 
     def fake_bolt(self, body):
         self.bolt.parent.mkdir(parents=True, exist_ok=True)
@@ -493,6 +505,21 @@ fi'''
                     self.assertIn(f'claude plugin marketplace remove neutral-source --scope {scope}', self.calls())
                     self.assertIn(f'claude plugin marketplace add TrebuchetDynamics/kit --scope {scope}', self.calls())
                     self.assertIn(f'claude plugin install kit@kit --scope {scope}', self.calls())
+
+    def test_claude_project_replacement_from_a_subfolder_matches_the_project_root(self):
+        (self.project / '.git').mkdir(exist_ok=True)
+        sub = self.project / 'sub'
+        sub.mkdir(exist_ok=True)
+        for cwd in (self.project, sub):
+            with self.subTest(cwd=cwd.name):
+                self.log.write_text('')
+                self.wrong_source('claude', scope='project')
+                (self.project / '.claude').mkdir(exist_ok=True)
+                result = self.install('--only', 'claude', cwd=cwd)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertNotIn('outside the current project', result.stdout)
+                self.assertIn('claude plugin marketplace remove neutral-source --scope project', self.calls())
+                self.assertIn('claude plugin install kit@kit --scope project', self.calls())
 
     def test_codex_replacement_requires_base_user_layer_and_kit_only_config(self):
         for kind in ('system', 'project', 'profile', 'shadowed', 'other-plugin', 'managed-plugin', 'missing'):
@@ -718,6 +745,19 @@ fi'''
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('claude plugin install kit@kit --scope project', self.calls('claude'))
         self.assertEqual(settings.read_bytes(), before)
+    def test_claude_disabled_project_declaration_never_selects_project_scope(self):
+        self.claude_registry(['kit'])
+        settings = self.project / '.claude/settings.json'
+        settings.parent.mkdir()
+        settings.write_text(json.dumps({'enabledPlugins': {'kit@kit': False}}))
+        before = settings.read_bytes()
+        result = self.install('--only', 'claude')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        install = [call for call in self.calls('claude') if call.startswith('claude plugin install kit@kit')]
+        self.assertEqual(len(install), 1, self.calls('claude'))
+        self.assertNotIn('--scope project', install[0])
+        self.assertEqual(settings.read_bytes(), before)
+
     def test_claude_foreign_unknown_conflicting_and_failed_reads_hold(self):
         cases = (
             ({'source': 'github', 'repo': 'foreign/kit'}, 'foreign'),
@@ -3409,6 +3449,15 @@ exit 0
         self.assertRegex(result.stdout, r'pi\s+planned')
         self.assertEqual(self.calls('pi-bolt install'), [])  # a dry run runs nothing
         self.assertIn('no terminal for the menu', self.install('--menu').stderr)
+
+    def test_menu_end_of_input_cancels_without_a_traceback(self):
+        for stdin in ('', '3\n'):  # closed input at once, or after a toggle
+            with self.subTest(stdin=stdin):
+                result = self.install('--dry-run', '--menu', stdin=stdin, env={'KIT_INSTALL_UI': 'text'})
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn('Nothing installed.', result.stdout)
+                self.assertNotIn('Traceback', result.stdout + result.stderr)
+        self.assertEqual(self.calls('pi-bolt install'), [])
 
     def test_previews_do_not_create_or_change_a_lock_or_receipt(self):
         binary_dir = self.home / '.local/bin'
