@@ -558,6 +558,30 @@ config_rewrite_alias remove a
                         expected = prefix + (f'  {keys} = $WORK/agent with spaces  \n' if keys else '') + 'last=/other\n'
                         self.assertEqual(path.read_bytes(), expected.replace('\n', newline).encode())
 
+    def test_an_all_uppercase_alias_is_refused_because_it_reads_as_a_variable(self):
+        with tempfile.TemporaryDirectory(prefix='kit-tx-upper-') as folder:
+            path = Path(folder) / 'session.config'
+            original = f'WORK={folder}\nga=$WORK\n'.encode()
+            path.write_bytes(original)
+            env = {**os.environ, 'TX_CONFIG': str(path), 'TX_COLOR': 'never'}
+            def tx(*args):
+                return subprocess.run(['bash', str(TX), *args], env=env,
+                                      capture_output=True, text=True, timeout=30)
+            for args in (('add', 'API', folder), ('add', '_X1', folder), ('edit', 'ga', 'API')):
+                with self.subTest(args=args):
+                    result = tx(*args)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn('config variable', result.stderr)
+                    self.assertEqual(path.read_bytes(), original)
+            for alias in ('api', 'Api', 'aPI', 'API2x'):
+                with self.subTest(alias=alias):
+                    path.write_bytes(original)
+                    self.assertEqual(tx('add', alias, folder).returncode, 0)
+                    found = tx('which', alias)
+                    self.assertEqual((found.returncode, found.stdout.strip()), (0, folder), found.stderr)
+            path.write_bytes(f'a,API={folder}\n'.encode())  # a list never reads as a variable
+            self.assertEqual(tx('which', 'API').stdout.strip(), folder)
+
     def test_invalid_mutations_preserve_config_and_reload(self):
         with tempfile.TemporaryDirectory(prefix='kit-tx-reject-') as folder:
             path = Path(folder) / 'session.config'

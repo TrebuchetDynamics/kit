@@ -170,6 +170,10 @@ validate_alias_list() {
   local -a parts
   local -A seen=()
   [[ -n "$keys" ]] || die "$context: alias is required"
+  # The config reads NAME=value as a variable, so this alias would never be stored.
+  if [[ "$keys" =~ ^[A-Z_][A-Z0-9_]*$ ]]; then
+    die "$context: alias '$keys' is reserved: an all-uppercase name (A-Z, 0-9, _) is a config variable; use lowercase or mixed case"
+  fi
   IFS=',' read -ra parts <<< "$keys"
   for part in "${parts[@]}"; do
     [[ -n "$part" ]] || die "$context: empty alias in '$keys' (check for stray commas)"
