@@ -790,25 +790,35 @@ def payload_revision(state):
     """The short Kit commit a host plugin payload holds: its Git HEAD, or a commit-named cache folder."""
     for path in state.paths if state and state.installed else ():
         path = Path(path)
-        try:
-            if (path / '.git').exists():
-                head = subprocess.run(['git', '-C', str(path), 'rev-parse', '--short=8', 'HEAD'],
-                                      capture_output=True, text=True, timeout=30)
-                if head.returncode == 0 and re.fullmatch(r'[0-9a-f]{7,40}', head.stdout.strip()):
-                    return head.stdout.strip()
-            elif re.fullmatch(r'[0-9a-f]{12,40}', path.name):
-                return path.name[:8]
-        except (OSError, subprocess.SubprocessError):
-            pass
+        if (path / '.git').exists():
+            if head := git_short_head(path):
+                return head
+        elif re.fullmatch(r'[0-9a-f]{12,40}', path.name):
+            return path.name[:8]
     return None
+
+
+def git_short_head(path):
+    """The short commit a Git checkout is at, or None when it cannot be read."""
+    try:
+        head = subprocess.run(['git', '-C', str(path), 'rev-parse', '--short=8', 'HEAD'],
+                              capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    text = head.stdout.strip()
+    return text if head.returncode == 0 and re.fullmatch(r'[0-9a-f]{7,40}', text) else None
+
+
+def commit_note(was, now):
+    """' at <commit>', plus '(was <commit>)' when it moved from an earlier one."""
+    if not now:
+        return ''
+    return f' at {now}' + (f' (was {was})' if was and was != now else '')
 
 
 def revision_note(was, after):
     """' at <commit>', plus '(was <commit>)' when the payload moved from an earlier one."""
-    now = payload_revision(after)
-    if not now:
-        return ''
-    return f' at {now}' + (f' (was {was})' if was and was != now else '')
+    return commit_note(was, payload_revision(after))
 
 
 def install_claude(output):
@@ -1706,6 +1716,7 @@ def install_pi_package(output=None, mode='install'):
         package, probe_error = None, str(exc)
     before = installed_evidence(([package] if package else []) + [pi_settings_path()],
                                 identity=str(package) if package else None)
+    was = git_short_head(package) if package else None
     if probe_error:
         before['error'] = probe_error
     try:
@@ -1738,7 +1749,8 @@ def install_pi_package(output=None, mode='install'):
         skills = skill_folders(package / 'adapters/skills')
         count = f'{len(skills)} skills' if skills else 'Kit package'
         # Lead with what Pi now has; the command that put it there follows.
-        return Refresh(f'{count} in {package} ({binary.name} {action} {PI_SOURCE})', before,
+        note = commit_note(was, git_short_head(package))
+        return Refresh(f'{count}{note} in {package} ({binary.name} {action} {PI_SOURCE})', before,
                        installed_evidence([package, pi_settings_path()], identity=str(package)))
     except (OSError, subprocess.SubprocessError) as exc:
         exc.installed_evidence = before

@@ -955,6 +955,23 @@ fi'''
         self.assertRegex(row, rf'^  pi\s+installed {shipped} skills in ~/pkg/kit '
                               rf'\(pi-bolt update {re.escape(NEW)}\) — (updated|already current)$')
 
+    def test_pi_row_names_the_kit_commit_like_the_plugin_rows(self):
+        package = self.installed_package()
+        git = ['git', '-C', str(package), '-c', 'user.name=t', '-c', 'user.email=t@example.invalid']
+        subprocess.run([*git, 'init', '-q'], check=True)
+        subprocess.run([*git, 'add', '-A'], check=True)
+        subprocess.run([*git, 'commit', '-qm', 'kit'], check=True)
+        head = subprocess.run([*git, 'rev-parse', '--short=8', 'HEAD'], check=True,
+                              capture_output=True, text=True).stdout.strip()
+        result = self.install('--only', 'pi')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        row = next(line for line in result.stdout.split('\nSummary:', 1)[1].splitlines()
+                   if line.startswith('  pi '))
+        self.assertRegex(row, rf'^  pi\s+installed \d+ skills at {head} in ~/pkg/kit ')
+        self.assertEqual(install_menu.commit_note('b0cbec1a', '6aa2981a'), ' at 6aa2981a (was b0cbec1a)')
+        self.assertEqual(install_menu.commit_note('6aa2981a', '6aa2981a'), ' at 6aa2981a')
+        self.assertEqual(install_menu.commit_note('6aa2981a', None), '')
+
     def test_pi_destination_version_probe_is_bounded_and_actionable(self):
         with patch.object(install_menu.subprocess, 'run',
                           side_effect=subprocess.TimeoutExpired('/fake/pi-bolt', 30)) as run:
