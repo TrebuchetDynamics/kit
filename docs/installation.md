@@ -162,15 +162,16 @@ are shown too. Use `--verbose` (or `--dry-run`) to also print each step's contra
 and every helper command, all service decisions and completed Orbi deployment steps.
 The default summary recaps each component in one row: its first fact (a path and
 version, a plugin ID with the Kit commit it holds, or how many skills the Pi package
-holds and where) and `updated` or `already current`. A failed row keeps its
+holds, at which Kit commit and where) and `updated` or `already current`. A commit
+that moved shows its earlier value: `at 6aa2981a (was b0cbec1a)`. A failed row keeps its
 full cause. The `services` row drops routine notes (skipped units, inputs with no
 active consumer); holds, restarts and failures stay verbatim, and it reads
 `no restarts needed` when nothing else applies. The reminder to open a new host
 session appears only when a Pi, Pi-Bolt, Claude Code or Codex payload changed.
 Summary rows write your home folder as `~`; progress lines and `--verbose` keep
 full paths. `--verbose` keeps every detail in the summary. Orbi deployments that ended the same
-way share one progress line that names each of them (`15 deployments started (up to
-date), 1 slot each: …`); a deployment that needs repair keeps its own line. The
+way share one progress line that names each of them (`16 deployments already current
+(left running), 1 slot each: …`); a deployment that needs repair keeps its own line. The
 `Service decisions` heading prints only above a restart, or always with `--verbose`.
 `--quiet` shows summaries and failure diagnostics, while leaving native output
 visible when input is a terminal. The failure
