@@ -769,9 +769,35 @@ def reconcile_marketplace(host, read, add, output):
     return state
 
 
+def payload_revision(state):
+    """The short Kit commit a host plugin payload holds: its Git HEAD, or a commit-named cache folder."""
+    for path in state.paths if state and state.installed else ():
+        path = Path(path)
+        try:
+            if (path / '.git').exists():
+                head = subprocess.run(['git', '-C', str(path), 'rev-parse', '--short=8', 'HEAD'],
+                                      capture_output=True, text=True, timeout=30)
+                if head.returncode == 0 and re.fullmatch(r'[0-9a-f]{7,40}', head.stdout.strip()):
+                    return head.stdout.strip()
+            elif re.fullmatch(r'[0-9a-f]{12,40}', path.name):
+                return path.name[:8]
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return None
+
+
+def revision_note(was, after):
+    """' at <commit>', plus '(was <commit>)' when the payload moved from an earlier one."""
+    now = payload_revision(after)
+    if not now:
+        return ''
+    return f' at {now}' + (f' (was {was})' if was and was != now else '')
+
+
 def install_claude(output):
     state = reconcile_marketplace('claude', claude_registration,
         ['claude', 'plugin', 'marketplace', 'add', SOURCE], output)
+    was = payload_revision(state)
     host_changes([['claude', 'plugin', 'marketplace', 'update', CLAUDE_MARKETPLACE]],
                  claude_registration, output, before=state.before)
     command = ['claude', 'plugin', 'update' if state.installed else 'install',
@@ -782,7 +808,8 @@ def install_claude(output):
     final = marketplace_readback('claude', claude_registration, output, before=state.before)
     if not final.registered or not final.installed or final.mismatch or final.scope != state.scope:
         marketplace_hold('Claude', 'partial state: expected installed ID/scope not verified; repair and rerun')
-    return Refresh(f'{CLAUDE_PLUGIN}@{CLAUDE_MARKETPLACE} verified; source and {state.scope} scope preserved',
+    return Refresh(f'{CLAUDE_PLUGIN}@{CLAUDE_MARKETPLACE}{revision_note(was, final)} verified; '
+                   f'source and {state.scope} scope preserved',
                    state.before, marketplace_evidence(final))
 
 
@@ -990,6 +1017,7 @@ def codex_writable_registration(name, registration, output):
 def install_codex(output):
     state = reconcile_marketplace('codex', codex_registration,
         ['codex', 'plugin', 'marketplace', 'add', SOURCE, '--ref', 'main'], output)
+    was = payload_revision(state)  # a Git marketplace moves in place: read it before the upgrade
     commands = []
     if state.kind != 'local':
         commands.append(['codex', 'plugin', 'marketplace', 'upgrade', CODEX_MARKETPLACE])
@@ -1000,7 +1028,8 @@ def install_codex(output):
     final = marketplace_readback('codex', codex_registration, output, before=state.before)
     if not final.registered or not final.installed or final.mismatch:
         marketplace_hold('Codex', 'partial state: expected installed ID not verified; repair and rerun')
-    return Refresh(f'{CODEX_PLUGIN}@{CODEX_MARKETPLACE} verified; existing source/context preserved',
+    return Refresh(f'{CODEX_PLUGIN}@{CODEX_MARKETPLACE}{revision_note(was, final)} verified; '
+                   'existing source/context preserved',
                    state.before, marketplace_evidence(final))
 
 
