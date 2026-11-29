@@ -85,18 +85,17 @@ def module_name(path):
 
 
 def python_references(source, path=''):
-    """(top and lazy imported module names, text of string literals). Paths count
-    only in string literals, not comments or docstrings."""
+    """(imported module names, text of string literals). Paths count only in
+    string literals, not comments or docstrings."""
     try:
         tree = ast.parse(source)
     except (SyntaxError, ValueError):
-        return set(), set(), source
-    top, lazy, strings = set(), set(), []
+        return set(), source
+    imports, strings = set(), []
     docstrings = {id(node.body[0].value) for node in ast.walk(tree)
                   if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
                   and node.body and isinstance(node.body[0], ast.Expr)
                   and isinstance(node.body[0].value, ast.Constant)}
-    module_level = {id(node) for node in tree.body}
     for node in ast.walk(tree):
         names = None
         if isinstance(node, ast.Import):
@@ -113,21 +112,19 @@ def python_references(source, path=''):
         elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings:
             strings.append(node.value)
         if names:
-            (top if id(node) in module_level else lazy).update(names)
-    return top, lazy, '\n'.join(strings)
+            imports.update(names)
+    return imports, '\n'.join(strings)
 
 
 CODE = ('.py', '.sh', '.js', '.mjs')
 DOCUMENTS = ('.md', '.txt')
 
 
-def dependency_graph(files, tests=(), *, conservative=False):
+def dependency_graph(files):
     """{file: {files it imports or names}}. Only code depends on anything: a document or data
     file is read, it does not run what it mentions (CHANGELOG.md and TODO.archive.md name
-    hundreds of files, and through them every change reached 107 of 120 test modules).
-    Conservative landing selection also retains named test-file dependencies."""
+    hundreds of files, and through them every change reached 107 of 120 test modules)."""
     files = [path for path in files if text_input(path)]
-    tests = set(tests)
     stems, basenames, modules = {}, {}, {}
     for path in files:
         name = Path(path).name
@@ -135,7 +132,7 @@ def dependency_graph(files, tests=(), *, conservative=False):
         if path.endswith('.py'):
             stems.setdefault(Path(path).stem, set()).add(path)
             modules.setdefault(module_name(path), set()).add(path)
-            if conservative and Path(path).name == '__init__.py':
+            if Path(path).name == '__init__.py':
                 stems.setdefault(Path(path).parent.name, set()).add(path)
     known = set(files)
     extensionless = {p for p in files if '/' in p and '.' not in Path(p).name}
@@ -151,16 +148,13 @@ def dependency_graph(files, tests=(), *, conservative=False):
         except OSError:
             continue
         deps = set()
-        if conservative and path.endswith('.py'):
+        if path.endswith('.py'):
             # Loading a package member executes every ancestor package initializer,
             # including unchanged initializers that import a changed dependency.
             deps |= {str(parent / '__init__.py') for parent in Path(path).parents
                      if parent != Path('.') and str(parent / '__init__.py') in known}
-        if path.endswith('.py'):
-            # Lazy imports belong to the module making them; conservative selection
-            # follows them transitively, while advisory selection favors precision.
-            top, lazy, text = python_references(text, path)
-            for name in top | (lazy if conservative or path in tests else set()):
+            imports, text = python_references(text, path)
+            for name in imports:
                 deps |= modules.get(name, set())
                 if '.' not in name:
                     # Unqualified imports and test-specific path setup can be ambiguous.
@@ -171,24 +165,17 @@ def dependency_graph(files, tests=(), *, conservative=False):
         for token in set(MENTION.findall(text)):
             token = token.lstrip('./')
             candidates = basenames.get(Path(token).name, set())
-            if conservative:
-                # Split paths such as ROOT / 'data' / 'config.json' can be ambiguous.
-                # All plausible targets are safer than silently discarding an edge.
-                named = ({p for p in candidates if p == token or p.endswith('/' + token)}
-                         if '/' in token else candidates)
-            elif token in known:
-                named = {token}
-            else:  # advisory mode prefers precision over the landing gate's conservatism
-                named = ({p for p in candidates if p.endswith('/' + token)} if '/' in token
-                         else candidates if len(candidates) == 1 else set())
-            deps |= named if conservative else named - tests
+            # Split paths such as ROOT / 'data' / 'config.json' can be ambiguous.
+            # All plausible targets are safer than silently discarding an edge.
+            deps |= ({p for p in candidates if p == token or p.endswith('/' + token)}
+                     if '/' in token else candidates)
         deps |= {p for p in extensionless if p in text}
         deps.discard(path)
         graph[path] = deps
     return graph
 
 
-def select(changed, base='HEAD', *, conservative=False):
+def select(changed):
     """(tests, reasons, full): the test modules to run, why each, and whether the whole suite."""
     checker = check_module()
     tests = {p.relative_to(ROOT).as_posix() for p in checker.discover_tests(ROOT)}
@@ -198,44 +185,42 @@ def select(changed, base='HEAD', *, conservative=False):
         return sorted(tests), {t: reason + ': the whole suite' for t in tests}, True
 
     full = [p for p in changed if p.startswith(FULL)]
-    if conservative:
-        # Imports cannot model implicit fixture, CI and build consumers.
-        full += [p for p in changed if
-                 Path(p).name in ('conftest.py', '__init__.py', 'setup.py', 'setup.cfg',
-                                  'pyproject.toml', 'tox.ini', 'Makefile', 'Dockerfile')
-                 or Path(p).name.startswith(('requirements', 'package', 'Pipfile', 'uv.lock', 'poetry.lock'))
-                 or p.startswith(('.github/', '.gitlab', '.circleci/', 'ci/'))
-                 or any(p.startswith(d + '/') for d in checker.TEST_DIRS) and p not in tests]
+    # Imports cannot model implicit fixture, CI and build consumers.
+    full += [p for p in changed if
+             Path(p).name in ('conftest.py', '__init__.py', 'setup.py', 'setup.cfg',
+                              'pyproject.toml', 'tox.ini', 'Makefile', 'Dockerfile')
+             or Path(p).name.startswith(('requirements', 'package', 'Pipfile', 'uv.lock', 'poetry.lock'))
+             or p.startswith(('.github/', '.gitlab', '.circleci/', 'ci/'))
+             or any(p.startswith(d + '/') for d in checker.TEST_DIRS) and p not in tests]
     if full:
         return whole(f'{full[0]} changed')
     files = repository_files()
-    graph = dependency_graph(sorted(set(files) | set(changed)), tests, conservative=conservative)
+    graph = dependency_graph(sorted(set(files) | set(changed)))
     reverse = {}
     for path, deps in graph.items():
         for dep in deps:
             reverse.setdefault(dep, set()).add(path)
-    if conservative:
-        for changed_path in changed:
-            reached, pending = set(), [changed_path]
-            while pending:
-                path = pending.pop()
-                if path in reached:
-                    continue
-                reached.add(path)
-                pending.extend(reverse.get(path, ()))
-            if not reached & tests:
-                if changed_path.endswith(DOCUMENTS):
-                    # A document is read, not run: one no test names affects no test module.
-                    # The checker's core contracts (tree guard and docs check) still
-                    # cover it; a changelog line used to cost the whole suite before a push.
-                    continue
-                return whole(f'{changed_path} has no resolved test mapping')
-            for path in reached:
-                if path.endswith('.py'):
-                    try:
-                        ast.parse((ROOT / path).read_text(encoding='utf-8'))
-                    except (OSError, SyntaxError, ValueError, UnicodeError):
-                        return whole(f'{path} cannot be resolved')
+    for changed_path in changed:
+        reached, pending = set(), [changed_path]
+        while pending:
+            path = pending.pop()
+            if path in reached:
+                continue
+            reached.add(path)
+            pending.extend(reverse.get(path, ()))
+        if not reached & tests:
+            if changed_path.endswith(DOCUMENTS):
+                # A document is read, not run: one no test names affects no test module.
+                # The checker's core contracts (tree guard and docs check) still
+                # cover it; a changelog line used to cost the whole suite before a push.
+                continue
+            return whole(f'{changed_path} has no resolved test mapping')
+        for path in reached:
+            if path.endswith('.py'):
+                try:
+                    ast.parse((ROOT / path).read_text(encoding='utf-8'))
+                except (OSError, SyntaxError, ValueError, UnicodeError):
+                    return whole(f'{path} cannot be resolved')
     reason, queue = {}, deque()
     for path in changed:
         reason[path] = [path]
@@ -253,7 +238,7 @@ def select(changed, base='HEAD', *, conservative=False):
                 queue.append(user)
     chosen = sorted(t for t in tests if t in reason)
     return (chosen, {t: ' <- '.join(reversed(reason[t])) if len(reason[t]) > 1 else 'changed' for t in chosen},
-            conservative and bool(tests) and set(chosen) == tests)
+            bool(tests) and set(chosen) == tests)
 
 
 def main(argv=None):
@@ -274,7 +259,7 @@ def main(argv=None):
         parser.error(str(error))
     if args.full:
         changed = ['scripts/check.py']
-    tests, reasons, full = select(changed, base, conservative=True)
+    tests, reasons, full = select(changed)
     deferred = bool(args.run and args.defer_full and full)
     if args.json:
         print(json.dumps({'base': base, 'changed': changed, 'full': full, 'tests': tests,
