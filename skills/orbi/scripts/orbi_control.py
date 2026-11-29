@@ -4604,12 +4604,16 @@ def host_linux(ctx, coverage, *, bindings=None):
                 metadata.setdefault(name, {'configs': [], 'runner': False})
         # Detail listed loaded/installed units (also arbitrary names), and local
         # definitions. Only Orbi/config-evidenced units survive the output filter.
-        names = sorted(set(loaded) | set(installed) | set(metadata))
+        # An `alias` unit file is a second name for a unit already listed; `show`
+        # reports the real unit's Id for it, so it is not a unit of its own.
+        aliases = {n for n, item in installed.items() if isinstance(item, dict) and item.get('state') == 'alias'}
+        names = sorted(set(loaded) | (set(installed) - aliases) | set(metadata))
         templates = {n for n in names if n.endswith(('@.service', '@.timer'))}
         query_names = [n for n in names if n not in templates]
-        if len(query_names) > HOST_DETAIL_LIMIT:
-            host_problem(coverage, manager, f'unit detail limit {HOST_DETAIL_LIMIT}; remaining identities unobserved')
-            query_names = sorted(query_names, key=lambda n: ('orbi' not in n.lower() and n not in metadata, n))[:HOST_DETAIL_LIMIT]
+        # The same per-manager cap as the fleet refresh: a normal host has a few hundred units.
+        if len(query_names) > FLEET_CLASSIFY_LIMIT:
+            host_problem(coverage, manager, f'unit detail limit {FLEET_CLASSIFY_LIMIT}; remaining identities unobserved')
+            query_names = sorted(query_names, key=lambda n: ('orbi' not in n.lower() and n not in metadata, n))[:FLEET_CLASSIFY_LIMIT]
         # A bare template has no runtime properties; inspect its fragment instead.
         details = {name: {} for name in names if name in templates}
         failures = {}
