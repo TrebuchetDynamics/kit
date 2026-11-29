@@ -1142,6 +1142,11 @@ def refresh_orbi_fleet(*, report_progress=None):
     return module.installer_fleet(module.Context(noninteractive=True), report_progress=report_progress)
 
 
+# A current deployment is pinned to the newest release with its timers on;
+# the refresh left it running instead of restarting it.
+FLEET_LABELS = {'current': 'already current (left running)'}
+
+
 def orbi_fleet_summary(receipt):
     status = receipt['status']
     if status == 'no_deployments':
@@ -1150,10 +1155,11 @@ def orbi_fleet_summary(receipt):
         rows = receipt['deployments']
         counts = Counter(row['status'] for row in rows)
         if status == 'completed':
-            counts.update(row['engine_update'] for row in rows)
+            counts.update(row['engine_update'] for row in rows if row['status'] != 'current')
         summary = f'Orbi fleet {status}'
         if counts:
-            summary += ': ' + ', '.join(f"{count} {label.replace('_', ' ')}" for label, count in counts.items())
+            summary += ': ' + ', '.join(f"{count} {FLEET_LABELS.get(label, label.replace('_', ' '))}"
+                                        for label, count in counts.items())
     if names := receipt.get('not_checked'):
         system = receipt.get('not_checked_system', [])
         people = [name for name in names if name not in system]
@@ -1182,7 +1188,8 @@ def orbi_fleet_details(receipt, *, verbose=False):
     for row in deployments:
         if row in untouched and not verbose:
             continue
-        result = f"{row['status']} ({row.get('engine_update', 'not_applied').replace('_', ' ')})"
+        result = FLEET_LABELS.get(row['status']) or \
+            f"{row['status']} ({row.get('engine_update', 'not_applied').replace('_', ' ')})"
         needs_repair = failed and row['status'] != 'started'
         if needs_repair:
             line = f"{row['config']}: {result}"
@@ -1229,7 +1236,8 @@ def orbi_item(output=None):
                 missing='unsupported Orbi platform: Windows' if platform.system() == 'Windows' else '',
                 steps=[Step('verify local managers and ownership; stop deployments without natural drain, '
                             'pin and validate the newest official stable release, then restart scheduling '
-                            'and authorized services (even if paused or already current); '
+                            'and authorized services (even if paused); a fleet already pinned to that release with all '
+                            'configured timers on is left running; '
                             'macOS has no lifecycle mutations; then bring a non-editable CLI to that release with '
                             f'uv tool install --force --python 3.14 {ORBI_GIT}@<release commit>',
                             run=refresh_orbi_fleet)],

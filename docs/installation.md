@@ -326,8 +326,11 @@ the same Orbi behavior when selected. Use `--skip orbi` to leave Orbi untouched.
 
 On Linux, selecting Orbi authorizes stopping, updating and restarting all
 verified deployments on the local systemd host, **including deliberately
-paused deployments**, even if the engine is already current. No approval record
-or prompt is required. The installer inventories installed and loaded units and
+paused deployments**. When every deployment is already pinned to the newest
+release and all its configured timers are enabled and active, the installer
+changes nothing: running workers continue and the row reads `already current
+(left running)`. If any deployment needs a change, the whole fleet takes the
+normal stop, update and restart path. No approval record or prompt is required. The installer inventories installed and loaded units and
 queued jobs in the system and user managers, including other local accounts with
 unit evidence. Remote machines, containers and separate namespaces are outside
 that inventory. If a local account's user unit folders cannot be listed due to
