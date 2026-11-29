@@ -105,8 +105,9 @@ cuenta dos efectos antes de la primera ejecución:
   de Git e imprime el comando para recuperarlos. Nunca borra el stash. Usa
   `--no-pull` para omitir este paso.
 - **Actualiza tus despliegues de Orbi.** En Linux actualiza cada despliegue de Orbi a
-  la versión más reciente y vuelve a iniciar su planificación, aunque lo hayas
-  pausado. Si todos los despliegues ya están al día, no cambia nada. Usa
+  la versión más reciente y vuelve a iniciar su planificación, aunque sus timers
+  estuvieran en pausa. Un despliegue que detuviste con `/orbi stop` sigue detenido, y
+  si todos los despliegues ya están al día, no cambia nada. Usa
   `--skip orbi` para no tocar Orbi.
 
 Consulta [todo lo que hace `install.sh`](docs/installation.md#everything-installsh-does).
@@ -134,7 +135,7 @@ usar? Pregunta a `/ask-kit`. Después prueba el
    `owner-task` y nunca se despacha.
 3. **Entregar.** Orbi toma los issues `ai-ready` uno a uno: implementa, prueba, abre
    el PR, revisa y fusiona. Un despliegue de Orbi sirve a un repositorio. Para hacer
-   un issue en tu propia sesión, usa `/orbi now`.
+   issues en tu propia sesión, usa `/orbi now`: toma los issues listos uno a uno.
 4. **Observar.** Los issues y PRs de GitHub son el registro. `/orbi status` muestra
    qué hace cada despliegue.
 5. **Recuperar.** `/unblock` encuentra issues y PRs atascados y arregla lo que puede
@@ -264,7 +265,7 @@ Usa `/orbi` en Pi, `/kit:orbi` en Claude Code o `$kit:orbi` en Codex.
 | `/orbi setup` | Prepara un despliegue para este repositorio y lo inicia. |
 | `/orbi update` | Actualiza el despliegue a la versión más reciente de Orbi y lo inicia. |
 | `/orbi stop` | Detiene la planificación y los workers en ejecución. |
-| `/orbi now` | Esta sesión hace el siguiente issue listo y luego entrega su PR a Orbi para la revisión y el merge. |
+| `/orbi now` | Esta sesión trabaja los issues listos uno por uno y entrega cada PR a Orbi para la revisión y el merge. `--max N` pone un límite; `#N` hace un solo issue. |
 | `/orbi help` | Lista cada acción y sus límites. No cambia nada. |
 
 Cada acción, opción y camino de recuperación está en

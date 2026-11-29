@@ -102,8 +102,9 @@ before the first run:
   and prints the command to get them back. It never drops the stash. Use `--no-pull`
   to skip this.
 - **It updates your Orbi deployments.** On Linux it updates each Orbi deployment to
-  the newest release and starts its scheduling again, even if you paused it. If
-  every deployment is already current, it changes nothing. Use `--skip orbi` to
+  the newest release and starts its scheduling again, even if its timers were
+  paused. A deployment you stopped with `/orbi stop` stays stopped, and if every
+  deployment is already current, it changes nothing. Use `--skip orbi` to
   leave Orbi alone.
 
 See [everything `install.sh` does](docs/installation.md#everything-installsh-does).
@@ -128,8 +129,8 @@ get one relevant question and no file changes. Not sure which skill fits? Ask
    dependencies (GitHub's native "blocked by"), checks the issue, then adds `ai-ready`
    last. Work only a person can do gets `owner-task` and is never dispatched.
 3. **Deliver.** Orbi takes `ai-ready` issues one by one: implement, test, PR, review,
-   merge. One Orbi deployment serves one repository. To do an issue in your own
-   session instead, use `/orbi now`.
+   merge. One Orbi deployment serves one repository. To work the queue in your own
+   session as well, use `/orbi now`: it takes the ready issues one at a time.
 4. **Watch.** GitHub Issues and PRs are the record. `/orbi status` shows what each
    deployment is doing.
 5. **Recover.** `/unblock` finds stuck issues and PRs and fixes what it safely can.
@@ -257,7 +258,7 @@ Use `/orbi` in Pi, `/kit:orbi` in Claude Code or `$kit:orbi` in Codex.
 | `/orbi setup` | Prepares a deployment for this repository and starts it. |
 | `/orbi update` | Updates the deployment to the newest Orbi release and starts it. |
 | `/orbi stop` | Stops scheduling and running workers. |
-| `/orbi now` | This session does the next ready issue, then hands its PR to Orbi for review and merge. |
+| `/orbi now` | This session works through the ready issues one by one, and hands each PR to Orbi for review and merge. `--max N` sets a limit; `#N` does one issue. |
 | `/orbi help` | Lists every action and its limits. Changes nothing. |
 
 Every action, flag and recovery path is in [using Orbi](docs/github-native.md#using-orbi)

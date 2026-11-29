@@ -2005,6 +2005,25 @@ Path.iterdir = iterdir
         self.assertEqual(surplus_actions, [f'systemctl --user --no-ask-password disable {timer}'])
         self.assertIn('systemctl --user --no-ask-password start paused-worker.timer', calls)
 
+    def test_refresh_leaves_a_deployment_the_owner_stopped_stopped(self):
+        receipt, state, head = self.orbi_fleet_fixture()
+        record = {'timestamp': '2026-11-29T17:40:15+00:00', 'action': 'stop', 'user': 'me',
+                  'result': 'stopped', 'argv': ['stop', '--json']}
+        (self.home / 'paused/lifecycle.log').write_text(json.dumps(record) + '\n')
+        config = (self.home / 'paused/orbi.toml').read_text()
+        result = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        fleet = next(r['orbi_fleet'] for r in map(json.loads, receipt.read_text().splitlines()) if r['item'] == 'orbi')
+        self.assertEqual(fleet['status'], 'completed')
+        rows = {Path(r['config']).parent.name: r for r in fleet['deployments']}
+        self.assertEqual((rows['paused']['status'], rows['paused']['engine_update']), ('kept_stopped', 'not_applied'))
+        self.assertEqual(rows['working']['status'], 'started')
+        self.assertEqual((self.home / 'paused/orbi.toml').read_text(), config)  # no new pin
+        self.assertFalse([c for c in self.calls('systemctl') if '--no-ask-password' in c
+                          and any(f' {v} paused-' in c for v in ('enable', 'start'))])
+        self.assertEqual(json.loads(state.read_text())['--user']['paused-worker.timer']['ActiveState'], 'inactive')
+        self.assertIn('stopped by /orbi stop (left stopped)', result.stdout)
+
     def test_rerun_on_a_current_fleet_leaves_it_running(self):
         receipt, state, head = self.orbi_fleet_fixture()
         first = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})

@@ -3189,15 +3189,28 @@ def scheduler_jobs(ctx):
     if proc.returncode != 0:
         raise ControlError('scheduler_unavailable', 'cannot read scheduler list-jobs',
                            fix='restore complete systemd user-session inventory before retrying')
+    try:
+        return parse_list_jobs(proc.stdout)
+    except ValueError as error:
+        raise ControlError('scheduler_unavailable', 'pending scheduler jobs are unreadable',
+                           fix='restore systemctl --user list-jobs evidence') from error
+
+
+def parse_list_jobs(text, limit=None):
+    """`systemctl list-jobs --no-legend` rows as {job id: (unit, type)}.
+
+    Blank lines are skipped. A row needs a positive job id (no leading zero),
+    a unit, a type and a state; a short row, a repeated id, or more than `limit`
+    rows raises ValueError.
+    """
     jobs = {}
-    for line in proc.stdout.splitlines():
+    for line in text.splitlines():
         fields = line.split()
         if not fields:
             continue
-        if (len(fields) < 4 or not re.fullmatch(r'[1-9][0-9]*', fields[0])
-                or fields[0] in jobs):
-            raise ControlError('scheduler_unavailable', 'pending scheduler jobs are unreadable',
-                               fix='restore systemctl --user list-jobs evidence')
+        if (len(fields) < 4 or not re.fullmatch(r'[1-9][0-9]*', fields[0]) or fields[0] in jobs
+                or (limit is not None and len(jobs) >= limit)):
+            raise ValueError(f'unreadable list-jobs row: {line!r}')
         jobs[fields[0]] = tuple(fields[1:3])
     return jobs
 
@@ -4993,13 +5006,11 @@ def fleet_offline_user_evidence(ctx, manager, *, live):
 
 
 def fleet_jobs(ctx, manager):
-    jobs = {}
-    for line in manager.call(ctx, 'list-jobs', '--no-legend', '--no-pager', '--full').splitlines():
-        fields = line.split()
-        if len(fields) < 4 or not fields[0].isdecimal() or fields[0] in jobs or len(jobs) >= HOST_LIST_LIMIT:
-            fleet_refuse(f'{manager.name}: pending jobs are unreadable or exceed the limit')
-        jobs[fields[0]] = tuple(fields[1:3])
-    return jobs
+    text = manager.call(ctx, 'list-jobs', '--no-legend', '--no-pager', '--full')
+    try:
+        return parse_list_jobs(text, limit=HOST_LIST_LIMIT)
+    except ValueError:
+        fleet_refuse(f'{manager.name}: pending jobs are unreadable or exceed the limit')
 
 
 def fleet_listing(ctx, manager, verb):
@@ -5639,12 +5650,32 @@ def fleet_preflight_target(ctx, target, *, resume_tracks=(), check=True):
     return identities, source['head'], bootstrap
 
 
+def kept_stopped(target, owned):
+    """True when the owner stopped this deployment through Kit and it is still stopped:
+    the last lifecycle record is `stop` or `update --stop`, and no owned timer is on."""
+    last = last_lifecycle(target) or {}
+    asked = (last.get('action') == 'stop' and last.get('result') == 'stopped') or (
+        last.get('action') == 'update' and '--stop' in last.get('argv', ()))
+    timers = [unit for unit in owned if unit.triggers]
+    return bool(asked and timers) and all(
+        unit.enabled not in {'enabled', 'enabled-runtime'} and unit.active not in ACTIVE_STATES
+        for unit in timers)
+
+
 def fleet_current(target, head, expected, owned):
     """True when the exact release is pinned and every owned timer is already on."""
     timers = [unit for unit in owned if unit.triggers]
     return (head == expected and target.pin == 'sha:' + expected and bool(timers)
             and all(unit.enabled in {'enabled', 'enabled-runtime'} and unit.active == 'active'
                     for unit in timers))
+
+
+def fleet_recheck_files(ctx, target, before):
+    """True when the deployment's files, checkout HEAD or the shared bootstrap
+    changed since `before` = (file identities, HEAD, bootstrap identity)."""
+    identities, head, bootstrap = before
+    return (setup_file_identities(target) != identities or checkout_head(ctx, target) != head
+            or fleet_bootstrap_identity(ctx) != bootstrap)
 
 
 def fleet_bootstrap_identity(ctx):
@@ -5783,13 +5814,20 @@ def installer_fleet(ctx, *, report_progress=None):
                 current = {'step': 'preflight_deployment', 'config': str(config)}
                 before[config] = fleet_preflight_target(ctx, target, resume_tracks=resume_tracks, check=False)
             current = {}
-            if all(fleet_current(target, before[config][1], expected,
-                                 [unit for unit in units if unit.config == config])
+            # A deployment the owner stopped through Kit stays stopped: the refresh
+            # neither updates nor starts it, and it does not force the full path.
+            kept = {config for config, target in targets.items()
+                    if kept_stopped(target, [unit for unit in units if unit.config == config])}
+            for config in kept:
+                rows[config].update(status='kept_stopped', engine_update='not_applied')
+            if all(config in kept or fleet_current(target, before[config][1], expected,
+                                                   [unit for unit in units if unit.config == config])
                    for config, target in targets.items()):
                 # Like `start` on a current deployment: stop nothing, so running
                 # workers finish their issues. Nothing is activated, so no check.
-                for row in rows.values():
-                    row.update(status='current', engine_update='up_to_date')
+                for config, row in rows.items():
+                    if config not in kept:
+                        row.update(status='current', engine_update='up_to_date')
                 receipt['status'] = 'completed'
                 return receipt
             # Check each deployment with the engine it will be activated under,
@@ -5807,9 +5845,7 @@ def installer_fleet(ctx, *, report_progress=None):
                     or fleet_recheck_key(*fleet_inventory(ctx, managers)) != fleet_recheck_key(units, targets, jobs)):
                 fleet_refuse('fleet inventory or jobs changed after preflight')
             for config, target in targets.items():
-                if (setup_file_identities(target) != before[config][0]
-                        or checkout_head(ctx, target) != before[config][1]
-                        or fleet_bootstrap_identity(ctx) != before[config][2]):
+                if fleet_recheck_files(ctx, target, before[config]):
                     fleet_refuse(f'{config}: deployment files changed after preflight')
                 require_engine_checkout(ctx, target, source_repo=target.repo_dir)
                 require_clean_checkout(ctx, target)
@@ -5874,21 +5910,22 @@ def installer_fleet(ctx, *, report_progress=None):
                 fleet_refuse('fleet bindings changed while stopping')
             fleet_verify_units(ctx, units, idle=True)
             fleet_no_jobs(ctx, units)
-            for row in rows.values():
-                row['status'] = 'stopped'
+            for config, row in rows.items():
+                if config not in kept:
+                    row['status'] = 'stopped'
 
             # Do not activate a deployment until its exact stable release is
             # pinned and check has passed. Stop on the first failure; later
             # deployments remain quiescent rather than resuming speculatively.
             for config, target in sorted(targets.items()):
+                if config in kept:
+                    continue
                 row = rows[config]
                 owned = tuple(unit for unit in units if unit.config == config)
                 current = {'step': 'recheck_before_update', 'config': str(config)}
                 fleet_verify_units(ctx, owned, idle=True)
                 fleet_no_jobs(ctx, owned)
-                if (setup_file_identities(target) != before[config][0]
-                        or checkout_head(ctx, target) != before[config][1]
-                        or fleet_bootstrap_identity(ctx) != before[config][2]):
+                if fleet_recheck_files(ctx, target, before[config]):
                     fleet_refuse(f'{config}: deployment changed while stopping')
                 require_engine_checkout(ctx, target, source_repo=target.repo_dir)
                 require_clean_checkout(ctx, target)
@@ -5907,8 +5944,7 @@ def installer_fleet(ctx, *, report_progress=None):
                 report_stage()
                 fleet_verify_units(ctx, owned, idle=True)
                 fleet_no_jobs(ctx, owned)
-                if (setup_file_identities(target) != identities or checkout_head(ctx, target) != head
-                        or fleet_bootstrap_identity(ctx) != before[config][2]):
+                if fleet_recheck_files(ctx, target, (identities, head, before[config][2])):
                     fleet_refuse(f'{config}: validated pin or file identity changed before activation')
                 worker_requested = False
                 for unit in sorted((u for u in owned if not u.triggers),
