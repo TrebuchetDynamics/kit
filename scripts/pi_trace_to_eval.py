@@ -64,6 +64,11 @@ def _read_paths(segment):
         tokens.pop(0)
     if not tokens:
         return []
+    # Inspect the original text: shlex removes quotes, and operators need not
+    # be separated by whitespace.
+    unquoted = re.sub(r"""'[^']*'|"(?:[^"\\]|\\.)*"|\\.""", '', segment, flags=re.S)
+    if re.search(r'[<>|]', unquoted):
+        return []
     if tokens[:2] in (['git', 'show'], ['git', 'diff'], ['git', 'log']):
         paths = ['HEAD']
         if '--' in tokens:
@@ -86,7 +91,18 @@ def _read_paths(segment):
                 continue
             paths.append(token)
         return paths
-    return [token for token in tokens[1:] if not token.startswith('-')]
+    paths, skip = [], False
+    count_options = tokens[0] in ('head', 'tail')
+    for token in tokens[1:]:
+        if skip:
+            skip = False
+        elif token == '--':
+            count_options = False
+        elif count_options and token in ('-n', '-c'):
+            skip = True  # the line or byte count, not a path
+        elif not token.startswith('-'):
+            paths.append(token)
+    return paths
 
 
 def convert(path, skill, name=None):
