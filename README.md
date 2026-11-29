@@ -353,83 +353,114 @@ followed by change-based service decisions.
 
 ## The skills
 
-Every skill is explicit: you type its command, or a workflow hands off to it. Each
-states its own boundaries and what "done" means.
+You run a skill by typing its command, or a workflow hands off to it. The one
+exception is [`/ladybird`](skills/ladybird/SKILL.md): agents load it on their own when a task needs a
+rendered page. Each skill states its own boundaries and what "done" means. Not sure
+which one fits? Ask [`/ask-kit`](skills/ask-kit/SKILL.md).
 
-**Plan and decide**
+All skills use the [mode-aware freshness contract](skills/shared/COMMON-CONTRACT.md#source-freshness-and-delivery-ownership):
+read-only and planning work does not fetch or sync Git.
 
-- `/plan-with-me` — clarify intent together, then publish complete GitHub Issues.
-- `/plan-for-me` — investigate and publish complete GitHub Issues without an interview.
-- `/unslop` — audit generic UI patterns and publish scoped GitHub issues for Orbi. Try `/unslop review the checkout flow on mobile`.
-- `/grilling` — stress-test an idea in rounds, one recommendation per question.
-- `/grill-with-docs` — the same interview, recording what it settles as ADRs and
-  glossary terms.
-- `/grill-me` — challenge a plan that already exists.
+### Plan and decide
 
-**Document and track**
+| Command | What it does |
+| --- | --- |
+| [`/plan-with-me`](skills/plan-with-me/SKILL.md) | Clarify intent together, then publish complete GitHub Issues. |
+| [`/plan-for-me`](skills/plan-for-me/SKILL.md) | Investigate and publish complete GitHub Issues without an interview. |
+| [`/grilling`](skills/grilling/SKILL.md) | Stress-test an idea in rounds, one recommendation per question. |
+| [`/grill-with-docs`](skills/grill-with-docs/SKILL.md) | The same interview, recording what it settles as ADRs and glossary terms. |
+| [`/grill-me`](skills/grill-me/SKILL.md) | Challenge a plan that already exists. |
 
-- `/docs-sync` — maintain docs and GitHub issue handoffs from current source.
-- `/unblock` — diagnose blocked GitHub work and repair authorized causes without releasing pauses.
+### Build and deliver
 
-**Execute and deliver**
+| Command | What it does |
+| --- | --- |
+| [`/100x`](skills/100x/SKILL.md) | Build and review a prototype in this session with the separately installed 100x CLI (0.1.1). |
+| [`/goal`](skills/goal/SKILL.md) | Keep one objective alive until evidence proves it done. |
+| [`/lgtm`](skills/lgtm/SKILL.md) | Say yes to the latest recommendation and continue. |
+| [`/git-commit-push`](skills/git-commit-push/SKILL.md) | Commit the current branch, sync and push its verified upstream. `pull`/`sync`/`merge` only integrates, and explicit `all` sweeps finished worktrees. |
+| [`/push`](skills/push/SKILL.md) | Save eligible changes in the invoking checkout only, pull verified `main` and deliver to `main`. |
+| [`/apk-get`](skills/apk-get/SKILL.md) | Find the app, build an ARM64 release APK and upload it with `s3upload`. |
 
-- [`/100x`](skills/100x/SKILL.md) — build and review a prototype in this session with the separately installed 100x CLI (0.1.1).
-- `/goal` — keep one objective alive until evidence proves it done.
-- `/lgtm` — say yes to the latest recommendation and continue.
-- `/split-folder` — reorganize one folder without changing behavior.
-- `/git-commit-push` — commit the current branch, sync and push its verified upstream;
-  `pull`/`sync`/`merge` only integrates, and explicit `all` sweeps finished worktrees.
-- `/push` — save eligible changes in the invoking checkout only, pull verified `main`
-  and deliver to `main`. Other local worktrees are not inspected, saved or integrated;
-  use explicit `/git-commit-push all` for the existing sweep. Include already-merged
-  upstream Orbi changes and in-scope work from other authors. Report open Orbi
-  issues/PRs without taking over their review route; live or unknown work stays untouched.
-  All skills use the [mode-aware freshness contract](skills/shared/COMMON-CONTRACT.md#source-freshness-and-delivery-ownership):
-  read-only/planning does not fetch or sync Git.
+`/push` does not inspect, save or integrate other local worktrees; use explicit
+`/git-commit-push all` for the existing sweep. It includes already-merged upstream
+Orbi changes and in-scope work from other authors, and reports open Orbi issues/PRs
+without taking over their review route. Live or unknown work stays untouched.
 
-**Improve the codebase**
+### Review and improve code
 
-- `/skill:state-machine` (Pi) — map unsafe transitions and publish warranted issues.
-  See [other hosts and usage](docs/workflows.md#state-machine).
-- `/bug-harvest` — hunt evidence-backed defects, one candidate at a time.
-- `/test-optimizer` — publish justified suite reductions as GitHub issues for Orbi.
-- `/unused-code` — remove code whose unreachability is proven.
-- `/improve-codebase-architecture` — expose waste and bugs; verify explicitly requested fixes.
-- `/autonomous-codebase-improver` — work several improvement lanes in one campaign.
-- `/autoresearch` — bounded research or a measured experiment loop.
+| Command | What it does |
+| --- | --- |
+| [`/bug-harvest`](skills/bug-harvest/SKILL.md) | Hunt evidence-backed defects, one candidate at a time. |
+| [`/state-machine`](skills/state-machine/SKILL.md) | Map unsafe transitions and publish warranted issues. Pi: `/skill:state-machine`; see [other hosts and usage](docs/workflows.md#state-machine). |
+| [`/test-optimizer`](skills/test-optimizer/SKILL.md) | Publish justified suite reductions as GitHub issues for Orbi. |
+| [`/unused-code`](skills/unused-code/SKILL.md) | Remove code whose unreachability is proven. |
+| [`/improve-codebase-architecture`](skills/improve-codebase-architecture/SKILL.md) | Expose waste and bugs; verify explicitly requested fixes. |
+| [`/autonomous-codebase-improver`](skills/autonomous-codebase-improver/SKILL.md) | Work several improvement lanes in one campaign. |
+| [`/split-folder`](skills/split-folder/SKILL.md) | Reorganize one folder without changing behavior. |
+| [`/graphify`](adapters/skills/graphify/SKILL.md) | Query a local code graph before reading many files. |
 
-**Design, capture and write**
+### Keep it simple (Ponytail)
 
-- `/impeccable`, `/ui-taste` — [publish actionable UI findings](docs/workflows.md#ui-findings); explicit design/edit requests keep their playbooks. `/ui-taste` is the default for unnamed UI work.
-- [`/forever-components`](skills/forever-components/SKILL.md) — explicitly shortlist Forever components and adapt selected pinned sources to your project's design constraints.
-- [`/tastemaker`](skills/tastemaker/SKILL.md) — study visual references, audit without edits or write composition briefs.
-- [`/dembrandt`](skills/dembrandt/SKILL.md) — work within an existing design language or explicitly measure site tokens. See [reference workflows and prerequisites](docs/workflows.md#visual-reference-workflows).
-- [`/genjutsu`](skills/genjutsu/SKILL.md) — design interaction motion with the project's existing stack.
-- [`/motion-graphics`](skills/motion-graphics/SKILL.md) — build timelines and [verify rendered frames by seeking](docs/workflows.md#motion-workflows).
-- [`/open-3d`](skills/open-3d/SKILL.md) — build procedural browser 3D scenes, check viewports and capture verified video.
-- `/brand-identity` — compare brand directions and export the selected brand kit.
-- `/styleseed` — create and maintain a project design system. See [design workflows and runtime checks](docs/workflows.md#brand-identity-and-design-systems).
-- [`/procedural-drawing`](skills/procedural-drawing/SKILL.md) — draw CPU-rendered illustrations from a selected style.
-- [`/genart`](skills/genart/SKILL.md) — create seeded generative art and [check Canvas repeatability locally](skills/genart/canvas.md). SVG verification is manual.
-- `/beautify-github-readme` — audit reader paths and publish verified issues; explicit redesign/hero and audit-only requests keep their scope.
-- [`/sakurai`](skills/sakurai/SKILL.md) — pointer to Sakurai's game-design guidance and 14 Japanese category references online; upstream text is not bundled without a redistribution grant.
-- `/responsive-screenshots` — capture pages at breakpoints, report overflow.
-- [`/ladybird`](skills/ladybird/SKILL.md) — read, capture or drive a page with headless Ladybird. Agents may load it on their own; `./install.sh` installs the browser.
-- `/agents-md-generator` — [revamp both root instructions, audit, or update scoped rules](docs/workflows.md#repository-instruction-reconciliation).
-  Bare Pi invocation rewrites `AGENTS.md` and `CLAUDE.md`; `audit` is read-only.
-  Claude Code: `/kit:agents-md-generator`; Codex: `$kit:agents-md-generator`.
-- `/writing-for-agents` — improve wording and structure in skills and agent docs.
-- `/graphify` — query a local code graph before reading many files.
-- `/ponytail`, `/ponytail-review`, `/ponytail-audit` and siblings — choose a simplicity
-  level, review a change, audit a repository. [`/ponytail-debt`](skills/ponytail-debt/SKILL.md)
-  checks revisit triggers and publishes eligible shortcut-debt issues; explicit no-write reports only.
+| Command | What it does |
+| --- | --- |
+| [`/ponytail`](skills/ponytail/SKILL.md) | Choose a simplicity level. |
+| [`/ponytail-review`](skills/ponytail-review/SKILL.md) | Review a change and the code it connects to. |
+| [`/ponytail-audit`](skills/ponytail-audit/SKILL.md) | Audit a repository or folder. |
+| [`/ponytail-debt`](skills/ponytail-debt/SKILL.md) | Check revisit triggers and publish eligible shortcut-debt issues; explicit no-write reports only. |
+| [`/ponytail-gain`](skills/ponytail-gain/SKILL.md) | Show upstream Ponytail benchmark results. |
+| [`/ponytail-help`](skills/ponytail-help/SKILL.md) | Explain the bundled Ponytail commands. |
 
-**Operate**
+### Research and the browser
 
-- `/ask-kit` — ask which of the above fits.
-- `/update-kit` — refresh dedicated upstream source and rerun the suite installer.
-- `/orbi` — inspect or explicitly manage local Orbi deployments.
-- GitHub Issues and Orbi diagnostics — see [delivery setup](docs/github-native.md).
+| Command | What it does |
+| --- | --- |
+| [`/autoresearch`](skills/autoresearch/SKILL.md) | Bounded research or a measured experiment loop. |
+| [`/ladybird`](skills/ladybird/SKILL.md) | Read, capture or drive a page with headless Ladybird. `./install.sh` installs the browser. |
+| [`/responsive-screenshots`](skills/responsive-screenshots/SKILL.md) | Capture pages at breakpoints and report overflow. |
+
+### UI review and design
+
+| Command | What it does |
+| --- | --- |
+| [`/ui-taste`](skills/ui-taste/SKILL.md), [`/impeccable`](skills/impeccable/SKILL.md) | [Publish actionable UI findings](docs/workflows.md#ui-findings); explicit design/edit requests keep their playbooks. `/ui-taste` is the default for unnamed UI work. |
+| [`/unslop`](skills/unslop/SKILL.md) | Audit generic UI patterns and publish scoped GitHub issues for Orbi. Try `/unslop review the checkout flow on mobile`. |
+| [`/tastemaker`](skills/tastemaker/SKILL.md) | Study visual references, audit without edits or write composition briefs. |
+| [`/dembrandt`](skills/dembrandt/SKILL.md) | Work within an existing design language or explicitly measure site tokens. See [reference workflows and prerequisites](docs/workflows.md#visual-reference-workflows). |
+| [`/forever-components`](skills/forever-components/SKILL.md) | Explicitly shortlist Forever components and adapt selected pinned sources to your project's design constraints. |
+| [`/styleseed`](skills/styleseed/SKILL.md) | Create and maintain a project design system. See [design workflows and runtime checks](docs/workflows.md#brand-identity-and-design-systems). |
+| [`/brand-identity`](skills/brand-identity/SKILL.md) | Compare brand directions and export the selected brand kit. |
+
+### Motion, 3D, art and games
+
+| Command | What it does |
+| --- | --- |
+| [`/genjutsu`](skills/genjutsu/SKILL.md) | Design interaction motion with the project's existing stack. |
+| [`/motion-graphics`](skills/motion-graphics/SKILL.md) | Build timelines and [verify rendered frames by seeking](docs/workflows.md#motion-workflows). |
+| [`/open-3d`](skills/open-3d/SKILL.md) | Build procedural browser 3D scenes, check viewports and capture verified video. |
+| [`/procedural-drawing`](skills/procedural-drawing/SKILL.md) | Draw CPU-rendered illustrations from a selected style. |
+| [`/genart`](skills/genart/SKILL.md) | Create seeded generative art and [check Canvas repeatability locally](skills/genart/canvas.md). SVG verification is manual. |
+| [`/sakurai`](skills/sakurai/SKILL.md) | Pointer to Sakurai's game-design guidance and 14 Japanese category references online; upstream text is not bundled without a redistribution grant. |
+
+### Docs and agent instructions
+
+| Command | What it does |
+| --- | --- |
+| [`/docs-sync`](skills/docs-sync/SKILL.md) | Maintain docs and GitHub issue handoffs from current source. |
+| [`/agents-md-generator`](skills/agents-md-generator/SKILL.md) | [Revamp both root instructions, audit, or update scoped rules](docs/workflows.md#repository-instruction-reconciliation). Bare Pi invocation rewrites `AGENTS.md` and `CLAUDE.md`; `audit` is read-only. Claude Code: `/kit:agents-md-generator`; Codex: `$kit:agents-md-generator`. |
+| [`/writing-for-agents`](skills/writing-for-agents/SKILL.md) | Improve wording and structure in skills and agent docs. |
+| [`/beautify-github-readme`](skills/beautify-github-readme/SKILL.md) | Audit reader paths and publish verified issues; explicit redesign/hero and audit-only requests keep their scope. |
+
+### Run Kit and Orbi
+
+| Command | What it does |
+| --- | --- |
+| [`/ask-kit`](skills/ask-kit/SKILL.md) | Ask which skill fits. |
+| [`/update-kit`](skills/update-kit/SKILL.md) | Refresh dedicated upstream source and rerun the suite installer. |
+| [`/orbi`](skills/orbi/SKILL.md) | Inspect or explicitly manage local Orbi deployments. |
+| [`/unblock`](skills/unblock/SKILL.md) | Diagnose blocked GitHub work and repair authorized causes without releasing pauses. |
+
+For GitHub Issues and Orbi diagnostics, see [delivery setup](docs/github-native.md).
 
 ## Paseo interface
 
