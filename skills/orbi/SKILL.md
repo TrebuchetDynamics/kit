@@ -9,7 +9,8 @@ license: MIT
 Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
 [shared communication rules](../shared/COMMUNICATION.md) within this workflow's
 scope. The [GitHub-native contract](../../docs/github-native.md) owns delivery
-gates. This skill is a lifecycle client, not an executor.
+gates. This skill is a lifecycle client, not an executor. The one exception is
+`/orbi now`: this session delivers one ready issue and hands its PR to Orbi.
 
 ## Intent and state: fast path
 
@@ -34,7 +35,8 @@ call and completion live in its own section below; these steps apply to all of t
    and `/orbi set DEPLOYMENT ...` use
    `python3 -B <this-skill>/scripts/orbi_control.py` with the mapping below on **every host**.
    These are public skill arguments, not direct Python helper syntax; all unlisted
-   actions pass through unchanged.
+   actions pass through unchanged. **`/orbi now [#N]`** is the exception: it does
+   not use `orbi_control.py`. Load [session delivery](references/now.md) and follow it.
 
    | Public skill arguments | Helper arguments |
    | --- | --- |
@@ -324,10 +326,12 @@ For host/fixture measurement limits, use the reference's
 
 ## Boundaries
 
-- Not an executor/scheduler: no tick, claim, review or merge. No worker-inference
-  or independent-review reduction.
+- Not an executor/scheduler: no tick, review or merge. Only `/orbi now` claims,
+  and only for this session's own delivery; Orbi still reviews and merges it.
+  No worker-inference or independent-review reduction.
 - Not `/unblock`: recovery follows [service boundaries](../unblock/references/services.md).
-- Not `/git-commit-push`: no commit, push or PR for the managed repository.
+- Not `/git-commit-push`: no commit, push or PR for the managed repository, except
+  the `/orbi now` delivery branch and its one PR.
 - Not `/plan-with-me` or `/plan-for-me`: planning grants no live service authority.
 - Not `/update-kit`: update moves deployment engines, not Kit or this helper.
 - Local visibility only: no cross-machine lock or global capacity guarantee.
