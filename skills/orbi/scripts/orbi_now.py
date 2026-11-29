@@ -289,6 +289,21 @@ def claim_marker(issue):
                    'add `<!-- orbi:run=<8 hex> -->` to the claim comment and the PR body, then use handoff')
 
 
+def with_required_lines(text, required):
+    """Put Orbi's required lines above a trailing attribution line (one that
+    starts with 🤖), so the attribution still ends the PR body."""
+    if not required:
+        return text
+    lines = text.rstrip().split('\n')
+    footer = []
+    if lines and lines[-1].startswith('🤖'):
+        footer = [lines.pop()]
+        while lines and not lines[-1].strip():
+            lines.pop()
+    parts = ['\n'.join(lines).strip(), '\n'.join(required), '\n'.join(footer)]
+    return '\n\n'.join(part for part in parts if part)
+
+
 def publish(repo, args):
     issue = read_issue(repo, args.number)
     require_session_claim(repo, issue)
@@ -301,8 +316,7 @@ def publish(repo, args):
         text = open(args.body_file, encoding='utf-8').read().strip()
     except OSError as error:
         raise NowError(f'cannot read --body-file: {error}', 'write the PR description to a file first')
-    required = [line for line in (f'Fixes #{args.number}', marker) if line not in text]
-    body = '\n\n'.join(part for part in (text, '\n'.join(required)) if part)
+    body = with_required_lines(text, [line for line in (f'Fixes #{args.number}', marker) if line not in text])
     # Hooks stay on: the repository's pre-push check can take minutes.
     run(['git', 'push', '-u', 'origin', f'HEAD:refs/heads/{branch}'], timeout=900)
     prs = open_prs(repo, branch)
