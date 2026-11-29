@@ -10,14 +10,15 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / 'skills/git-commit-push/scripts/worktree_sweep.py'
+CHECKOUT_LOCK = ROOT / 'scripts/checkout_lock.py'
 
 ENV = {**os.environ, 'GIT_AUTHOR_NAME': 'fixture', 'GIT_AUTHOR_EMAIL': 'f@example.invalid',
        'GIT_COMMITTER_NAME': 'fixture', 'GIT_COMMITTER_EMAIL': 'f@example.invalid',
        'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_CONFIG_SYSTEM': '/dev/null'}
 
 
-def run(*args, cwd=None, check=True):
-    done = subprocess.run(args, cwd=cwd, env=ENV, capture_output=True, text=True, timeout=30)
+def run(*args, cwd=None, check=True, input=None):
+    done = subprocess.run(args, cwd=cwd, env=ENV, input=input, capture_output=True, text=True, timeout=30)
     if check and done.returncode:
         raise AssertionError(f'{" ".join(args)} failed: {done.stderr or done.stdout}')
     return done
@@ -193,6 +194,32 @@ class WorktreeSweepTests(unittest.TestCase):
         self.assertEqual(git(dirty, 'status', '--porcelain'), 'M app.txt')
         self.assertEqual((dirty / 'app.txt').read_text(), 'edited but uncommitted\n')
         self.assertTrue(ahead.is_dir(), 'a merged worktree stays until it is closed out')
+
+    def test_apply_refuses_while_interactive_writer_has_an_untracked_draft(self):
+        self.worktree('ahead', commit='add ahead file')
+        writer = {'session_id': 'fixture-writer', 'cwd': str(self.repo)}
+        draft = self.repo / 'draft.md'
+        run(sys.executable, str(CHECKOUT_LOCK), input=json.dumps({
+            **writer, 'hook_event_name': 'PreToolUse', 'tool_name': 'Write',
+            'tool_input': {'file_path': str(draft)},
+        }))
+        draft.write_text('untracked draft\n')
+        self.assertEqual(self.inventory()['ahead']['state'], 'unmerged-clean')
+
+        done = self.sweep('--apply', check=False)
+
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("interactive writer session 'fixture-writer'", done.stderr)
+        self.assertEqual(git(self.repo, 'rev-parse', 'HEAD'), self.base)
+        self.assertEqual(draft.read_text(), 'untracked draft\n')
+
+        run(sys.executable, str(CHECKOUT_LOCK), input=json.dumps({
+            **writer, 'hook_event_name': 'SessionEnd',
+        }))
+        done = self.sweep('--apply')
+        self.assertIn('Merged 1 into main', done.stdout)
+        self.assertEqual((self.repo / 'ahead.txt').read_text(), 'ahead\n')
+        self.assertEqual(draft.read_text(), 'untracked draft\n')
 
     def test_apply_refuses_a_linked_worktree_before_merging(self):
         linked = self.worktree('linked')
