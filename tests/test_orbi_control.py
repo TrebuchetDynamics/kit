@@ -1203,6 +1203,20 @@ class FirstDeploymentTests(unittest.TestCase):
         self.options = ['--pi-providers', str(self.catalog), '--pi-provider', 'openai',
                         '--pi-model', 'gpt-6.1-sol', '--pi-thinking', 'high', '--allow-metered']
 
+    def test_setup_drops_empty_and_relative_caller_path_entries(self):
+        for tail in (':', ':.', ':node_modules/.bin'):
+            with self.subTest(tail=tail):
+                h = Harness(Path(self.tmp.name) / f'path{len(tail)}')
+                catalog = h.home / 'models.json'
+                catalog.write_text(json.dumps(self.metadata))
+                options = ['--pi-providers', str(catalog), *self.options[2:]]
+                env = dict(h.env, PATH=h.env['PATH'] + tail)
+                code, doc, err = h.run('setup', options=options, env=env)
+                self.assertEqual(code, 0, (doc, err))
+                stored = env_dict((h.deploy / '.orbi/env').read_text())['PATH'].split(':')
+                self.assertTrue(stored)
+                self.assertTrue(all(os.path.isabs(part) for part in stored), stored)
+
     def test_explicit_metered_bootstrap_requires_confirmation(self):
         options = self.options[:6]
         before = snapshot(self.h.home)
