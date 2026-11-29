@@ -5629,6 +5629,18 @@ def fleet_preflight_target(ctx, target, *, resume_tracks=(), check=True):
     return identities, source['head'], bootstrap
 
 
+def kept_stopped(target, owned):
+    """True when the owner stopped this deployment through Kit and it is still stopped:
+    the last lifecycle record is `stop` or `update --stop`, and no owned timer is on."""
+    last = last_lifecycle(target) or {}
+    asked = (last.get('action') == 'stop' and last.get('result') == 'stopped') or (
+        last.get('action') == 'update' and '--stop' in last.get('argv', ()))
+    timers = [unit for unit in owned if unit.triggers]
+    return bool(asked and timers) and all(
+        unit.enabled not in {'enabled', 'enabled-runtime'} and unit.active not in ACTIVE_STATES
+        for unit in timers)
+
+
 def fleet_current(target, head, expected, owned):
     """True when the exact release is pinned and every owned timer is already on."""
     timers = [unit for unit in owned if unit.triggers]
@@ -5781,13 +5793,20 @@ def installer_fleet(ctx, *, report_progress=None):
                 current = {'step': 'preflight_deployment', 'config': str(config)}
                 before[config] = fleet_preflight_target(ctx, target, resume_tracks=resume_tracks, check=False)
             current = {}
-            if all(fleet_current(target, before[config][1], expected,
-                                 [unit for unit in units if unit.config == config])
+            # A deployment the owner stopped through Kit stays stopped: the refresh
+            # neither updates nor starts it, and it does not force the full path.
+            kept = {config for config, target in targets.items()
+                    if kept_stopped(target, [unit for unit in units if unit.config == config])}
+            for config in kept:
+                rows[config].update(status='kept_stopped', engine_update='not_applied')
+            if all(config in kept or fleet_current(target, before[config][1], expected,
+                                                   [unit for unit in units if unit.config == config])
                    for config, target in targets.items()):
                 # Like `start` on a current deployment: stop nothing, so running
                 # workers finish their issues. Nothing is activated, so no check.
-                for row in rows.values():
-                    row.update(status='current', engine_update='up_to_date')
+                for config, row in rows.items():
+                    if config not in kept:
+                        row.update(status='current', engine_update='up_to_date')
                 receipt['status'] = 'completed'
                 return receipt
             for config, target in sorted(targets.items()):
@@ -5863,13 +5882,16 @@ def installer_fleet(ctx, *, report_progress=None):
                 fleet_refuse('fleet bindings changed while stopping')
             fleet_verify_units(ctx, units, idle=True)
             fleet_no_jobs(ctx, units)
-            for row in rows.values():
-                row['status'] = 'stopped'
+            for config, row in rows.items():
+                if config not in kept:
+                    row['status'] = 'stopped'
 
             # Do not activate a deployment until its exact stable release is
             # pinned and check has passed. Stop on the first failure; later
             # deployments remain quiescent rather than resuming speculatively.
             for config, target in sorted(targets.items()):
+                if config in kept:
+                    continue
                 row = rows[config]
                 owned = tuple(unit for unit in units if unit.config == config)
                 current = {'step': 'recheck_before_update', 'config': str(config)}
