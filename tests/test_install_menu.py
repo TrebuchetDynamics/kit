@@ -1527,6 +1527,20 @@ exit 23
         self.assertIn('retry ./install.sh --only ladybird', failed.stdout)
         self.assertEqual(os.readlink(browser), installed)
 
+    def test_orbi_progress_groups_deployments_that_ended_the_same_way(self):
+        def row(repo, engine='up_to_date', slots=1):
+            return {'repo': repo, 'status': 'started', 'engine_update': engine, 'slots': slots,
+                    'steps': [], 'config': f'/srv/{repo}/orbi.toml'}
+        receipt = {'status': 'completed', 'deployments': [
+            row('o/alpha'), row('o/beta'), row('o/gamma', 'updated'), row('o/delta'), row('o/wide', slots=3)]}
+        self.assertEqual(install_menu.orbi_fleet_details(receipt).split('\n  '), [
+            'Orbi fleet completed',
+            '3 deployments started (up to date), 1 slot each: alpha, beta, delta',
+            'gamma  started (updated), 1 slot',
+            'wide  started (up to date), 3 slots'])
+        verbose = install_menu.orbi_fleet_details(receipt, verbose=True)
+        self.assertIn('alpha  started (up to date), 1 slot; /srv/o/alpha/orbi.toml', verbose)
+
     def test_hermes_is_no_longer_an_item(self):
         for flag in ('--only', '--skip'):
             result = self.install(flag, 'hermes,tx')
@@ -2078,6 +2092,24 @@ Path.stat = stat
                     self.assertIn('current engine is not pinned to its exact checkout commit', result.stdout)
                 else:
                     self.assertIn(f'engine_source_track = "sha:{head}"', config.read_text())
+
+    def test_orbi_hold_for_a_pending_daemon_reload_names_the_command(self):
+        _, state, _ = self.orbi_fleet_fixture()
+        states = json.loads(state.read_text())
+        unit = next(name for name in states['--user'] if name.endswith('.timer'))
+        states['--user'][unit]['NeedDaemonReload'] = 'yes'
+        state.write_text(json.dumps(states))
+        original = state.read_bytes()
+        result = self.install('--only', 'orbi')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(f'user:{unit}: unit files changed on disk since systemd last loaded them '
+                      '(NeedDaemonReload=yes)', result.stdout)
+        self.assertIn('When no other session is editing Orbi units, run systemctl --user daemon-reload, '
+                      'then rerun ./install.sh --only orbi', result.stdout)
+        self.assertIn('No deployment was stopped.', result.stdout)
+        self.assertEqual(state.read_bytes(), original)
+        self.assertFalse(any(f'--no-ask-password {verb} ' in call for call in self.calls('systemctl')
+                             for verb in ('stop', 'disable', 'cancel', 'start', 'enable', 'daemon-reload')))
 
     def test_orbi_repairs_a_group_writable_cli_instead_of_holding(self):
         receipt, _, _ = self.orbi_fleet_fixture()
@@ -2857,7 +2889,9 @@ ln -s "$root/pi-bolt-linux-x64/pi" "$PIBOLT_BIN_DIR/pi-bolt"'''))
         self.assertEqual(self.calls('pi-bolt install'), [f'pi-bolt install {NEW}'])
         self.assertEqual(self.calls('pi-bolt update'), [f'pi-bolt update {NEW}'])  # never kept
         self.assertEqual(json.loads(settings.read_text())['packages'], [NEW])
-        self.assertIn('Service decisions', second.stdout)
+        self.assertRegex(second.stdout, r'services\s+installed')
+        self.assertNotIn('Service decisions', second.stdout)  # no restart ran, so no heading
+        self.assertIn('Service decisions', self.install('--only', 'pi', '--verbose').stdout)
 
     def test_a_marketplace_from_a_configured_source_is_used_and_not_rewritten(self):
         self.claude_registry(['kit'], {'source': 'directory', 'path': str(ROOT)})

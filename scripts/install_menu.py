@@ -103,6 +103,29 @@ class Output:
         print(message, end='', flush=True)
 
 
+class HeadingFirst:
+    """An Output that prints a heading once, just before its first line of text."""
+
+    def __init__(self, output, heading):
+        self._output, self._heading = output, heading
+
+    def __getattr__(self, name):
+        return getattr(self._output, name)
+
+    def _start(self):
+        if self._heading:
+            heading, self._heading = self._heading, None
+            self._output.line(heading, 'heading')
+
+    def line(self, message='', style=''):
+        self._start()
+        self._output.line(message, style)
+
+    def raw(self, message):
+        self._start()
+        self._output.raw(message)
+
+
 def run_command(argv, output, extra_env=None, timeout=None):
     """Stream both child channels, including prompts without a trailing newline.
 
@@ -1161,6 +1184,7 @@ def orbi_fleet_details(receipt, *, verbose=False):
     names = Counter(row['repo'].rsplit('/', 1)[-1] for row in deployments)
     # A deployment the refresh never touched needs no repair of its own: count it once.
     untouched = [row for row in deployments if failed and row['status'] == 'untouched' and not row['steps']]
+    healthy = {}  # (result, slots) -> names, for one line per shared outcome
     for row in deployments:
         if row in untouched and not verbose:
             continue
@@ -1176,6 +1200,8 @@ def orbi_fleet_details(receipt, *, verbose=False):
             line = f"{name}  {result}, {slots} {'slot' if slots == 1 else 'slots'}"
             if verbose:
                 line += f"; {row['config']}"
+            else:
+                healthy.setdefault((result, slots), []).append((len(lines), name, line))
         if verbose or needs_repair:
             steps = ', '.join(step['step'] + (' ' + step['unit'] if 'unit' in step else '')
                               for step in row['steps'])
@@ -1184,6 +1210,16 @@ def orbi_fleet_details(receipt, *, verbose=False):
             if needs_repair:
                 line += f"; {row['recovery']}"
         lines.append(line)
+    # Deployments that ended the same way share one line: names stay, repeats go.
+    for (result, slots), group in healthy.items():
+        if len(group) > 1:
+            first = group[0][0]
+            unit = 'slot' if slots == 1 else 'slots'
+            lines[first] = (f"{len(group)} deployments {result}, {slots} {unit} each: "
+                            + ', '.join(name for _, name, _ in group))
+            for index, _, _ in group[1:]:
+                lines[index] = None
+    lines = [line for line in lines if line is not None]
     if untouched and not verbose:
         count = len(untouched)
         lines.append(f"{count} other deployment{'s were' if count > 1 else ' was'} not touched "
@@ -2324,7 +2360,9 @@ def _install(all_items, chosen, dry_run=False, output=None, mode='install',
         record(item.key, 'planned' if dry_run else outcome, '; '.join(d for d in detail if d),
                None if dry_run else exit_code, **fields)
     if chosen:
-        output.line('\nService decisions (complete changed payloads and proven active consumers only)', 'heading')
+        heading = '\nService decisions (complete changed payloads and proven active consumers only)'
+        if dry_run or output.verbose:
+            output.line(heading, 'heading')
         if dry_run:
             record('services', 'planned', 'check effective installed changes; restart only proven affected active consumers')
         else:
@@ -2345,7 +2383,9 @@ def _install(all_items, chosen, dry_run=False, output=None, mode='install',
                     restarted_units=set(owed['restarted_units']))
             settled = set()
             try:
-                detail = restart_services(output, service_observations, settled)
+                # By default the heading appears only above restart output; the summary row says the rest.
+                quiet = output if output.verbose else HeadingFirst(output, heading)
+                detail = restart_services(quiet, service_observations, settled)
                 record('services', 'installed', detail, 0, decision=detail)
             except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
                 record('services', 'failed', str(exc), 1, reason=str(exc))
