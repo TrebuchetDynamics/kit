@@ -14,7 +14,7 @@ import tempfile
 
 SOURCE = 'https://github.com/TrebuchetDynamics/kit.git'
 TEMPORARY_ROOTS = ('/tmp', '/var/tmp', '/private/tmp', '/private/var/tmp')
-COMPONENTS = {'pi', 'pi-bolt', 'tx', 'claude', 'codex', 'orbi'}
+COMPONENTS = {'pi', 'pi-bolt', 'tx', 'ladybird', 'claude', 'codex', 'orbi'}
 NOTICE = ('Default scope: all available components; check for updates every run under source/pin policies. '
           'May bootstrap Pi-Bolt; restart only proven affected active integrations, never unchanged payloads. '
           'Selecting Orbi stops, updates and restarts verified local deployments. '
