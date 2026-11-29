@@ -448,8 +448,18 @@ load_config() { config_load; }
 
 config_write() (
   ensure_config_parent || return
-  local i tmp
-  tmp=$(mktemp "${CONFIG_PATH}.tmp.XXXXXX") || return
+  local i tmp target=$CONFIG_PATH mode=''
+  # Write through a symlink (a dotfiles link): replace the file it points to,
+  # not the link, and keep that file's mode.
+  if [[ -L "$target" ]]; then
+    # Keep trailing newlines in the target path through command substitution.
+    target=$(readlink -fn -- "$CONFIG_PATH" && printf '.') ||
+      die "config: cannot resolve symlink $CONFIG_PATH (check its target and readlink -f support)"
+    target=${target%.}
+    mode=$(stat -c %a -- "$target" 2>/dev/null || stat -f '%Mp%03Lp' -- "$target" 2>/dev/null) ||
+      die "config: cannot read mode of $target (check that the target exists and is accessible)"
+  fi
+  tmp=$(mktemp "${target}.tmp.XXXXXX") || return
   trap 'rm -f -- "$tmp"' EXIT
   for i in "${!CFG_LINES[@]}"; do
     printf '%s\n' "${CFG_LINES[i]}" >> "$tmp" || return
@@ -457,7 +467,13 @@ config_write() (
   # This writer already runs in isolation. Validation must exit this process,
   # even when its caller uses a conditional that disables errexit.
   CONFIG_PATH="$tmp" config_load
-  mv -- "$tmp" "$CONFIG_PATH"
+  if [[ -n "$mode" ]]; then
+    chmod "$mode" "$tmp" || return
+    # Replace even a read-only target without prompting on a terminal.
+    mv -f -- "$tmp" "$target"
+  else
+    mv -- "$tmp" "$target"
+  fi
 )
 
 config_render_alias_line() {
