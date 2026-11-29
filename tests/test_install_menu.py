@@ -718,6 +718,19 @@ fi'''
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('claude plugin install kit@kit --scope project', self.calls('claude'))
         self.assertEqual(settings.read_bytes(), before)
+    def test_claude_disabled_project_declaration_never_selects_project_scope(self):
+        self.claude_registry(['kit'])
+        settings = self.project / '.claude/settings.json'
+        settings.parent.mkdir()
+        settings.write_text(json.dumps({'enabledPlugins': {'kit@kit': False}}))
+        before = settings.read_bytes()
+        result = self.install('--only', 'claude')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        install = [call for call in self.calls('claude') if call.startswith('claude plugin install kit@kit')]
+        self.assertEqual(len(install), 1, self.calls('claude'))
+        self.assertNotIn('--scope project', install[0])
+        self.assertEqual(settings.read_bytes(), before)
+
     def test_claude_foreign_unknown_conflicting_and_failed_reads_hold(self):
         cases = (
             ({'source': 'github', 'repo': 'foreign/kit'}, 'foreign'),

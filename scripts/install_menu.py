@@ -574,7 +574,8 @@ def claude_registration(output):
             sources.append(entry.get('source') if isinstance(entry, dict) else None)
         if 'kit' in enabled:
             marketplace_hold('Claude', f'unresolved installed Kit identity in {path}')
-        if f'kit@{CLAUDE_MARKETPLACE}' in enabled:
+        # `false` is a deliberate opt-out: it must not choose a scope to install into.
+        if enabled.get(f'kit@{CLAUDE_MARKETPLACE}') is True:
             scopes.append(scope)
     known = registry_json(config / 'plugins/known_marketplaces.json')
     for name, entry in known.items():
