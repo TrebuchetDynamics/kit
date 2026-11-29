@@ -37,7 +37,7 @@ class AffectedTestsTests(unittest.TestCase):
                  patch.object(Path, 'read_text', guarded):
                 admitted = affected_tests.repository_files()
                 self.assertNotIn('build/program', admitted)
-                graph = affected_tests.dependency_graph(files, tests=['tests/test_tool.py'])
+                graph = affected_tests.dependency_graph(files)
                 self.assertNotIn('build/program', graph)
                 self.assertIn('bin/tool', graph['tests/test_tool.py'])
 
@@ -49,15 +49,19 @@ class AffectedTestsTests(unittest.TestCase):
                 graph = affected_tests.dependency_graph(['deleted_module.py', 'test_deleted.py'])
                 self.assertIn('deleted_module.py', graph['test_deleted.py'])
 
-    def test_a_document_selects_only_the_tests_that_read_it(self):
+    def test_a_document_selects_readers_and_the_tests_that_name_them(self):
         tests, reasons, full = affected_tests.select(['docs/project.md'])
         self.assertFalse(full)
-        # The planner freshness contract also checks project guidance for stale
-        # no-sync wording, so both direct readers must be selected (and no others).
-        readers = ['tests/test_project_status.py', 'tests/test_skill_standard.py']
-        self.assertEqual([t for t in tests if t != SELF], readers)
-        for reader in readers:
-            self.assertEqual(reasons[reader], f'{reader} <- docs/project.md')
+        # The package checks name the skill standard tests, which read project guidance.
+        # Split the path so this assertion does not register as a file reference itself.
+        package_test = 'tests/test_portable_package' + '.py'
+        expected = {
+            package_test: f'{package_test} <- tests/test_skill_standard.py <- docs/project.md',
+            'tests/test_project_status.py': 'tests/test_project_status.py <- docs/project.md',
+            'tests/test_skill_standard.py': 'tests/test_skill_standard.py <- docs/project.md',
+        }
+        self.assertEqual([t for t in tests if t != SELF], sorted(expected))
+        self.assertEqual({t: reason for t, reason in reasons.items() if t != SELF}, expected)
 
     def test_code_selects_its_importers_and_the_tests_that_run_it(self):
         """Today's real breakages: each change's selection holds the tests that failed."""
@@ -103,7 +107,7 @@ class AffectedTestsTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(body)
             with patch.object(affected_tests, 'ROOT', root):
-                graph = affected_tests.dependency_graph(list(files), conservative=True)
+                graph = affected_tests.dependency_graph(list(files))
                 self.assertIn('src/kit_runtime/engine/owner.py', graph['src/kit_runtime/engine/consumer.py'])
                 self.assertIn('src/kit_runtime/__init__.py', graph['tests/test_public.py'])
                 self.assertNotIn('unrelated/owner.py', graph['src/kit_runtime/engine/consumer.py'])
@@ -116,19 +120,19 @@ class AffectedTestsTests(unittest.TestCase):
                 owner = 'src/kit_runtime/engine/owner.py'
                 expected = {'tests/test_public.py', 'tests/test_path.py', 'tests/test_support.py',
                             'skills/git-commit-push/scripts/test_public.py'}
-                selected, _, full = affected_tests.select([owner], conservative=True)
+                selected, _, full = affected_tests.select([owner])
                 self.assertFalse(full)
                 self.assertEqual(set(selected), expected)
                 all_tests = {p.relative_to(root).as_posix() for p in checker.discover_tests(root)}
                 for changed in ('src/kit_runtime/__init__.py', 'missing.py'):
-                    selected, _, full = affected_tests.select([changed], conservative=True)
+                    selected, _, full = affected_tests.select([changed])
                     self.assertTrue(full)
                     self.assertEqual(set(selected), all_tests)
                 (root / owner).rename(root / owner.replace('owner.py', 'renamed.py'))
                 for changed in (owner, owner.replace('owner.py', 'renamed.py')):
                     if (root / changed).exists():
                         (root / changed).unlink()
-                    selected, _, full = affected_tests.select([changed], conservative=True)
+                    selected, _, full = affected_tests.select([changed])
                     self.assertTrue(full)
                     self.assertEqual(set(selected), all_tests)
 
@@ -136,18 +140,18 @@ class AffectedTestsTests(unittest.TestCase):
         """A changelog line cost the whole suite before every push; code with no mapped test still does."""
         for change in ('docs/new-note.md', 'docs/new-note.txt'):
             with self.subTest(change=change):
-                tests, _, full = affected_tests.select([change], conservative=True)
+                tests, _, full = affected_tests.select([change])
                 self.assertEqual(([t for t in tests if t != SELF], full), ([], False))
         # A document reaches the tests that read it and the tests of the code that reads it, no
         # further: the engine names CHANGELOG.md because it edits one in target repositories.
         for change in ('CHANGELOG.md', 'README.md'):
             with self.subTest(change=change):
-                tests, reasons, full = affected_tests.select([change], conservative=True)
+                tests, reasons, full = affected_tests.select([change])
                 self.assertFalse(full)
                 self.assertTrue(tests)
                 self.assertLess(len(tests), len(affected_tests.check_module().discover_tests(ROOT)) // 2, tests)
                 self.assertTrue(all(len(reason.split(' <- ')) <= 3 for reason in reasons.values()), reasons)
-        tests, reasons, full = affected_tests.select(['scripts/new_tool.py'], conservative=True)
+        tests, reasons, full = affected_tests.select(['scripts/new_tool.py'])
         self.assertTrue(full)
         self.assertIn('the whole suite', next(iter(reasons.values())))
 
@@ -177,8 +181,7 @@ class ExecutionTests(unittest.TestCase):
                 patch.object(affected_tests.subprocess, 'run', return_value=Mock(returncode=7)) as run, \
                 contextlib.redirect_stdout(output):
             code = affected_tests.main(['--base', 'HEAD', *argv])
-        select.assert_called_once_with(['scripts/check.py'] if '--full' in argv else ['unmapped.py'],
-                                       'HEAD', conservative=True)
+        select.assert_called_once_with(['scripts/check.py'] if '--full' in argv else ['unmapped.py'])
         return code, output.getvalue(), run
 
     def test_push_defers_a_full_selection_with_an_explicit_reason(self):

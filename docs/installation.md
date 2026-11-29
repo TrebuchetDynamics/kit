@@ -446,3 +446,88 @@ state are preserved. Do not rewire legacy executor jobs or create new timers as
 part of a Kit update. The task/executor migration helper is removed; reconcile
 unfinished work through [GitHub migration](github-native.md#cutover).
 Kit does not schedule or revive the removed executor.
+
+## Everything `install.sh` does
+
+From a checkout, `install.sh` installs every available component with live progress:
+the Pi package, the Pi-Bolt native Pi executable, the Orbi CLI, the `tx` tmux
+launcher, and the Claude Code and Codex plugins with their complete skill sets. A plugin host whose CLI is missing is skipped and explained; each plugin
+item runs that host's own install command. Pi-Bolt is installed first and its
+verified destination executable installs the Kit Pi package. `tx` keeps an existing `~/.tmux.conf`.
+
+```sh
+git clone https://github.com/TrebuchetDynamics/kit && cd kit
+./install.sh                    # full suite with live output
+./install.sh --menu             # arrows, Space toggles, Enter installs
+./install.sh --dry-run          # preview the full suite without installing
+./install.sh --only pi,tx --dry-run
+```
+
+Normal `./install.sh` and `./install.sh update` runs first require a successful
+`git pull --ff-only` from the checkout's configured upstream. Staged, unstaged and
+non-ignored untracked changes are saved with `git stash push --include-untracked`
+before pulling; ignored files stay in place. The installer immediately prints the
+stash's full object ID and a shell-quoted `git -C <checkout> stash apply --index <object-id>`
+command, even with `--quiet`. Keep that command for manual recovery: it still targets
+the same stash after newer stashes are added. Kit never applies or removes the stash,
+even after success. If edits were stashed or HEAD advanced, the on-disk installer is
+re-executed once before installing. At the end of a non-preview run (including
+`--no-pull`), the installer lists only its own kept stashes. It marks a stash
+`already upstream` when its saved changes are already in the checkout's `HEAD`,
+and prints a command to inspect it and a manual drop command. Recheck the stash
+ID before dropping it: `stash@{N}` can change. For installer stashes not confirmed
+upstream, it prints inspect and recovery commands instead. Classification uses
+Git 2.40 or later; if a comparison fails, the report shows the reason and omits
+the drop command. Kit never drops or applies any stash.
+
+If a dirty checkout's Git common directory records another interactive writer
+that is not confirmed dead, the installer names the session and stops without
+stashing or installing. Wait for the session to finish, have the holder commit
+the edits, or retry with `--no-pull`.
+
+A Git checkout without a usable upstream, or a status/stash/pull failure (including
+diverged history), stops before any component install or service restart. Resolve
+the reported Git error or configure the tracking branch, then retry; any created
+stash remains available for manual recovery. Unpacked non-Git releases still work.
+`--no-pull` or `KIT_INSTALL_NO_PULL=1` explicitly installs the checkout as-is without
+stashing or pulling. `--help`, `--list` and `--dry-run` never stash or pull.
+
+`--full` (`--all`) is the default. Output shows each component's heading, the host
+tool's own output, the result and its time; add `--verbose` (`-v`) for step
+contracts, helper commands, every service decision and completed Orbi deployment steps. Missing hosts other than Pi
+are skipped, while an explicitly requested missing host, such as `--only codex`,
+fails. Preview mode installs nothing. Both entrypoints check for updates on every
+run under existing source/pin policies.
+Only complete changes to installed payloads or effective settings can restart a proven active consumer, once.
+Outside the explicit Orbi fleet refresh below, unchanged payloads request no service restarts and paused or stopped services stay untouched. Unrelated services are not restarted.
+Unknown input or ownership evidence holds with a manual next action.
+See [restart scope and failure handling](installation.md#full-suite-from-a-checkout).
+Kit no longer supports Hermes; `--only hermes` fails and changes nothing.
+
+Orbi is included by default; use `./install.sh --only orbi` or `--skip orbi`.
+The `orbi` CLI is brought to the newest official stable release of
+[orbi-build/orbi](https://github.com/orbi-build/orbi), resolved on every run,
+with `uv` and Python 3.14 (`uv` and Git must be installed first).
+With existing deployments on Linux, selecting Orbi stops verified local systemd
+work without waiting for a natural drain, pins and checks the newest stable
+release, and restores scheduling, even for paused deployments. When every deployment
+is already current with its timers on, it changes nothing and running workers continue.
+The install command authorizes that restart. Incomplete coverage or ownership
+holds the Orbi component before downtime; macOS does not refresh deployments.
+With no deployment, Kit keeps a working CLI or bootstraps it without setup.
+See [Orbi installation and deployment refresh](installation.md#orbi-cli).
+
+Pi-Bolt is included by default; use `./install.sh --only pi-bolt` or `--skip pi-bolt`.
+It installs the upstream native Pi build through the
+[official installer](https://pi-bolt.opensec.in/install.sh) and links `pi-bolt` in the
+Kit binary directory. Every install and `./install.sh update` checks upstream release
+metadata first: a healthy build matching the requested version, platform/variant,
+install root, channel and selected link is reported current without downloading
+or reinstalling the native payload. A failed release check preserves the installation
+and reports a retry action; absent, stale or unproven builds use the official
+installer. That run is non-interactive and installs no optional extensions. See [Pi-Bolt installation](installation.md#pi-bolt-native-executable).
+
+Every install refreshes the installed Pi package with `pi-bolt update`, and so does
+`./install.sh update`: a complete-looking skill folder set is not proof of current
+content, so a kept package is never an option. Settings reconciliation still runs,
+followed by change-based service decisions.
