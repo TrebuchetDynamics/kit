@@ -1811,9 +1811,10 @@ elif verb in ('disable', 'stop', 'start', 'enable'):
             (verb == 'stop' and os.environ.get('FAIL_STOP') == args[-1])):
         sys.exit(1)
     if verb in ('stop', 'start'):
-        # FAKE_START_EXITS: units whose run ends at once, as a timer worker with no work does.
-        exits = verb == 'start' and args[-1] in os.environ.get('FAKE_START_EXITS', '').split(',')
+        exits = verb == 'start' and args[-1] == os.environ.get('FAKE_START_EXITS')
         unit['ActiveState'] = 'inactive' if verb == 'stop' or exits or unit.get('Type') == 'oneshot' else 'active'
+        if exits:
+            unit['ExecMainStatus'] = '0'
         if args[-1].endswith('.timer'):
             unit['SubState'] = ('dead' if verb == 'stop' else
                                 'elapsed' if os.environ.get('ELAPSED_TIMER') == args[-1] else 'waiting')
@@ -1904,20 +1905,96 @@ Path.iterdir = iterdir
         self.assertEqual(self.calls('uv'), [])
         self.assertFalse((ROOT / 'skills/orbi/scripts/__pycache__').exists())
 
-    def test_refresh_verifies_a_simple_timer_worker_that_exits_at_once(self):
+    def test_fleet_refresh_verifies_a_simple_timer_worker_that_exits_at_once(self):
         # Installed workers are Type=simple; a tick with no work ends with exit status 0.
         receipt, state, _ = self.orbi_fleet_fixture(worker_type='simple')
-        workers = [name for manager in json.loads(state.read_text()).values()
-                   for name, unit in manager.items() if name.endswith('-worker.service')]
-        self.assertEqual(json.loads(state.read_text())['--system']['working-worker.service']['Type'], 'simple')
-        result = self.install(env={'KIT_INSTALL_REPORT': str(receipt), 'FAKE_START_EXITS': ','.join(workers)})
+        worker = 'working-worker.service'
+        result = self.install(env={'KIT_INSTALL_REPORT': str(receipt), 'FAKE_START_EXITS': worker})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         fleet = next(r['orbi_fleet'] for r in map(json.loads, receipt.read_text().splitlines()) if r['item'] == 'orbi')
         self.assertEqual(fleet['status'], 'completed')
-        started = [step for row in fleet['deployments'] for step in row['steps']
-                   if step['step'] == 'verify_service_start' and step['unit'].endswith('working-worker.service')]
-        self.assertEqual([step['status'] for step in started], ['ok'])
-        self.assertEqual(json.loads(state.read_text())['--system']['working-worker.service']['ActiveState'], 'inactive')
+        started = [step['status'] for row in fleet['deployments'] for step in row['steps']
+                   if step['step'] == 'verify_service_start' and step['unit'] == f'system:{worker}']
+        self.assertEqual(started, ['ok'])
+        observed = json.loads(state.read_text())['--system'][worker]
+        self.assertEqual((observed['Type'], observed['ActiveState'], observed['ExecMainStatus']),
+                         ('simple', 'inactive', '0'))
+
+    def test_a_release_that_changes_execstartpre_names_the_update_repair(self):
+        receipt, _, _ = self.orbi_fleet_fixture()
+        env = {'KIT_INSTALL_REPORT': str(receipt)}
+        first = self.install(env=env)
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        fleet = next(r['orbi_fleet'] for r in map(json.loads, receipt.read_text().splitlines()) if r['item'] == 'orbi')
+        self.assertEqual(fleet['status'], 'completed')
+        template = self.home / 'working/native-template'
+        repair = '/orbi update --config ' + shlex.quote(str(self.home / 'working/orbi.toml'))
+        for change, new_template in (('modified hook', template.read_text().replace('timeout 90s', 'timeout 120s')),
+                                     ('removed hook', '[Service]\nType=oneshot\n')):
+            with self.subTest(change=change):
+                template.write_text(new_template)
+                receipt.unlink()
+                result = self.install(env=env)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                fleet = next(r['orbi_fleet'] for r in map(json.loads, receipt.read_text().splitlines()) if r['item'] == 'orbi')
+                self.assertEqual(fleet['status'], 'held')
+                self.assertIn('ExecStartPre differs from the pinned engine template', fleet['error']['message'])
+                self.assertIn(repair, fleet['error'].get('fix', ''))
+                self.assertIn(repair, result.stdout)
+
+    def test_a_foreign_execstartpre_still_holds(self):
+        receipt, state, _ = self.orbi_fleet_fixture()
+        states = json.loads(state.read_text())
+        worker = states['--system']['working-worker.service']
+        fragment = Path(worker['FragmentPath'])
+        text = fragment.read_text()
+        hook = f'/usr/bin/true {self.home / "working/orbi"}'  # Naming the checkout does not make this a native hook.
+        fragment.write_text(text[:text.index('ExecStartPre=')] + f'ExecStartPre={hook}\n')
+        worker['ExecStartPre'] = '{ path=/usr/bin/true ; argv[]=' + hook + ' ; }'
+        states['--system']['working-alias.service'] = worker
+        state.write_text(json.dumps(states))
+        result = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        fleet = next(r['orbi_fleet'] for r in map(json.loads, receipt.read_text().splitlines()) if r['item'] == 'orbi')
+        self.assertEqual(fleet['status'], 'held')
+        self.assertIn('ExecStartPre differs from the pinned engine template', fleet['error']['message'])
+        self.assertFalse(any(f'--no-ask-password {verb} ' in call for call in self.calls('systemctl')
+                             for verb in ('stop', 'disable', 'cancel', 'start', 'enable')))
+
+    def test_refresh_never_schedules_a_slot_above_max_concurrency(self):
+        receipt, state, head = self.orbi_fleet_fixture()
+        states = json.loads(state.read_text())
+        # Everything else is current. The stale timer must still be disabled,
+        # not ignored by the current-fleet shortcut or restored after refresh.
+        paused = self.home / 'paused'
+        (paused / 'head').write_text(head)
+        (paused / 'orbi.toml').write_text('source_repos = ["example/paused"]\n'
+                                         f'engine_source_track = "sha:{head}"\nmax_concurrency = 1\n')
+        for units in states.values():
+            for name, unit in units.items():
+                if name.endswith('.timer'):
+                    unit.update(ActiveState='active', SubState='waiting', UnitFileState='enabled')
+        user = states['--user']
+        timer, service = 'paused-worker@2.timer', 'paused-worker@2.service'
+        for kind, name in (('timer', timer), ('service', service)):
+            unit = user[f'paused-worker.{kind}']
+            fragment = paused / 'units' / name
+            contents = Path(unit['FragmentPath']).read_text()
+            fragment.write_text(contents.replace('Unit=paused-worker.service', f'Unit={service}'))
+            fragment.chmod(0o644)
+            user[name] = dict(unit, Id=name, Names=name, FragmentPath=str(fragment))
+        user[timer].update(Unit=service, Triggers=service, ActiveState='inactive', SubState='dead')
+        user[service].update(TriggeredBy=timer, ActiveState='failed', Result='exit-code')
+        state.write_text(json.dumps(states))
+        result = self.install('update', '--only', 'orbi', env={'KIT_INSTALL_REPORT': str(receipt)})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        fleet = next(r['orbi_fleet'] for r in map(json.loads, receipt.read_text().splitlines()) if r['item'] == 'orbi')
+        self.assertEqual(fleet['status'], 'completed')
+        calls = self.calls('systemctl')
+        surplus_actions = [line for line in calls if line.endswith(f' {timer}')
+                           and any(f' {verb} ' in line for verb in ('disable', 'enable', 'start'))]
+        self.assertEqual(surplus_actions, [f'systemctl --user --no-ask-password disable {timer}'])
+        self.assertIn('systemctl --user --no-ask-password start paused-worker.timer', calls)
 
     def test_rerun_on_a_current_fleet_leaves_it_running(self):
         receipt, state, head = self.orbi_fleet_fixture()
@@ -2166,19 +2243,30 @@ Path.stat = stat
             self.assertIn(str(self.home / slug / 'orbi.toml'), verbose.stdout)
 
     def test_orbi_resumes_a_deployment_an_interrupted_refresh_left_on_the_release_tag(self):
-        receipt, _, head = self.orbi_fleet_fixture()
-        config = self.home / 'paused/orbi.toml'
-        stranded = config.read_text().replace('engine_source_track = "sha:' + 'b' * 40 + '"',
-                                              'engine_source_track = "tag:v1.2.3"')
-        for track, code in (('tag:v1.2.2', 1), ('tag:v1.2.3', 0)):
+        # An older release tag is resumable too: a newer release may have
+        # appeared since the failed refresh. A hand-set non-tag track still holds.
+        for track, code in (('tag:v1.2.2', 0), ('tag:v1.2.3', 0), ('branch:main', 1),
+                            ('tag:main', 1), ('tag:v9.0.0', 1), ('tag:v1.2.1', 1)):
             with self.subTest(track=track):
-                config.write_text(stranded.replace('tag:v1.2.3', track))
-                result = self.install('--only', 'orbi', env={'KIT_INSTALL_REPORT': str(receipt)})
+                _, state, head = self.orbi_fleet_fixture()
+                (self.home / 'cancelled').unlink(missing_ok=True)
+                original_state = state.read_bytes()
+                config = self.home / 'paused/orbi.toml'
+                stranded = config.read_text().replace(
+                    'engine_source_track = "sha:' + 'b' * 40 + '"', f'engine_source_track = "{track}"')
+                config.write_text(stranded)
+                result = self.install('--only', 'orbi')
                 self.assertEqual(result.returncode, code, result.stdout + result.stderr)
-                if code:  # only the exact release this refresh applies is resumable
+                if code:
                     self.assertIn('current engine is not pinned to its exact checkout commit', result.stdout)
+                    self.assertEqual(config.read_text(), stranded)
+                    self.assertEqual(state.read_bytes(), original_state)
+                    if track == 'tag:v1.2.1':  # The previously applied tag may no longer be advertised.
+                        self.assertIn(f'/orbi update --config {config}', result.stdout)
                 else:
                     self.assertIn(f'engine_source_track = "sha:{head}"', config.read_text())
+                    timer = json.loads(state.read_text())['--user']['paused-worker.timer']
+                    self.assertEqual((timer['UnitFileState'], timer['ActiveState']), ('enabled', 'active'))
 
     def test_orbi_hold_for_a_pending_daemon_reload_names_the_command(self):
         _, state, _ = self.orbi_fleet_fixture()
