@@ -1791,10 +1791,12 @@ def queue_evidence(ctx, repo):
     pages = 0
     listing_complete = False
     for _ in range(QUEUE_PAGE_LIMIT):
+        # `-f` sends a raw string: `-F` would turn a repository named `2048` or
+        # `true` into a JSON number or boolean and fail the String! variable.
         argv = ['api', 'graphql', '-f', 'query=' + QUEUE_QUERY,
-                '-F', 'owner=' + repo.owner, '-F', 'name=' + repo.name]
+                '-f', 'owner=' + repo.owner, '-f', 'name=' + repo.name]
         if cursor:
-            argv += ['-F', 'cursor=' + cursor]
+            argv += ['-f', 'cursor=' + cursor]
         value = github_read(ctx, argv)
         try:
             if isinstance(value, dict) and value.get('errors'):
