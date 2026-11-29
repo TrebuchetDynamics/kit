@@ -1085,7 +1085,31 @@ def orbi_editable_source(binary):
     return None
 
 
-def install_orbi(output=None, release=None):
+def checkout_head(path):
+    try:
+        proc = subprocess.run(['git', '-C', str(path), 'rev-parse', 'HEAD'], capture_output=True,
+                              text=True, timeout=30, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return proc.stdout.strip() if proc.returncode == 0 else None
+
+
+def fleet_checkouts(fleet):
+    """Deploy homes of deployments the refresh left running on its release."""
+    homes = []
+    for row in (fleet or {}).get('deployments', []):
+        if row.get('status') not in ('started', 'current'):
+            continue
+        config = Path(row['config'])
+        try:
+            home = tomllib.loads(config.read_text(encoding='utf-8')).get('deploy_home')
+        except (OSError, tomllib.TOMLDecodeError):
+            continue
+        homes.append(Path(home) if home else config.parent)
+    return homes
+
+
+def install_orbi(output=None, release=None, checkouts=()):
     """Bring the CLI to the newest official stable release; never setup/tick a deployment."""
     output = output or Output()
     tag, head = release or orbi_latest_release()
@@ -1100,8 +1124,13 @@ def install_orbi(output=None, release=None):
         if version == wanted:
             return f'{existing}: {version} (newest release {tag}; kept)'
         if source := orbi_editable_source(existing):
-            # A deployment's editable CLI follows its checkout, which the fleet refresh pins.
-            return f'{existing}: {version} (editable from {source}; follows that checkout, not replaced)'
+            # A deployment's editable CLI follows its checkout, which the fleet refresh
+            # pins. A checkout the refresh left behind (kept stopped) would hold the
+            # shared CLI back: follow a deployment checkout on the release instead.
+            current = next((home for home in checkouts if checkout_head(home) == head), None)
+            if current is None or checkout_head(source) == head:
+                return f'{existing}: {version} (editable from {source}; follows that checkout, not replaced)'
+            return reinstall_editable_orbi(output, existing, current, source, wanted, tag, previous)
     uv = shutil.which('uv')
     if not uv:
         raise OSError('Orbi requires uv; install uv and retry ./install.sh --only orbi')
@@ -1121,6 +1150,24 @@ def install_orbi(output=None, release=None):
     if on_path and Path(on_path).resolve() != binary.resolve():
         message += f'; {on_path} comes first on PATH and was not replaced'
     return message
+
+
+def reinstall_editable_orbi(output, existing, checkout, source, wanted, tag, previous):
+    uv = shutil.which('uv')
+    if not uv:
+        raise OSError('Orbi requires uv; install uv and retry ./install.sh --only orbi')
+    # The same form a deployment unit uses to bootstrap its editable CLI.
+    argv = [uv, 'tool', 'install', '--force', '--reinstall', '--editable', '--python', '3.14', str(checkout)]
+    output.line('  $ ' + shlex.join(argv), 'command')
+    destination = Path(existing).parent
+    code, text = run_command(argv, output, extra_env={'UV_TOOL_BIN_DIR': str(destination)})
+    if code:
+        raise OSError(f'Orbi CLI reinstall from {checkout} failed (exit {code}): {failure_summary(text)}')
+    version = orbi_version(existing)
+    if version != wanted:
+        raise OSError(f'{existing}: reinstalled {version}, expected {wanted} from release {tag}')
+    return (f'{existing}: {version}{previous}; editable from {checkout} on {tag} '
+            f'(the previous checkout {source} is not on it)')
 
 
 def orbi_control_module():
@@ -2321,7 +2368,8 @@ def _install(all_items, chosen, dry_run=False, output=None, mode='install',
                                     output.line('  ' + orbi_fleet_details(fleet, verbose=output.verbose))
                                 release = fleet.get('release') or {}
                                 message = install_orbi(output, (release['tag'], release['head'])
-                                                       if release.get('tag') and release.get('head') else None)
+                                                       if release.get('tag') and release.get('head') else None,
+                                                       checkouts=fleet_checkouts(fleet))
                         detail.append(message)
                         if output.verbosity and outcome != 'failed':
                             output.line('  ' + message)
