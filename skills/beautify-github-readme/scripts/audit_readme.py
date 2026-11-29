@@ -221,7 +221,9 @@ def main(argv):
         return 2
     upstream = load_upstream()
     root = repository_root(readme)
-    sources, undefined, warnings = collect(without_fenced_code(readme.read_text(encoding='utf-8')), upstream)
+    # GitHub renders nothing inside an HTML comment, so its images are not checked.
+    text = re.sub(r'<!--.*?-->', '', without_fenced_code(readme.read_text(encoding='utf-8')), flags=re.S)
+    sources, undefined, warnings = collect(text, upstream)
     warnings += [f'undefined image reference: [{label}]' for label in dict.fromkeys(undefined)]
     checked = {}
     for src in sources:
@@ -229,7 +231,10 @@ def main(argv):
         if target is not None:
             checked.setdefault(target, src)
     for target, src in checked.items():
-        if not target.is_file():
+        if not target.is_relative_to(root.resolve()):
+            # GitHub serves files from the repository only.
+            warnings.append(f'image outside the repository, not reachable on GitHub: {src}')
+        elif not target.is_file():
             warnings.append(f'missing image: {src}')
         elif target.suffix.lower() == '.svg':
             warnings += [f'{src}: {issue}' for issue in upstream.audit_svg(target)]
