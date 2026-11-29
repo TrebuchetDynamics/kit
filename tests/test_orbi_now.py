@@ -141,6 +141,14 @@ class OrbiNowTests(unittest.TestCase):
                          {2: 'delivery branch already exists'})
         self.assertEqual(self.writes(), [])
 
+    def test_pick_skips_issues_this_run_already_released(self):
+        code, doc = self.run_helper('pick', '--skip', '5,#1')
+        self.assertEqual((code, doc['issue']), (0, 2))  # bug next, after the skipped p0
+        reasons = {s['issue']: s['reason'] for s in doc['skipped']}
+        self.assertEqual(reasons[5], 'skipped by this run')
+        code, doc = self.run_helper('pick', '--skip', '5,2,1')
+        self.assertEqual(doc['status'], 'empty')
+
     def test_pick_reports_why_nothing_is_claimable(self):
         state = self.state()
         state['issues'] = [i for i in state['issues'] if i['number'] in (3, 4)]

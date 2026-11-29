@@ -150,10 +150,12 @@ def summary(repo, issue, **extra):
             'branch': delivery_branch(repo, issue['number']), **extra}
 
 
-def pick(repo, _args):
+def pick(repo, args):
     skipped = []
+    tried = set(getattr(args, 'skip', None) or ())
     for issue in ready_issues(repo):
-        reason = ineligible(issue)
+        # Issues this run already released: a loop must not pick them again.
+        reason = 'skipped by this run' if issue['number'] in tried else ineligible(issue)
         if not reason and remote_branch_exists(repo, delivery_branch(repo, issue['number'])):
             reason = 'delivery branch already exists'
         if reason:
@@ -287,7 +289,9 @@ def main(argv=None):
     parser.add_argument('--repo', help='OWNER/NAME; default: the origin of the current checkout')
     parser.add_argument('--json', action='store_true', help='print the receipt as JSON')
     sub = parser.add_subparsers(dest='action', required=True)
-    sub.add_parser('pick', help='show the issue Orbi would claim next (read-only)')
+    sub.add_parser('pick', help='show the issue Orbi would claim next (read-only)').add_argument(
+        '--skip', type=lambda text: [int(n.lstrip('#')) for n in text.split(',') if n],
+        default=[], help='comma-separated issue numbers to pass over, such as ones this run released')
     for name, text in (('claim', 'take issue N for this session'),
                        ('handoff', "hand N's open PR to Orbi for review and merge"),
                        ('release', 'give N back to Orbi without a PR')):
