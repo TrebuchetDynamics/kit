@@ -288,10 +288,16 @@ class SkillTraceEvalTests(unittest.TestCase):
             exit_only = run({'skill': 'fixture', 'require': [{'event': 'command', 'exit': 0}]})
             self.assertEqual(exit_only.returncode, 1, exit_only.stderr)
             self.assertFalse(json.loads(exit_only.stdout)['ok'])
-            bad = run({'skill': 'fixture', 'require': [{'event': 'command', 'command': '('}]})
-            self.assertEqual(bad.returncode, 2, bad.stdout)
-            self.assertIn('invalid command', bad.stdout + bad.stderr)
-            self.assertNotIn('Traceback', bad.stdout + bad.stderr)
+            for case, pattern in (
+                    ('unclosed group', '('),
+                    ('repeat overflow', 'a{9999999999}'),
+                    ('repeat digit limit', 'a{' + '9' * 5000 + '}'),
+                    ('group nesting limit', '(' * 1000)):
+                with self.subTest(case=case):
+                    bad = run({'skill': 'fixture', 'require': [{'event': 'command', 'command': pattern}]})
+                    self.assertEqual(bad.returncode, 2, bad.stderr[-1000:])
+                    self.assertIn('invalid command', json.loads(bad.stdout)['error'])
+                    self.assertNotIn('Traceback', bad.stdout + bad.stderr)
         with self.assertRaises(TraceError):
             evaluate(trace, {'skill': 'fixture', 'require': [{'event': 'command', 'command': 3}]})
         self.assertTrue(evaluate(trace, {'skill': 'fixture', 'require': [{'event': 'command', 'exit': 1}]})['ok'])

@@ -98,7 +98,7 @@ def _check_clause(clause, *, allow_before_first=False):
             raise TraceError('command must be a regular expression string')
         try:
             re.compile(clause['command'])
-        except re.error as exc:
+        except (re.error, ValueError, OverflowError, RecursionError) as exc:
             raise TraceError(f'invalid command: {exc}') from exc
     if 'contains' in clause and kind not in ('assistant', 'final'):
         raise TraceError('contains is only valid for assistant or final')
