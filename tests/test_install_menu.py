@@ -2656,6 +2656,45 @@ Path.stat = stat
         self.assertEqual(self.calls('uv'), [])
         self.assertIn('editable from /srv/orbi-deploy; follows that checkout, not replaced', result.stdout)
 
+    def test_editable_cli_moves_off_a_checkout_the_refresh_left_behind(self):
+        def checkout(name):
+            path = self.home / name
+            path.mkdir()
+            git = ['git', '-C', str(path), '-c', 'user.name=t', '-c', 'user.email=t@example.invalid']
+            subprocess.run([*git, 'init', '-q'], check=True)
+            subprocess.run([*git, 'commit', '-q', '--allow-empty', '-m', name], check=True)
+            return path, subprocess.run([*git, 'rev-parse', 'HEAD'], check=True,
+                                        capture_output=True, text=True).stdout.strip()
+        stopped, _ = checkout('stopped-deploy')
+        current, head = checkout('current-deploy')
+        tool = self.home / '.local/share/uv/tools/orbi-cli'
+        (tool / 'bin').mkdir(parents=True)
+        cli = tool / 'bin/orbi'
+        cli.write_text('#!/bin/sh\necho orbi 1.2.2\n')
+        cli.chmod(0o755)
+        (tool / 'uv-receipt.toml').write_text(
+            f'[tool]\nrequirements = [{{ name = "orbi-cli", editable = "{stopped}" }}]\n')
+        local = self.home / '.local/bin'
+        local.mkdir(parents=True, exist_ok=True)
+        (local / 'orbi').symlink_to(cli)
+        uv = self.home / 'fake-uv'
+        uv.write_text(f'#!/bin/sh\necho "$@" > {self.home}/uv-args\n'
+                      f'printf "#!/bin/sh\\necho orbi 1.2.3\\n" > {cli}\n')
+        uv.chmod(0o755)
+        which = lambda name: str(uv) if name == 'uv' else (str(local / 'orbi') if name == 'orbi' else '/usr/bin/' + name)
+        with patch.object(install_menu.shutil, 'which', side_effect=which):
+            message = install_menu.install_orbi(install_menu.Output(verbosity=0), ('v1.2.3', head),
+                                                checkouts=[stopped, current])
+        self.assertIn(f'editable from {current} on v1.2.3', message)
+        self.assertIn(f'the previous checkout {stopped} is not on it', message)
+        self.assertEqual((self.home / 'uv-args').read_text().split(),
+                         ['tool', 'install', '--force', '--reinstall', '--editable', '--python', '3.14', str(current)])
+        # A checkout already on the release, or no current checkout at all, keeps it.
+        with patch.object(install_menu.shutil, 'which', side_effect=which):
+            kept = install_menu.install_orbi(install_menu.Output(verbosity=0), ('v1.2.4', 'f' * 40),
+                                             checkouts=[stopped, current])
+        self.assertIn('follows that checkout, not replaced', kept)
+
     def test_orbi_release_resolution_failure_installs_nothing(self):
         self.fake('git', '#!/bin/sh\n[ "$1" = ls-remote ] && exit 128\nexec /usr/bin/git "$@"\n')
         result = self.install('--only', 'orbi')
