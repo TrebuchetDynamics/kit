@@ -2063,6 +2063,7 @@ Path.iterdir = iterdir
                           and any(f' {v} paused-' in c for v in ('enable', 'start'))])
         self.assertEqual(json.loads(state.read_text())['--user']['paused-worker.timer']['ActiveState'], 'inactive')
         self.assertIn('stopped by /orbi stop (left stopped)', result.stdout)
+        self.assertIn('To start a stopped deployment again, run /orbi start in its repository.', result.stdout)
 
     def test_rerun_on_a_current_fleet_leaves_it_running(self):
         receipt, state, head = self.orbi_fleet_fixture()
