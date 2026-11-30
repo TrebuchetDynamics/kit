@@ -1078,7 +1078,7 @@ fi'''
         summary = result.stdout.split('\nSummary:', 1)[1]
         self.assertRegex(summary, r'  pi\s+failed .*cannot read ~/\.pi/agent/settings\.json: Expecting value')  # summary writes home as ~
         self.assertRegex(summary, r'  tx\s+installed ')
-        self.assertRegex(summary, r'  services\s+installed .*repair and rerun ./install\.sh --only pi')
+        self.assertRegex(summary, r'  services\s+checked .*repair and rerun ./install\.sh --only pi')
         self.assertTrue((self.home / '.local/bin/tx').is_file())
         self.assertEqual(settings.read_text(), malformed)
 
@@ -1172,12 +1172,14 @@ esac
         first = self.install(*args, env=env)
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
         self.assertRegex(first.stdout,
-                         r'services\s+installed\s+service restarts unavailable \(requires Linux user systemd\)')
+                         r'services\s+checked\s+service restarts unavailable \(requires Linux user systemd\)')
         self.assertFalse(state.exists(), state)
 
         second = self.install(*args, env=env)
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
-        self.assertRegex(second.stdout, r'services\s+installed\s+no restarts needed\n')
+        self.assertRegex(second.stdout, r'services\s+checked\s+no restarts needed\n')
+        # Only the one selected component counts; the service decision does not.
+        self.assertRegex(second.stdout, r'\n1 installed, 0 planned, 6 skipped, 0 failed')
         self.assertEqual(self.calls('systemctl'), [])
 
     def test_interrupted_install_restarts_changed_consumer_on_rerun(self):
@@ -1601,7 +1603,7 @@ exit 23
         row = self.ladybird_row(result)
         self.assertRegex(row, r'failed .*Ladybird release check failed')
         self.assertIn('retry ./install.sh --only ladybird', row)
-        self.assertRegex(result.stdout, r'  services\s+installed ')
+        self.assertRegex(result.stdout, r'  services\s+checked ')
 
     @unittest.skipUnless(install_menu.ladybird_arch(), 'Ladybird ships AppImages for Linux x86-64 and ARM64 only')
     def test_ladybird_keeps_the_install_when_the_release_check_fails_and_backs_up_foreign_files(self):
@@ -3218,7 +3220,7 @@ ln -s "$root/pi-bolt-linux-x64/pi" "$PIBOLT_BIN_DIR/pi-bolt"'''))
         self.assertEqual(self.calls('pi-bolt install'), [f'pi-bolt install {NEW}'])
         self.assertEqual(self.calls('pi-bolt update'), [f'pi-bolt update {NEW}'])  # never kept
         self.assertEqual(json.loads(settings.read_text())['packages'], [NEW])
-        self.assertRegex(second.stdout, r'services\s+installed')
+        self.assertRegex(second.stdout, r'services\s+checked')
         self.assertNotIn('Service decisions', second.stdout)  # no restart ran, so no heading
         self.assertIn('Service decisions', self.install('--only', 'pi', '--verbose').stdout)
 

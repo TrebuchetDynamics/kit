@@ -164,7 +164,8 @@ The default summary recaps each component in one row: its first fact (a path and
 version, a plugin ID with the Kit commit it holds, or how many skills the Pi package
 holds, at which Kit commit and where) and `updated` or `already current`. A commit
 that moved shows its earlier value: `at 6aa2981a (was b0cbec1a)`. A failed row keeps its
-full cause. The `services` row drops routine notes (skipped units, inputs with no
+full cause. The `services` row reads `checked` and is not counted as a
+component unless it fails. It drops routine notes (skipped units, inputs with no
 active consumer); holds, restarts and failures stay verbatim, and it reads
 `no restarts needed` when nothing else applies. The reminder to open a new host
 session appears only when a Pi, Pi-Bolt, Claude Code or Codex payload changed.

@@ -2509,8 +2509,12 @@ def _install(all_items, chosen, dry_run=False, output=None, mode='install',
                 detail = f"{detail.split('; ')[0]} — {SHORT_OUTCOMES[change]}"
         if not output.verbose:
             detail = home_relative(detail)
-        output.line(f'  {key:<9} {outcome:<9} {detail}', outcome)
-    counts = {state: sum(outcome == state for _, outcome, _ in results)
+        # The services row is a restart decision, not an installed component.
+        label = 'checked' if key == 'services' and outcome == 'installed' else outcome
+        output.line(f'  {key:<9} {label:<9} {detail}', outcome)
+    # Count components only; a failed service decision still counts as a failure.
+    counts = {state: sum(outcome == state and (key != 'services' or state == 'failed')
+                         for key, outcome, _ in results)
               for state in ('installed', 'planned', 'skipped', 'failed')}
     output.line('\n' + ', '.join(f'{count} {state}' for state, count in counts.items())
                 + f' — {time.monotonic() - started:.1f}s', 'failed' if counts['failed'] else 'heading')
