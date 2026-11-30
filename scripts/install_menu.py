@@ -683,15 +683,31 @@ def claude_registration(output):
 # Refreshing a marketplace catalog changes no installed plugin, so a rerun is safe.
 REFRESH_COMMANDS = (('plugin', 'marketplace', 'update'), ('plugin', 'marketplace', 'upgrade'))
 
+# Git and HTTP errors from a dropped or briefly unreachable network: a refresh that
+# fails with one of these is retried once, because a second try usually succeeds.
+TRANSIENT_NETWORK = re.compile(
+    r'Connection reset by peer|Could not resolve host|Connection timed out|Failed to connect to'
+    r'|early EOF|unexpected disconnect|RPC failed|The requested URL returned error: 5\d\d'
+    r'|TLS connection was non-properly terminated|gnutls_handshake\(\) failed', re.I)
+
+
+def retry_reason(code, text):
+    """Why a failed refresh may be retried once, or None when it must not be."""
+    if code == 124:
+        return 'timed out'
+    if code and TRANSIENT_NETWORK.search(text or ''):
+        return 'hit a network error'
+    return None
+
 
 def host_commands(commands, output):
     for argv in commands:
         if output.verbose:
             output.line('  $ ' + shlex.join(argv), 'command')
         code, text = run_command(argv, output, timeout=120)
-        if code == 124 and tuple(argv[1:4]) in REFRESH_COMMANDS:
-            # A slow clone of the catalog is usually transient: try once more.
-            output.line(f'  {shlex.join(argv[:4])} timed out; retrying once')
+        if tuple(argv[1:4]) in REFRESH_COMMANDS and (why := retry_reason(code, text)):
+            # A slow or dropped clone of the catalog is usually transient: try once more.
+            output.line(f'  {shlex.join(argv[:4])} {why}; retrying once')
             code, text = run_command(argv, output, timeout=120)
         if code:
             raise subprocess.CalledProcessError(code, argv, output=text)
@@ -1809,6 +1825,10 @@ def install_pi_package(output=None, mode='install'):
         if output.verbose:
             output.line('  $ ' + shlex.join(argv), 'command')
         code, text = run_command(argv, output, timeout=600)
+        if action == 'update' and code != 124 and (why := retry_reason(code, text)):
+            # Only an update of an existing package is rerun; a timeout already took 600s.
+            output.line(f'  {binary.name} update {why}; retrying once')
+            code, text = run_command(argv, output, timeout=600)
         if code:
             raise OSError(f'Pi package {action} failed (exit {code}): {failure_summary(text)}; '
                           'repair the reported cause and retry ./install.sh --only pi')
