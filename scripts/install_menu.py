@@ -1296,6 +1296,8 @@ def orbi_fleet_details(receipt, *, verbose=False):
             for index, _, _ in group[1:]:
                 lines[index] = None
     lines = [line for line in lines if line is not None]
+    if any(row['status'] == 'kept_stopped' for row in deployments):
+        lines.append('To start a stopped deployment again, run /orbi start in its repository.')
     if untouched and not verbose:
         count = len(untouched)
         lines.append(f"{count} other deployment{'s were' if count > 1 else ' was'} not touched "

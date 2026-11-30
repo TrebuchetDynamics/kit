@@ -331,8 +331,8 @@ On Linux, selecting Orbi authorizes stopping, updating and restarting all
 verified deployments on the local systemd host, **including deliberately
 paused deployments**. A deployment whose last Kit lifecycle record is
 `/orbi stop` (or `update --stop`), and whose timers are all still off, is kept
-stopped: the row reads `stopped by /orbi stop (left stopped)`, and `/orbi start`
-resumes it. When every other deployment is already pinned to the newest
+stopped: the row reads `stopped by /orbi stop (left stopped)`, and the progress
+output says to run `/orbi start` in that repository to resume it. When every other deployment is already pinned to the newest
 release and all its configured timers are enabled and active, the installer
 changes nothing: running workers continue and the row reads `already current
 (left running)`. If any deployment needs a change, the whole fleet takes the
