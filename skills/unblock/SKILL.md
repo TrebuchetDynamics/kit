@@ -60,6 +60,43 @@ normal push of that exact candidate may repair publication; keep hooks enabled a
 allow time for them. If the remote diverged, preserve both heads and reconcile with
 the owner. A timeout alone neither proves the push failed nor authorizes force-push.
 
+## Decide, don't defer
+
+Invoking `/unblock` makes this session the decision-maker for routine choices;
+an argument such as "make decisions" confirms it, and a read-only request still
+wins. End the run with nothing waiting on a question you can answer, a check you
+can wait for or a review you can do.
+
+- **Open questions.** Answer each `ai-planning` question and unresolved worker
+  decision now: from accepted decisions and issue history first, then repository
+  policy and code, then engineering judgment that prefers the smaller, reversible
+  option. Post one issue comment that starts with `Decision:` and gives the choice,
+  the reason and how to reverse it; update the acceptance if it changes, then
+  promote under the `ai-planning` → `ai-ready` rules above.
+- **Owner-only gates.** Only these stay with a person: credentials and secrets,
+  spending or plan changes, licence or legal acceptance, production deployment
+  or data deletion, explicit pauses, and merges that repository policy reserves
+  for a named person. Do every preparatory step, then name the exact action left.
+- **PRs that wait on the user.** Review each one now with an independent,
+  fresh-context reviewer where the host has one: current head, checks and diff
+  against the issue's acceptance. Post the findings. Route a failing review to the
+  PR's delivery owner; put a clean, green PR in the batched question with a merge
+  recommendation.
+- **Ask once, batched.** Collect every remaining owner-only decision into one
+  question at the end of the run (the host's structured question tool when it has
+  one), each with a recommendation, its effect on dependent work and the action a
+  "yes" starts. Carry out the answers in the same session; each answer authorizes
+  only its own item.
+- **Running checks.** While a check or operation runs, do independent work, then
+  wait for it with a bounded background watch (at most 30 minutes) and act on the
+  result: on a pass, take the next step (evidence comment, label, dependents); on
+  a failure, diagnose and repair. Say "I'll report when it finishes" only while a
+  watch is actually running, and name it.
+- **Critical path first.** Order repairs by how many issues each one unblocks.
+  Take a shared prerequisite (such as the PR that turns the base green) through
+  its whole path, then cascade in the same run: update the dependents' PRs and
+  requeue them under the rules above.
+
 ## Stale issue state
 
 ### Closed issues
@@ -241,8 +278,8 @@ on the revised requirement. A comment or label alone is not evidence of resumpti
    completion signal within a bounded wait; do not loop unchanged retries.
    Do not create backlog work merely to make an idle deployment busy.
 
-For a missing owner decision on worker work, ask the smallest concrete question,
-with a recommendation and the effect on dependent work. Continue independent authorized repairs.
+For an [owner-only gate](#decide-dont-defer) on worker work, ask the smallest concrete question,
+with a recommendation and the effect on dependent work, in the run's one batched question. Continue independent authorized repairs.
 A planning closure or an evidenced wait is not recovery. Apply the
 [Definition of Done](../shared/DEFINITION-OF-DONE.md) to actual delivery claims.
 
@@ -322,6 +359,8 @@ blocker instead of creating or relabeling a repair issue.
 | "Restarting fixes every stall." | Repair the cause and verify consumption; preserve pauses. |
 | "I saved the answer, so it is unblocked." | An issue edit is not executed recovery. |
 | "Orbi is paused, so use the old runner." | The executor is removed; there is no fallback. |
+| "The user should decide this." | Decide routine choices with a `Decision:` comment; batch only owner-only gates into one question. |
+| "I'll report when the check finishes." | Wait in a bounded background watch and act on the result in this run. |
 
 ## Red Flags
 
@@ -343,7 +382,9 @@ blocker instead of creating or relabeling a repair issue.
 - Production operations, fleet deployment and remote publication need their own
   applicable authority.
 
-**Done when:** every scoped cause has an observed disposition.
+**Done when:** every scoped cause has an observed disposition, every routine
+decision is made and recorded, and what remains is owner-only gates asked once with
+recommendations, or checks under a named running watch.
 Report **Recovered** only when work consumed the repair and continued;
 **Idle** only for a confirmed Orbi queue with no outstanding worker work; otherwise
 **Blocked**, naming the missing input, active owner or unfinished operation.
