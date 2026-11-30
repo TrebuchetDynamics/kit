@@ -652,7 +652,7 @@ class PortablePackageTests(unittest.TestCase):
             'autonomous-codebase-improver', 'split-folder', 'unused-code',
             'test-optimizer', 'apk-get', 'graphify', 'writing-for-agents', 'agents-md-generator',
             'grilling', 'grill-with-docs', 'improve-codebase-architecture', 'ask-kit',
-            'responsive-screenshots', 'state-machine', 'ladybird'})
+            'responsive-screenshots', 'state-machine', 'ladybird', 'heurisma'})
         for source in folder.rglob('*.md'):
             text = source.read_text()
             if source.name == 'SKILL.md':
