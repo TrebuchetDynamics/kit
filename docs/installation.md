@@ -390,7 +390,8 @@ installer from that no installed service uses, such as a copied template, is
 reported as ignored. The refresh removes group and other write permission from
 your own unit templates and from your own `~/.local/bin/orbi` executable (uv
 creates it group-writable under the common `002` umask) instead of holding.
-Unchecked system accounts below the login UID range are counted, not named.
+Unchecked system accounts below the login UID range are counted, not named, and
+only with `--verbose`; other unchecked accounts are always named.
 
 On a partial failure, the installer exits nonzero but continues independent
 components. Inspect the named config and manager-qualified units in the Orbi

@@ -53,6 +53,8 @@ for name in Ladybird WebDriver; do
 done
 '''
 ROOT_ACCOUNT = '1 system account' if os.getuid() else 'root'
+# Default output counts system accounts only with --verbose: as root, the fixture's account is a person.
+DEFAULT_ROOT = '' if os.getuid() else ', root'
 
 # A fake Pi-Bolt: `pi-bolt list` reads installed sources from a file; install, update and remove edit it,
 # and install and update materialise the skill folders the checkout under test ships.
@@ -1921,7 +1923,8 @@ Path.iterdir = iterdir
         result = self.install(env={'KIT_INSTALL_REPORT': str(receipt), **self.unreadable_root_fixture()})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = result.stdout.split('Summary:', 1)[1]
-        self.assertIn(f'not checked: {ROOT_ACCOUNT} (home unreadable, no running manager, no linger)', summary)
+        self.assertEqual('not checked: root (home unreadable' in summary, not DEFAULT_ROOT == '', summary)
+        self.assertEqual('system account' in summary, False, summary)
         fleet = next(r['orbi_fleet'] for r in map(json.loads, receipt.read_text().splitlines()) if r['item'] == 'orbi')
         self.assertEqual(fleet['status'], 'completed')
         self.assertEqual(fleet['not_checked'], ['root'])
@@ -2224,7 +2227,7 @@ Path.stat = stat
         self.assertNotIn('orbi.toml', summary)
         self.assertNotIn('verify_scheduling', summary)
         self.assertRegex(summary, r'(?m)^  orbi\s+installed\s+Orbi fleet completed: 4 started, 3 updated, 1 up to date; '
-                         r'not checked: backup, ' + re.escape(ROOT_ACCOUNT) + r' \(home unreadable, no running manager, no linger\).*$')
+                         r'not checked: backup' + re.escape(DEFAULT_ROOT) + r' \(home unreadable, no running manager, no linger\).*$')
 
     def test_orbi_explicit_verbose_prints_steps_only_before_summary(self):
         self.orbi_fleet_fixture()
@@ -2257,10 +2260,17 @@ Path.stat = stat
         self.assertEqual(self.calls('orbi'), [])
 
     def test_orbi_cli_only_summary_discloses_unchecked_accounts(self):
-        result = self.install('--only', 'orbi', '--quiet', env=self.unreadable_root_fixture())
+        fixture = self.unreadable_root_fixture()
+        result = self.install('--only', 'orbi', '--verbose', env=fixture)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = result.stdout.split('Summary:', 1)[1]
         self.assertIn(f'not checked: {ROOT_ACCOUNT} (home unreadable, no running manager, no linger)', summary)
+        if DEFAULT_ROOT == '':
+            quiet = self.install('--only', 'orbi', '--quiet', env=fixture)
+            quiet_summary = quiet.stdout.split('Summary:', 1)[1]
+            self.assertNotIn('not checked:', quiet_summary)
+            self.assertNotIn('No installed Orbi deployment verified', quiet_summary)
+            self.assertIn('CLI only, no deployment configured or started', quiet_summary)
         self.assertIn('CLI only, no deployment configured or started', summary)
 
     def test_orbi_holds_the_whole_fleet_for_an_inaccessible_other_local_account(self):
@@ -2418,12 +2428,15 @@ Path.stat = stat
         self.assertEqual(self.calls('uv'), [ORBI_UV])
         self.assertEqual(draft.read_text(), 'source_repos = ["OWNER/PILOT-REPO"]\nrepo_dir = "."\n')
 
-    def test_orbi_names_unchecked_people_and_counts_system_accounts(self):
-        result = self.install('--only', 'orbi', '--quiet', env=self.unreadable_root_fixture(extra_account=True))
+    def test_orbi_names_unchecked_people_and_counts_system_accounts_when_verbose(self):
+        fixture = self.unreadable_root_fixture(extra_account=True)
+        result = self.install('--only', 'orbi', '--quiet', env=fixture)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = result.stdout.split('Summary:', 1)[1]
-        listed = 'backup, 1 system account' if os.getuid() else 'backup, root'
-        self.assertIn(f'not checked: {listed} (home unreadable', summary)
+        self.assertIn(f'not checked: backup{DEFAULT_ROOT} (home unreadable', summary)
+        verbose = self.install('--only', 'orbi', '--verbose', env=fixture)
+        self.assertEqual(verbose.returncode, 0, verbose.stdout + verbose.stderr)
+        self.assertIn(f'not checked: backup, {ROOT_ACCOUNT} (home unreadable', verbose.stdout.split('Summary:', 1)[1])
 
     def test_orbi_holds_for_configured_deployment_without_a_verified_unit(self):
         config = self.home / '.local/share/orphan/orbi.toml'

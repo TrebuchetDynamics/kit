@@ -1222,7 +1222,7 @@ FLEET_LABELS = {'current': 'already current (left running)',
                 'kept_stopped': 'stopped by /orbi stop (left stopped)'}
 
 
-def orbi_fleet_summary(receipt):
+def orbi_fleet_summary(receipt, *, verbose=False):
     status = receipt['status']
     if status == 'no_deployments':
         summary = 'No installed Orbi deployment verified; CLI only'
@@ -1238,8 +1238,12 @@ def orbi_fleet_summary(receipt):
     if names := receipt.get('not_checked'):
         system = receipt.get('not_checked_system', [])
         people = [name for name in names if name not in system]
-        listed = people + ([f"{len(system)} system account{'s' if len(system) > 1 else ''}"] if system else [])
-        summary += f"; not checked: {', '.join(listed)} (home unreadable, no running manager, no linger)"
+        # System accounts below the login UID range cannot hold a deployment a user can act on:
+        # count them only in verbose output so every default run does not repeat them.
+        listed = people + ([f"{len(system)} system account{'s' if len(system) > 1 else ''}"]
+                           if system and verbose else [])
+        if listed:
+            summary += f"; not checked: {', '.join(listed)} (home unreadable, no running manager, no linger)"
     for path in receipt.get('ignored_configs', []):
         summary += f'; ignored {path} (no installed Orbi service uses it)'
     return summary
@@ -2377,11 +2381,12 @@ def _install(all_items, chosen, dry_run=False, output=None, mode='install',
                         if item.key == 'orbi':
                             fleet = message
                             if fleet['status'] == 'no_deployments':
-                                if fleet.get('not_checked') or fleet.get('ignored_configs'):
-                                    detail.append(orbi_fleet_summary(fleet))
+                                note = orbi_fleet_summary(fleet, verbose=output.verbose)
+                                if note != orbi_fleet_summary({'status': 'no_deployments'}):
+                                    detail.append(note)
                                 message = install_orbi(output) + '; CLI only, no deployment configured or started'
                             else:
-                                detail.append(orbi_fleet_summary(fleet))
+                                detail.append(orbi_fleet_summary(fleet, verbose=output.verbose))
                                 if fleet['status'] != 'completed':
                                     outcome, exit_code = 'failed', 1
                                     output.line('  FAILED: ' + orbi_fleet_details(fleet, verbose=output.verbose), 'failed')
