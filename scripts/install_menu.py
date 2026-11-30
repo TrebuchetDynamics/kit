@@ -2506,7 +2506,9 @@ def _install(all_items, chosen, dry_run=False, output=None, mode='install',
                 detail = detail.split('; checked; contents ')[0]
             elif (change := observations.get(key, {}).get('change')) in SHORT_OUTCOMES:
                 # Keep the first fact (path and version, or plugin ID) and the verified outcome.
-                detail = f"{detail.split('; ')[0]} — {SHORT_OUTCOMES[change]}"
+                # Progress already printed the Pi helper command; the recap keeps only the result.
+                first = re.sub(r' \([\w.-]+ (?:update|install) \S+\)$', '', detail.split('; ')[0])
+                detail = f"{first} — {SHORT_OUTCOMES[change]}"
         if not output.verbose:
             detail = home_relative(detail)
         # The services row is a restart decision, not an installed component.

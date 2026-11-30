@@ -994,8 +994,9 @@ fi'''
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = result.stdout.split('\nSummary:', 1)[1]
         row = next(line for line in summary.splitlines() if line.startswith('  pi '))
-        self.assertRegex(row, rf'^  pi\s+installed {shipped} skills in ~/pkg/kit '
-                              rf'\(pi-bolt update {re.escape(NEW)}\) — (updated|already current)$')
+        self.assertRegex(row, rf'^  pi\s+installed {shipped} skills in ~/pkg/kit — (updated|already current)$')
+        # Progress keeps the helper command that refreshed the package.
+        self.assertIn(f'(pi-bolt update {NEW})', result.stdout.split('\nSummary:', 1)[0])
 
     def test_pi_row_names_the_kit_commit_like_the_plugin_rows(self):
         package = self.installed_package()
