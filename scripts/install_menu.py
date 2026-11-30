@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Install the full Kit suite with live progress and exact commands.
 
-    install.sh                every available component, live output and exact commands
-    install.sh --menu         a checkbox menu on a terminal (arrows, Space, Enter)
-    install.sh --full          the full suite for available hosts, no menu (--all also works)
-    install.sh update          the same refresh as the default (same items as --full)
-    install.sh --only pi-bolt,pi,tx  just these; --skip orbi leaves that out
-    install.sh --list          the items and whether each host is available
-    install.sh --dry-run ...   print each command instead of running it
-    install.sh --no-pull       install this checkout as it is
+    install.sh                       every available component, live output and exact commands
+    install.sh --menu                a checkbox menu on a terminal (arrows, Space, Enter)
+    install.sh --full                the full suite for available hosts, no menu (--all also works)
+    install.sh update                the same refresh as the default (same items as --full)
+    install.sh --only pi-bolt,pi,tx  just these items
+    install.sh --skip orbi           every item except these
+    install.sh --list                the items and whether each host is available
+    install.sh --dry-run ...         print each command instead of running it
+    install.sh --no-pull             install this checkout as it is
+    install.sh -v | -q               more detail | summaries and failures only
 
 There is no keep-on-install mode: `install` and `update` run the same items and
 refresh them, and differ only in the report wording. Both first bring this checkout
