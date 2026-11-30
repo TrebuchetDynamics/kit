@@ -987,6 +987,16 @@ fi'''
             self.assertEqual(install_menu.home_relative('/home/me/a; /home/me2/b; /data/home/me/c (/home/me)'),
                              '~/a; /home/me2/b; /data/home/me/c (~)')
 
+    def test_help_examples_line_up_in_one_column(self):
+        result = subprocess.run(['bash', str(ROOT / 'install.sh'), '--help'], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = [line for line in result.stdout.splitlines() if line.startswith('    install.sh')]
+        self.assertGreaterEqual(len(rows), 8, result.stdout)
+        # Each description starts after the widest example plus two spaces.
+        columns = {re.match(r'    install\.sh(?: \S+)*  +', row).end() for row in rows}
+        self.assertEqual(len(columns), 1, rows)
+        self.assertTrue(all(len(row) <= 100 for row in rows), rows)
+
     def test_pi_row_leads_with_the_skills_pi_now_has(self):
         package = self.installed_package()
         shipped = len([p for p in (ROOT / 'adapters/skills').iterdir() if (p / 'SKILL.md').is_file()])
