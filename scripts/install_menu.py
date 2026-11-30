@@ -2543,10 +2543,26 @@ def _install(all_items, chosen, dry_run=False, output=None, mode='install',
     output.line('\n' + ', '.join(f'{count} {state}' for state, count in counts.items())
                 + f' — {time.monotonic() - started:.1f}s', 'failed' if counts['failed'] else 'heading')
     # Only a changed host payload needs a new session; an unchanged refresh does not.
-    if any(key in ('claude', 'codex', 'pi', 'pi-bolt') and outcome == 'installed'
-           and observations.get(key, {}).get('change') != 'unchanged' for key, outcome, _ in results):
-        output.line('Open a new host session to discover the installed skills.')
+    # Sessions already open keep the skill text they loaded, so name the hosts that changed.
+    hosts = list(dict.fromkeys(HOST_NAMES[key] for key, outcome, _ in results
+                               if key in HOST_NAMES and outcome == 'installed'
+                               and observations.get(key, {}).get('change') != 'unchanged'))
+    if hosts:
+        output.line(session_reminder(hosts))
     return int(bool(counts['failed']))
+
+
+# Hosts whose open sessions keep the skills they loaded until a new session starts.
+HOST_NAMES = {'claude': 'Claude Code', 'codex': 'Codex', 'pi': 'Pi', 'pi-bolt': 'Pi'}
+
+
+def session_reminder(hosts):
+    """Tell the user which hosts need a new session to load the updated skills."""
+    if len(hosts) == 1:
+        start = f'Start a new {hosts[0]} session'
+    else:
+        start = f"Start new {', '.join(hosts[:-1])} and {hosts[-1]} sessions"
+    return f'{start} to use this Kit; sessions already open keep the old skills.'
 
 
 # Default summary wording for an installed item whose change was verified.
