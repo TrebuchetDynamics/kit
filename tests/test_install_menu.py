@@ -2695,6 +2695,22 @@ Path.stat = stat
                                              checkouts=[stopped, current])
         self.assertIn('follows that checkout, not replaced', kept)
 
+    def test_a_timed_out_marketplace_refresh_is_retried_once(self):
+        output = install_menu.Output(verbosity=0)
+        refresh = ['claude', 'plugin', 'marketplace', 'update', 'kit']
+        with patch.object(install_menu, 'run_command', side_effect=[(124, 'timed out'), (0, '')]) as run:
+            install_menu.host_commands([refresh], output)
+        self.assertEqual([c.args[0] for c in run.call_args_list], [refresh, refresh])
+        # A second timeout still fails, and an install is never rerun.
+        with patch.object(install_menu, 'run_command', side_effect=[(124, 'x'), (124, 'x')]):
+            with self.assertRaises(subprocess.CalledProcessError):
+                install_menu.host_commands([refresh], output)
+        install = ['claude', 'plugin', 'install', 'kit@kit']
+        with patch.object(install_menu, 'run_command', side_effect=[(124, 'x')]) as run:
+            with self.assertRaises(subprocess.CalledProcessError):
+                install_menu.host_commands([install], output)
+        self.assertEqual(run.call_count, 1)
+
     def test_orbi_release_resolution_failure_installs_nothing(self):
         self.fake('git', '#!/bin/sh\n[ "$1" = ls-remote ] && exit 128\nexec /usr/bin/git "$@"\n')
         result = self.install('--only', 'orbi')
