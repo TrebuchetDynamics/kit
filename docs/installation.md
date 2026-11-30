@@ -201,6 +201,8 @@ The prefix alone proves no ownership. This consumer restart pass leaves stopped,
 A tx-only change without a proven active consumer restarts nothing. Unknown installed inputs or
 unit references are held with the named input/service and an inspection/retry action, not reported as unchanged.
 Hosts without Linux user systemd report restarts unavailable. Restart failures make installation fail.
+A Claude Code or Codex marketplace refresh that hits its 120-second limit is retried once, because it
+changes no installed plugin; a second timeout, or a timed-out install, fails that host's row.
 The installer saves observed changes beside its lock before moving on to the next component. If it is
 interrupted or a restart fails, fix the reported problem and rerun with the same selection. The installer
 rechecks the affected consumers even if the refreshed payload is now unchanged. Unverified unit references leave restart work pending. The installer records successful restarts even if a later

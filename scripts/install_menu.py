@@ -678,11 +678,19 @@ def claude_registration(output):
                             identity=[identities, records, enabled_records])
 
 
+# Refreshing a marketplace catalog changes no installed plugin, so a rerun is safe.
+REFRESH_COMMANDS = (('plugin', 'marketplace', 'update'), ('plugin', 'marketplace', 'upgrade'))
+
+
 def host_commands(commands, output):
     for argv in commands:
         if output.verbose:
             output.line('  $ ' + shlex.join(argv), 'command')
         code, text = run_command(argv, output, timeout=120)
+        if code == 124 and tuple(argv[1:4]) in REFRESH_COMMANDS:
+            # A slow clone of the catalog is usually transient: try once more.
+            output.line(f'  {shlex.join(argv[:4])} timed out; retrying once')
+            code, text = run_command(argv, output, timeout=120)
         if code:
             raise subprocess.CalledProcessError(code, argv, output=text)
 
