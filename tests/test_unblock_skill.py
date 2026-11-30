@@ -187,6 +187,22 @@ class UnblockSkillTests(unittest.TestCase):
         workflow = (ROOT / 'docs/workflows.md').read_text()
         self.assertIn('../skills/unblock/SKILL.md#blocked-prs-owner-first-repair-records', workflow)
 
+    def test_decides_routine_choices_and_asks_owner_gates_once(self):
+        text = (ROOT / 'skills/unblock/SKILL.md').read_text()
+        phase = ' '.join(text.split("## Decide, don't defer", 1)[1].split('## Stale issue state', 1)[0].split())
+        for contract in ('makes this session the decision-maker for routine choices',
+                         'a read-only request still wins', 'starts with `Decision:`',
+                         'how to reverse it', 'Only these stay with a person: credentials and secrets',
+                         'independent, fresh-context reviewer', 'one question at the end of the run',
+                         'each answer authorizes only its own item', 'bounded background watch',
+                         'only while a watch is actually running', 'Order repairs by how many issues',
+                         'cascade in the same run'):
+            with self.subTest(contract=contract):
+                self.assertIn(contract, phase)
+        done = ' '.join(text.split('**Done when:**', 1)[1].split())
+        self.assertIn('every routine decision is made and recorded', done)
+        self.assertIn('(#decide-dont-defer)', text)
+
     def test_workflow_reference_links_exist(self):
         for name in ('skills/unblock/SKILL.md', 'skills/unblock/references/services.md',
                      'adapters/skills/unblock/SKILL.md'):
