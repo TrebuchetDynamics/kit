@@ -167,8 +167,10 @@ that moved shows its earlier value: `at 6aa2981a (was b0cbec1a)`. A failed row k
 full cause. The `services` row reads `checked` and is not counted as a
 component unless it fails. It drops routine notes (skipped units, inputs with no
 active consumer); holds, restarts and failures stay verbatim, and it reads
-`no restarts needed` when nothing else applies. The reminder to open a new host
-session appears only when a Pi, Pi-Bolt, Claude Code or Codex payload changed.
+`no restarts needed` when nothing else applies. The reminder to start a new
+session appears only when a Pi, Pi-Bolt, Claude Code or Codex payload changed, and
+names those hosts: a session that is already open keeps the skills it loaded, so it
+runs the old Kit until you start a new one.
 Summary rows write your home folder as `~`; progress lines and `--verbose` keep
 full paths. `--verbose` keeps every detail in the summary. Orbi deployments that ended the same
 way share one progress line that names each of them (`16 deployments already current

@@ -997,6 +997,13 @@ fi'''
         self.assertEqual(len(columns), 1, rows)
         self.assertTrue(all(len(row) <= 100 for row in rows), rows)
 
+    def test_reminder_names_each_changed_host(self):
+        self.assertEqual(install_menu.session_reminder(['Pi']),
+                         'Start a new Pi session to use this Kit; sessions already open keep the old skills.')
+        self.assertEqual(install_menu.session_reminder(['Claude Code', 'Codex', 'Pi']),
+                         'Start new Claude Code, Codex and Pi sessions to use this Kit; '
+                         'sessions already open keep the old skills.')
+
     def test_pi_row_leads_with_the_skills_pi_now_has(self):
         package = self.installed_package()
         shipped = len([p for p in (ROOT / 'adapters/skills').iterdir() if (p / 'SKILL.md').is_file()])
@@ -1075,7 +1082,7 @@ fi'''
         self.assertIn('exit 23', result.stdout)
         self.assertIn('--only pi', result.stdout)
         self.assertEqual(settings.read_bytes(), before)
-        self.assertNotIn('Open a new host session', result.stdout)
+        self.assertNotIn('sessions already open keep the old skills', result.stdout)
 
     def test_malformed_pi_settings_fail_only_pi(self):
         settings = self.home / '.pi/agent/settings.json'
@@ -1481,8 +1488,11 @@ elif [[ "$*" == *show* ]]; then echo 'ExecStart={{ path=/unrelated ; }}'; fi
                 self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
                 self.assertEqual(skill.read_text(), 'current')
                 self.assertIn('— already current', second.stdout)
+                name = 'Claude Code' if host == 'claude' else 'Codex'
+                self.assertIn(f'Start a new {name} session to use this Kit; sessions already open keep the old skills.',
+                              first.stdout)
                 # Nothing changed, so no new host session is needed.
-                self.assertNotIn('Open a new host session', second.stdout)
+                self.assertNotIn('sessions already open keep the old skills', second.stdout)
                 freshness = ('claude plugin marketplace update' if host == 'claude'
                              else 'codex plugin marketplace upgrade')
                 self.assertEqual(len(self.calls(freshness)), 2)
@@ -3499,7 +3509,7 @@ exit 0
                 self.assertIn('PI_OFFLINE', result.stdout)
                 self.assertEqual(settings.read_bytes(), before)
                 self.assertFalse((package / 'adapters/skills/orbi/SKILL.md').exists())
-                self.assertNotIn('Open a new host session', result.stdout)
+                self.assertNotIn('sessions already open keep the old skills', result.stdout)
 
     def test_an_installed_package_is_updated_and_its_runners_move_onto_it(self):
         self.installed_package()
