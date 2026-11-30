@@ -47,6 +47,7 @@ const workflows = {
   styleseed: ['styleseed', 'Create and maintain a project design system'],
   sakurai: ['sakurai', "Find Sakurai's game-design guidance upstream"],
   'beautify-github-readme': ['beautify-github-readme', 'Redesign or audit a GitHub README'],
+  heurisma: ['heurisma', 'Research a question with the scientific method'],
   'grill-me': ['plan-with-me', 'Plan With Me challenge mode (compatibility)', 'challenge'],
   lgtm: ['lgtm', 'Continue the last approved action'],
   goal: ['goal', 'Keep one objective alive until evidence proves it done'],

@@ -58,6 +58,7 @@ not ask for.
 | Explicitly refresh upstream Kit source and rerun the suite installer | `/update-kit` |
 | Docs or task records drifted | `/docs-sync` |
 | A question needs measured evidence | `/autoresearch` |
+| A research question needs a falsifiable, sourced study | `/heurisma` |
 | One engineering method is missing (TDD, review, debugging) | Read [engineering](../engineering/REFERENCE.md) directly; no command |
 | A compact Android release build is needed | `/apk-get` |
 

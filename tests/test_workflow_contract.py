@@ -60,6 +60,11 @@ class WorkflowContractTests(unittest.TestCase):
                 if (source == ROOT / 'skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md'
                         and target == '../agentic/README.md'):
                     continue
+                # Heurisma's example report is an illustrative study: its appendix/
+                # links are relative to a study folder, not to the pinned skill.
+                if (source == ROOT / 'skills/heurisma/upstream/references/example-report.md'
+                        and target.startswith('appendix/')):
+                    continue
                 with self.subTest(source=source, target=target):
                     resolved = source.parent / target.split('#')[0]
                     relocated = vendored_reference(source, target.split('#')[0])

@@ -6,7 +6,7 @@
 
 <a id="a-toolset-of-skills-for-coding-agents"></a>
 
-**Kit es un conjunto de 49 skills para agentes de programación.** Funciona en **Pi**,
+**Kit es un conjunto de 50 skills para agentes de programación.** Funciona en **Pi**,
 **Claude Code** y **Codex**. Escribes un comando, como `/plan-with-me`, y el agente
 sigue los pasos y límites de esa skill.
 
@@ -209,6 +209,7 @@ el trabajo de solo lectura y de planificación no hace fetch ni sincroniza Git.
 | Comando | Qué hace |
 | --- | --- |
 | [`/autoresearch`](skills/autoresearch/SKILL.md) | Investigación acotada o un ciclo de experimentos medidos. |
+| [`/heurisma`](skills/heurisma/SKILL.md) | Investiga una pregunta con el método científico: hipótesis falsables, análisis reproducible, una revisión «Reviewer #2» y un informe tipo working paper. |
 | [`/ladybird`](skills/ladybird/SKILL.md) | Lee, captura o controla una página con Ladybird headless. `./install.sh` instala el navegador. |
 | [`/responsive-screenshots`](skills/responsive-screenshots/SKILL.md) | Captura páginas en distintos breakpoints y reporta desbordamientos. |
 
