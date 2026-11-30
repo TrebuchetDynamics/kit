@@ -2738,6 +2738,31 @@ Path.stat = stat
                 install_menu.host_commands([install], output)
         self.assertEqual(run.call_count, 1)
 
+    def test_a_marketplace_refresh_that_hits_a_network_drop_is_retried_once(self):
+        output = install_menu.Output(verbosity=0)
+        refresh = ['codex', 'plugin', 'marketplace', 'upgrade', 'kit-marketplace']
+        reset = "fatal: unable to access 'https://github.com/o/r/': Recv failure: Connection reset by peer"
+        with patch.object(install_menu, 'run_command', side_effect=[(128, reset), (0, '')]) as run:
+            install_menu.host_commands([refresh], output)
+        self.assertEqual(run.call_count, 2)
+        # Any other failure is reported at once.
+        with patch.object(install_menu, 'run_command', side_effect=[(1, 'marketplace not found')]) as run:
+            with self.assertRaises(subprocess.CalledProcessError):
+                install_menu.host_commands([refresh], output)
+        self.assertEqual(run.call_count, 1)
+
+    def test_a_pi_update_that_hits_a_network_drop_is_retried_once(self):
+        self.installed_package()
+        marker = self.home / 'dropped-once'
+        self.fake_bolt(PI.replace('  install|update)',
+            f'  update) if [ ! -e {marker} ]; then touch {marker}; '
+            "echo \"fatal: unable to access 'https://github.com/o/r/': Recv failure: Connection reset by peer\" >&2; "
+            'exit 1; fi; exec "$0" install "$2" ;;\n  install)'))
+        result = self.install('--only', 'pi')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('pi-bolt update hit a network error; retrying once', result.stdout)
+        self.assertEqual(self.calls(f'pi-bolt update {NEW}'), [f'pi-bolt update {NEW}'] * 2)
+
     def test_orbi_release_resolution_failure_installs_nothing(self):
         self.fake('git', '#!/bin/sh\n[ "$1" = ls-remote ] && exit 128\nexec /usr/bin/git "$@"\n')
         result = self.install('--only', 'orbi')
