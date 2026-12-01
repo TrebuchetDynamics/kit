@@ -3118,7 +3118,8 @@ FLEET_UPDATE_WAIT_MINUTES = 120
 
 def quiesce_plan_steps(*, wait=False):
     return [{'step': step, 'status': 'planned'} for step in (
-        'pause_owned_timers', 'cancel_start', 'wait_for_workers' if wait else 'stop_service',
+        'pause_owned_timers', 'cancel_start',
+        *(('reload_user_manager', 'wait_for_workers') if wait else ('stop_service', 'reload_user_manager')),
         'verify_quiescent')]
 
 
@@ -3472,24 +3473,39 @@ def quiesce_locked(ctx, target, snapshot, disabled, stopped, steps, current, *,
         current.update(step='observe_workers', mutation='none')
         snapshot = paused_observation(ctx, target, known_indices=known_indices)
         known_indices = snapshot['inventory']['additional_instances']
+    if not wait:
+        for unit, item in snapshot['services'].items():
+            if not item['installed']:
+                continue
+            current.clear()
+            current.update(step='verify_service_ownership', unit=unit, mutation='none')
+            require_quiesce_unit(ctx, target, unit)
+            if item['state'] not in DRAIN_STATES:
+                continue
+            current.update(step='stop_service', mutation='possible')
+            ctx.run(['systemctl', '--user', 'stop', unit], timeout=MUTATION_TIMEOUT)
+            stopped.append(unit)
+            steps.append({'step': 'stop_service', 'unit': unit, 'status': 'stopped'})
+    if disabled:
+        # Only reload after scoped stop commands: removing timer wants links
+        # with --no-reload can otherwise leave the whole user fleet stale.
+        current.clear()
+        current.update(step='reload_user_manager', mutation='possible')
+        proc = ctx.run(['systemctl', '--user', 'daemon-reload'], timeout=MUTATION_TIMEOUT, allow_failure=True)
+        if proc.returncode == 0:
+            proc = ctx.run(['systemctl', '--user', 'show', '-p', 'NeedDaemonReload', '--value', *disabled],
+                           allow_failure=True)
+        if proc.returncode or proc.stdout.split() != ['no'] * len(disabled):
+            raise ControlError('daemon_reload_unverified', 'timers disabled but user manager reload is unverified',
+                               fix='inspect the user manager and pending unit edits; when safe, run '
+                                   'systemctl --user daemon-reload before retrying the lifecycle action')
+        steps.append({'step': 'reload_user_manager', 'status': 'ok'})
     if wait:
         current.clear()
         current.update(step='wait_for_workers', mutation='none')
         wait_for_workers(ctx, target, snapshot, action=action, deadline=deadline)
         steps.append({'step': 'wait_for_workers', 'status': 'ok'})
         return
-    for unit, item in snapshot['services'].items():
-        if not item['installed']:
-            continue
-        current.clear()
-        current.update(step='verify_service_ownership', unit=unit, mutation='none')
-        require_quiesce_unit(ctx, target, unit)
-        if item['state'] not in DRAIN_STATES:
-            continue
-        current.update(step='stop_service', mutation='possible')
-        ctx.run(['systemctl', '--user', 'stop', unit], timeout=MUTATION_TIMEOUT)
-        stopped.append(unit)
-        steps.append({'step': 'stop_service', 'unit': unit, 'status': 'stopped'})
     current.clear()
     current.update(step='verify_quiescent', mutation='none')
     require_quiescent(ctx, target, known_indices=known_indices)
