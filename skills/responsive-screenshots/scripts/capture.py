@@ -228,6 +228,7 @@ def main():
 
     try:
         from playwright.sync_api import sync_playwright
+        import playwright.sync_api as playwright_api
     except ImportError:
         print('Playwright is not installed for this Python: install it and a browser, or use '
               'the host MCP browser tools. Nothing was captured.', file=sys.stderr)
@@ -237,7 +238,12 @@ def main():
     schemes = ('light', 'dark') if args.scheme == 'both' else (args.scheme,)
     results = []
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        try:
+            browser = playwright.chromium.launch()
+        except getattr(playwright_api, 'Error', RuntimeError) as exc:
+            print('Playwright Chromium is unavailable: install the browser, or use the fallback '
+                  f'in SKILL.md. Nothing was captured.\n{exc}', file=sys.stderr)
+            return 1
         try:
             for url in args.urls:
                 for width, height in args.sizes:

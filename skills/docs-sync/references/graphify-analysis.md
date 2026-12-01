@@ -22,7 +22,7 @@ modify ignore policy or enable watchers/global stores. Audit creates no graph,
 cache, memory or other files and never installs dependencies; query an existing
 graph read-only, or report the coverage gap and inspect source directly.
 
-Check `graphify --help` through `terminal` for the installed CLI. No API key is required
+Check `graphify --help` in the host shell for the installed CLI. No API key is required
 for structural code extraction. Where supported, a bounded local baseline is:
 
 ```sh
@@ -31,7 +31,7 @@ graphify extract /absolute/repo --code-only --out /absolute/authorized-output
 
 If extraction writes graph.json but no GRAPH_REPORT.md, use the supported
 `graphify cluster-only /absolute/authorized-output --no-label --no-viz` through
-`terminal` to generate the report locally without external community labeling.
+in the host shell to generate the report locally without external community labeling.
 Placeholder community labels are not semantic documentation analysis.
 
 This is explicitly a code-only baseline, not analysis of requirements/docs. For
@@ -51,7 +51,7 @@ An empty corpus may be not_applicable only with an explicit boundary reason.
 
 ## 2. Ask questions that change the documentation
 
-With the target graph path explicit, run applicable commands through `terminal`:
+With the target graph path explicit, run applicable commands in the host shell:
 
 ```sh
 graphify query "entry points setup configuration runtime data flow tests" --graph /absolute/output/graphify-out/graph.json --budget 2000
@@ -104,16 +104,17 @@ Decompose along the verified change/impact path into a bounded vertical slice:
 - Acceptance/checks: observable result, exact feasible test command or planned test,
   expected signal, plus relevant negative/failure and regression cases. Unrun checks
   stay planned; source relationships do not prove passing behavior.
-- `Dependencies:` (`depends_on`): actual prerequisite tasks, with reason grounded in
-  the verified path; graph adjacency alone does not establish a scheduling dependency.
-- `Ownership:` (`ownership`): worker, coordinator or owner, from the actual
-  integration/component owner or an unresolved owner question.
+- Prerequisites: native `blockedBy` links to the issues this slice really waits
+  for, with the reason grounded in the verified path; graph adjacency alone does
+  not establish a dependency.
+- Sources: the governing documents and code locations, per the
+  [GitHub handoff](../../shared/PLAN-HANDOFF.md).
 
-Order Now/Next (section and rank) by accepted goal, dependency readiness, user impact and risk;
-use graph impact to explain blast radius, not to override focus/priority authority.
-Fix supported documentation now. Implementation tasks include docs/tests as part
-of delivery instead of multiplying graph exploration/preflight tasks. Keep at most
-one investigation task per blocking unknown under the existing goal-gap contract.
+Order slices by accepted goal, dependency readiness, user impact and risk; use graph
+impact to explain blast radius, not to override the accepted priority.
+Fix supported documentation now. Implementation issues include docs/tests as part
+of delivery instead of multiplying graph exploration/preflight issues. Keep at most
+one investigation issue per blocking unknown.
 
 ## 4. Verify the handoff
 

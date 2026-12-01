@@ -52,8 +52,8 @@ a numeric suffix: `Repeat`, `Repeat-1`, `Repeat` yields `repeat`, `repeat-1`,
 Mapped roles need a
 repository-relative `path` (optionally `#anchor`); not-applicable roles need a
 `reason` and no path. `covers` lists source paths the role documents and
-`verified_at` the commit at which it was last verified. Run `docs.py validate <repo>`
-for shape and `docs.py check <repo>` to also check mapped documents and anchors,
+`verified_at` the commit at which it was last verified. Run `python3 -B <skill-dir>/scripts/docs.py validate <repo>`
+for shape and `python3 -B <skill-dir>/scripts/docs.py check <repo>` to also check mapped documents and anchors,
 local and reference-style links, `python`/`python3`/`sh`/`bash`/`node` script paths in
 inline code (including after a relative `cd`), covered paths and
 unmapped baseline roles (the selected
@@ -61,7 +61,7 @@ unmapped baseline roles (the selected
 test-plan, runbook and CHANGELOG). Both are read-only, never fetch URLs and report `no manifest` when none
 exists. Create a manifest only when the repository adopts one; never to fill a gap.
 
-`docs.py stale <repo>` lists roles whose `covers` paths changed in commits after
+`python3 -B <skill-dir>/scripts/docs.py stale <repo>` lists roles whose `covers` paths changed in commits after
 their `verified_at` commit, and reports a missing, unknown or non-ancestor commit as
 unverifiable rather than fresh. Use it to scope a Maintain pass; after actually
 verifying a role, set its `verified_at` to the commit you verified against. It reads
@@ -73,7 +73,7 @@ A manifest may set `"profile"` to choose which roles `check` treats as baseline,
 applicability is not re-decided on every pass. Without a profile the baseline is the
 service set. A profile names roles that must be mapped or recorded as not applicable;
 it never requires an empty document, and other roles stay conditional. Choose the
-profile that matches what the repository ships; `docs.py profiles` prints this table.
+profile that matches what the repository ships; `python3 -B <skill-dir>/scripts/docs.py profiles` prints this table.
 
 | Profile | Ships | Baseline roles |
 | --- | --- | --- |
@@ -114,7 +114,7 @@ All authors receive the same default; unfinished planning retains `ai-planning`.
 
 Do not initialize a local task store, create placeholder tasks, or require a
 local-main commit to publish issues. Preserve existing legacy records and recovery
-state under the [migration guide](../../shared/PLAN-HANDOFF.md); do not convert
+state under [legacy record preservation](pruning.md); do not convert
 or prune them as a side effect of document scaffolding. Audit/read-only and docs-only
 requests publish no issues. If GitHub is unavailable, report complete proposals as
 UNSAVED instead of creating a second executable queue.

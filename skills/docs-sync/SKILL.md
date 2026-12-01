@@ -23,7 +23,8 @@ GitHub Issues are the authoritative backlog; Orbi owns delivery. The
   GitHub Issues, labels or service mutations.
 - **docs:** document maintenance only; no issue publication.
 - **tasks:** reconcile GitHub Issues, native dependencies and linked PR evidence.
-  Explicit legacy pruning follows the migration guide's separate safe reconciliation;
+  Explicit legacy pruning follows the separate safe reconciliation in
+  [legacy record preservation](references/pruning.md);
   never delete recovery state or infer completion from an empty store.
 
 A bare invocation maintains applicable docs and evidenced missing work; it does not
@@ -144,8 +145,9 @@ an applicable-role outcome. Build substantive supported content despite unknowns
 label questions/defaults and book real question tasks, not fabricated intent/history.
 README links detailed owners; reuse requirement IDs without duplicated schemas.
 When the repository has a [role manifest](references/document-scaffold.md#optional-role-manifest),
-keep it synchronized with these outcomes, run `scripts/docs.py stale <repo>` to scope
-Maintain and `scripts/docs.py check <repo>` before reporting; fix or report every
+keep it synchronized with these outcomes, run `python3 -B <skill-dir>/scripts/docs.py stale <repo>`
+(`<skill-dir>` is this skill's folder) to scope Maintain and
+`python3 -B <skill-dir>/scripts/docs.py check <repo>` before reporting; fix or report every
 finding. A pass does not prove content accuracy.
 Its optional [profile](references/document-scaffold.md#repository-type-profiles) sets
 the baseline roles for the repository type; choose it from what the repository ships.
@@ -205,8 +207,10 @@ provenance during migration and do not re-execute completed or currently owned w
 
 Create the whole batch under `ai-planning`, validate/read back content and edges,
 then add `ai-ready` as the final publication phase. All issue authors receive the
-same default. Epics remain non-executable. Report GitHub/auth/network failure as
-**UNSAVED** with complete proposed changes and an exact retry, not as saved work.
+same default. Epics remain non-executable. Before publication starts, report a
+GitHub/auth/network failure as **UNSAVED** with complete proposed changes and an
+exact retry. After publication starts, use Plan Handoff's per-issue receipt
+(published, held, UNSAVED or UNKNOWN); never call an inconclusive write unsaved.
 
 ## 6. Validate and report
 
@@ -240,5 +244,6 @@ pickup, model execution, independent review, merge or live qualification.
 Apply the [Definition of Done](../shared/DEFINITION-OF-DONE.md) to verification claims.
 
 **Done when:** affected documents match inspected evidence, missing executable work
-is reconciled in GitHub or explicitly UNSAVED, and checks and remaining obligations
+is reconciled in GitHub or reported per issue (UNSAVED before publication, UNKNOWN
+for an inconclusive write), and checks and remaining obligations
 are reported without claiming unobserved execution.

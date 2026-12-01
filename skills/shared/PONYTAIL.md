@@ -49,7 +49,8 @@ alternative, then identify its verified source and gaps.
 Apply the pinned [review criteria](../ponytail/upstream/skills/ponytail-review/PROTOCOL.md)
 in the existing required review lane: correctness, safety, expected load, tests,
 speed, then unnecessary complexity. Do not spawn an extra reviewer or claim approval
-merely because the diff is lean. Standalone review commands report only;
+merely because the diff is lean. Standalone review commands report only, and post to an existing PR or issue thread
+only when review publication is already authorized;
 [audit](../ponytail-audit/SKILL.md) follows its explicit publication/report/fix mode.
 [Debt](../ponytail-debt/SKILL.md) checks revisit triggers and uses its issue-publication
 handoff by default. `Ship` is an assessment, not permission to commit, push, deploy or close a task.

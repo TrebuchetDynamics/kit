@@ -2,7 +2,7 @@
 
 Use Python 3 with the Playwright package and a compatible, already installed
 Chromium. Pass its executable with `--chromium` if it is not named `chromium`
-on `PATH`. The [verifier](scripts/verify_canvas.py) loads the package and launches
+on `PATH`; without one, the verifier uses the Chromium Playwright installed, if any. The [verifier](scripts/verify_canvas.py) loads the package and launches
 the browser before rendering. It does not install tools or write in the project.
 
 1. In a trusted local HTML sketch, use one Canvas 2D element with backing

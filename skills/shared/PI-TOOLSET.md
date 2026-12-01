@@ -40,7 +40,7 @@ Upstream names describe capabilities, not tools granted by the protocol:
   [engineering methods](../engineering/REFERENCE.md) for debugging and test-first
   regression protection. Respect the existing [test budget](ENGINEERING-CYCLE.md#test-budget).
 - `folder_refactor_scan/state/audit` and Understand graphs are optional. Use native
-  tree/reference inspection and the existing task receipt instead; never invent
+  tree/reference inspection and the final-response receipt instead; never invent
   tool calls or generate a map just to satisfy a dependency.
 - Neighboring skills are optional handoffs only when available and relevant.
   `lgtm` accepts the latest recommendation, including recommended answers to a
@@ -65,7 +65,8 @@ be proved.
 
 Keep baseline, actual change, focused checks, required review and acceptance
 separate. Use fresh independent review where required and resolve findings before
-acceptance. Record applied methods in the existing task receipt, not just names
+acceptance. Record applied methods in the final-response receipt (and the owning issue or
+PR, when one exists), not just names
 of loaded skills. A local commit, merge, push, deployment and live qualification
 are separate outcomes requiring their corresponding authority. No implicit push,
 broad upgrades, production access, paid services or global configuration changes.

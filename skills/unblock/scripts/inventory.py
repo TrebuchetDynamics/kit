@@ -11,7 +11,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'orbi/scripts'))
 from orbi_control import Context, ControlError, MIN_PYTHON, host_status_snapshot
 
-OPEN_STATES = {'ai-blocked', 'ai-fix-needed', 'ai-decision', 'ai-in-progress', 'ai-pr-opened'}
+# Orbi's stalled and in-flight states (labels.toml); ai-decision is a legacy question label.
+OPEN_STATES = {'ai-blocked', 'ai-fix-needed', 'ai-decision', 'ai-in-progress', 'ai-pr-opened',
+               'ai-needs-detail', 'ai-human-review', 'ai-awaiting-merge'}
 CLOSED_STATES = OPEN_STATES | {'ai-ready', 'ai-planning', 'ai-awaiting-merge', 'ai-merged',
                                'ai-needs-detail', 'ai-paused'}
 REPO_NAME = re.compile(r'[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+')

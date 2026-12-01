@@ -2,7 +2,7 @@
 name: grill-me
 description: "Challenge a plan in frontier rounds."
 version: 2.1.1
-author: "Rafael Zendron (rafaumeu) + Matt Pocock (mattpocock/skills, grilling) + Hermes Agent"
+author: "Rafael Zendron (rafaumeu) + Matt Pocock (mattpocock/skills, grilling)"
 license: MIT
 platforms: [linux, macos, windows]
 ---
@@ -26,9 +26,9 @@ mechanic from mattpocock/skills' `grilling`.
 - User says "grill me", "interview my plan", "stress test this idea"
 - Before complex work: auth flows, schema changes, migrations, payments
 - A plan has unresolved decisions or seems vague
-- Before `subagent-driven-development` decomposition
+- Before `/plan-for-me` breaks the work into issues
 
-Do NOT use for existing code (use `requesting-code-review`) or simple one-off
+Do NOT use for existing code (use `/ponytail-review`) or simple one-off
 tasks.
 
 ## Prerequisites
@@ -75,8 +75,7 @@ that ends the interview within the invoking workflow's scope.
    End within planning, with no implementation invitation and no repeated approval
    of settled choices. This overrides Grilling's generic confirmation gate.
 
-Outside planning, retain the confirmation gate before acting on the plan. Alignment
-alone does not authorize implementation or delivery.
+Alignment alone does not authorize implementation or delivery.
 
 ## Pitfalls
 

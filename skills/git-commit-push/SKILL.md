@@ -25,7 +25,7 @@ identity and existing receipts first; unchanged evidence can satisfy that handof
 ## When this applies
 
 - The user asks to commit, push, or ship ("commit and push", "ship it", "push that").
-- `/git-commit-push` (CLI) or `/git_commit_push` (Telegram) was invoked: that invocation **is** the ship request. Any text after the command narrows scope (paths, topic, "audit", "dry run", "no push", "no pull").
+- `/git-commit-push` was invoked: that invocation **is** the ship request. Any text after the command narrows scope (paths, topic, "audit", "dry run", "no push", "no pull").
 - **Every ship also syncs.** By default the branch is pulled and merged with its upstream
   before pushing (step 6), so a ship leaves local and remote equal. "no pull", "no sync" or
   "ff-only" narrows it. Fast-forward-only/no-merge routes permit fast-forward sync,
@@ -170,6 +170,8 @@ when explicitly authorized. Never change another writer's HEAD, index or dirty w
    - Path age: `now=$(date +%s); for f in <paths>; do echo "$(( (now - $(stat -c %Y "$f")) / 60 ))m $f"; done`.
      A path written in the last few minutes, while a card owning that area is running, is
      mid-write. Exclude it and name it; it stays dirty for its owner's commit.
+   - The card bullets below apply only to a repository that still uses a work board
+     and `agent/<p>/<card>` branches; skip them otherwise.
    - A finished card's own files: `git diff --name-only $(git merge-base HEAD agent/<p>/<card>)..agent/<p>/<card>`.
      A path listed there establishes provenance, not an exclusion. Under explicit repo-wide
      authorization, compare its bytes with the target and include completed unshipped work
@@ -193,10 +195,8 @@ when explicitly authorized. Never change another writer's HEAD, index or dirty w
      on an edited patch), hold the whole file.
    - Ledgers (`tasks/` records, trackers) usually carry other passes' uncommitted
      edits. If you stage one, say so in the commit message and report; never present it as
-     only your change. A task record also receives the engine's own verified close (`status =
-     "done"` plus its `tasks/evidence/` receipt), so staging one can duplicate a change that
-     close commits too — name it in the message and reconcile by task identity before staging;
-     do not duplicate a close.
+     only your change. Legacy `tasks/` records stay preserved evidence: never mutate them
+     through a removed CLI or a hand edit (see the red lines below).
      - A ledger's working copy can also be **behind** the remote, and committing that deletes other
        people's work. Another pass may have pushed its entries from a different checkout, so the copy
        you hold is missing lines that exist on `<verified-upstream-ref>` and your commit removes them on push.
@@ -378,8 +378,8 @@ when explicitly authorized. Never change another writer's HEAD, index or dirty w
 
 8. **Close the loop.**
    - `git status --short --branch`; report hashes, the push result, and every remaining path with its reason.
-   - If a tracker entry authorized the commit, mark it with the SHAs using an
-     anchored patch (reread the file first). Don't rewrite the whole file.
+   - If a GitHub issue authorized the commit, comment the SHAs on it; never hand-edit
+     a legacy tracker or `tasks/` record.
    - If any safe topic shipped, the outcome is SHIPPED, even with other paths left local.
 
 ## Worktree sweep (`all`)
@@ -439,15 +439,15 @@ that branch while the rest continue.
   bytes and stale-only ledgers are not new work. Report behind/diverged status separately;
   withheld work awaiting safety, authority or verification is HELD/ASKED, not NO-OP.
 - **ASKED**: no safe topic can ship without one owner choice. Ask one yes/no question
-  with `clarify` (reply `yes` to ship, `no` to leave local), or at most three numbered options.
+  with the host's structured question tool (reply `yes` to ship, `no` to leave local), or at
+  most three numbered options.
 - **HELD**: a red line, missing credentials, a conflict, a hard validation failure, or an
   unsafe remote state remains after one focused repair attempt. Record it in a GitHub
-  Issue or the tracker only if it meets the `hard-blockers` criteria, and ask any owner
-  question as a questionnaire.
+  Issue only when it blocks later work, and ask any owner question as a questionnaire.
 
 ASKED and HELD describe this delivery only. The surrounding goal or card keeps going: they never mean the work is paused.
 
-## Report (chat-sized: Telegram/Discord first)
+## Report (chat-sized)
 
 At most three lines. Leave out empty fields and don't repeat a hash or path.
 
@@ -472,7 +472,7 @@ These references do not grant commit, push, cleanup or execution authority.
 
 ## Skill policy regression checks
 
-For changes to this delivery policy, run through `terminal` from the Kit
+For changes to this delivery policy, run in the host's shell from the Kit
 repository: `python3 skills/git-commit-push/scripts/test_delivery_scope.py -v`.
 `python3 scripts/check.py` discovers this offline suite. These checks pin scope,
 cross-agent eligibility, live-writer exclusions and stale-ledger reconciliation;

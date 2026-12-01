@@ -89,13 +89,27 @@ def verify(browser, sketch):
     return 0 if all(passed for _, passed, _ in checks) else 1
 
 
+def playwright_chromium():
+    """The Chromium that Playwright already installed, when the package and browser exist."""
+    try:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as playwright:
+            path = playwright.chromium.executable_path
+    except Exception:  # no package, no browser or no driver: report not found
+        return None
+    if path and Path(path).is_file():
+        print(f'Using Playwright Chromium: {path}', file=sys.stderr)
+        return path
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('sketch', type=Path, help='local HTML file; assets must be under its directory')
     parser.add_argument('--chromium', default='chromium', help='installed Chromium executable (default: chromium on PATH)')
     args = parser.parse_args()
     sketch = args.sketch.resolve()
-    chromium = which(args.chromium)
+    chromium = which(args.chromium) or (playwright_chromium() if args.chromium == 'chromium' else None)
     if not chromium:
         print('FAIL: Chromium executable not found. Supply an installed executable with --chromium.', file=sys.stderr)
         return 1

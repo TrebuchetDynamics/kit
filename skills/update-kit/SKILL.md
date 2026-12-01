@@ -17,7 +17,7 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this scope and 
    bootstrap Pi-Bolt, and may restart only proven affected active integrations.
    Every run checks for updates under source/pin policies. Healthy unchanged reruns
    request no service restarts. Selecting Orbi stops, updates and restarts verified
-   local deployments.
+   local deployments, except ones stopped with `/orbi stop`, which stay stopped.
    Pi-Bolt is the only Pi harness Kit installs; the Kit Pi package is installed or
    refreshed through the verified destination Pi-Bolt, never stock Pi. Native
    dependency/security prompts remain in force. Missing hosts and partial failures

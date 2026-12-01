@@ -36,7 +36,7 @@ Follow the [shared skill contract](../shared/COMMON-CONTRACT.md).
    the inline report, not a new report file. Default publication does not implement
    findings locally. In no-write mode, deliver the analysis inline and stop.
    In explicitly requested and authorized fix/apply mode, use
-   [`/bug-harvest`](../bug-harvest/SKILL.md#findings-from-the-preceding-response)
+   [`/bug-harvest`](../bug-harvest/SKILL.md#authorized-local-fixes)
    in this invocation: reuse the map and findings as its bounded repair scope,
    not a fresh hunt or automatic publication batch. Preserve caller limits and
    ownership, review, PR and human-only gates; report remaining findings as pending.

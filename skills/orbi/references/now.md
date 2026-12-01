@@ -6,7 +6,8 @@ Branch-only detail for `/orbi now`. Load it only for that action.
 ready queue. For each issue, in turn, the session claims it, implements it and
 opens its PR, then hands the PR to Orbi. Orbi does the independent review, CI
 fixes and merge under the normal gates. The session never reviews or merges its
-own PR, and it holds one claim at a time, so Orbi stays free to take the others.
+own PR, and it implements one issue at a time (at most two claims, see below), so
+Orbi stays free to take the others.
 
 The [helper](../scripts/orbi_now.py) does the GitHub steps the same way every
 time. It uses Orbi's own labels and branch name, so Orbi does not start a second
@@ -31,8 +32,11 @@ stop the loop at any time; finish or release the current issue first.
 
 ## Steps
 
-Run the helper as `python3 -B <this-skill>/scripts/orbi_now.py [--repo OWNER/NAME] --json ACTION`.
-Without `--repo` it uses the `origin` of the current checkout.
+Run the helper as `python3 -B <this-skill>/scripts/orbi_now.py [--repo OWNER/NAME] [--config PATH] --json ACTION`.
+Without `--repo` it uses the `origin` of the current checkout. It follows the
+deployment's `base_branch`, `active_milestone` and queue label (`dispatch_label`),
+from the installed config whose `source_repos` names the repository (or
+`--config`) and the repository's `.github/orbi.toml`, as Orbi does.
 
 Repeat steps 1–6 for one issue at a time. Keep a list of the issues this run
 released and pass it to `pick --skip`.
@@ -40,11 +44,13 @@ released and pass it to `pick --skip`.
 1. **Pick.** Without `#N`, run `pick --skip <released>`. If the status is
    `empty`, the loop is done: go to the receipt.
 2. **Claim.** Run `claim N`. On `refused` or `conflict`, note `error` (or
-   `next_action`), add N to the skip list and go back to step 1. Claim only
-   through the helper; an issue that Orbi or another session owns stays theirs.
+   `next_action`), add N to the skip list and go back to step 1; with `#N`, the run
+   ends there: report it. A `conflict` issue is Orbi's: never release or hand it
+   off. Claim only through the helper; an issue that Orbi or another session owns
+   stays theirs.
 3. **Prepare.** The claim receipt's `issue_body` is the contract: its Outcome,
    Scope, Exclusions, Acceptance and Verification are all present before you
-   start. Read the repository instructions (`AGENTS.md`, `CLAUDE.md`). Create a
+   start; if one is missing, release N (step 6) and continue. Read the repository instructions (`AGENTS.md`, `CLAUDE.md`). Create a
    worktree with the host's own tool and the user's placement rules, on a local
    branch named `orbi-now-N`:
    `git fetch origin <base> && git switch -C orbi-now-N origin/<base>`.
@@ -56,7 +62,8 @@ released and pass it to `pick --skip`.
    release the issue (step 6) and continue with the next one.
 5. **Publish.** Commit with the repository's conventions. Write the PR
    description (the change and each check with its result) to a file, then run
-   `publish N --body-file FILE`. It pushes `HEAD` to `<branch>` with hooks on,
+   `publish N --body-file FILE` from the issue's worktree, on `orbi-now-N`; the
+   helper refuses another branch or a branch with no new commits. It pushes `HEAD` to `<branch>` with hooks on,
    opens the PR through the REST API with `Fixes #N` and the claim's run marker
    added, and hands it off. Done when its status is `handed_off`; on `refused`,
    apply its `fix` and run it again.
@@ -84,7 +91,7 @@ publish them in claim order.
 ## Receipt
 
 Report one row per issue: the issue, PR link, checks with results, and the
-helper's final status (`handed_off`, `released` or `refused`), then why the loop
+helper's final status (`handed_off`, `released`, `conflict` or `refused`), then why the loop
 stopped: empty queue, `--max` reached, or the user stopped it. A handoff is not
 a delivery. An issue is done when Orbi merges its PR; `/orbi status` shows the
 pickup.
@@ -104,5 +111,5 @@ If the session stops between claim and handoff, the issue stays
   `update`. Release, content-only and ops tasks stay with Orbi.
 
 **Done when:** the loop stopped for a stated reason (empty queue, `--max`, the
-user, or one `#N`) and every issue this run claimed is `handed_off` or
-`released`, with its PR link and checks in the receipt.
+user, or one `#N`) and every issue this run claimed is `handed_off`, `released`
+or `conflict` (left to Orbi), with its PR link and checks in the receipt.

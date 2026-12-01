@@ -223,8 +223,8 @@ inputs; there is no direct kill or restart.
 
 **Done when** the receipt reports `stopped` with its `disabled_timers` and
 `stopped_services`. Any other result is partial: relay it through step 4.
-Scheduling resumes only through explicit `start`, plain `update` or an installer
-refresh that selects Orbi. For quiesce detail, see
+Scheduling resumes only through explicit `start` or plain `update`; an installer
+refresh keeps a deployment stopped with `/orbi stop` stopped. For quiesce detail, see
 [stop, status and drain](references/lifecycle.md#stop-status-and-drain).
 
 ## Other actions

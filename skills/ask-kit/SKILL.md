@@ -55,6 +55,7 @@ not ask for.
 | Consequential owner intent is missing | `/plan-with-me` |
 | A runner is stalled or waiting and needs autonomous repair | `/unblock` |
 | One repository's Orbi deployment needs setup, start, update, status, stop or help | `/orbi` |
+| Deliver ready issues from this session, the way Orbi would | `/orbi now` |
 | Explicitly refresh upstream Kit source and rerun the suite installer | `/update-kit` |
 | Docs or task records drifted | `/docs-sync` |
 | A question needs measured evidence | `/autoresearch` |

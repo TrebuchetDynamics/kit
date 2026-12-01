@@ -51,14 +51,14 @@ has one more file in the refactor: that map.
    Symbols, logic, helpers and compatibility facades stay as they are.
    **Pass when:** the same check passes, and the diff holds no rename, rewrite or
    extraction.
-4. **Extract proven duplication.** Share a helper only when at least two call sites
+4. **Extract proven duplication (a later slice).** After the move-only slice lands, share a helper only when at least two call sites
    need identical semantics, the responsibility is clear and the check covers it.
    Keep similar-looking code apart until the evidence says otherwise.
    **Pass when:** each shared module has two named callers and the check still passes.
 5. **Update the map.** Every index, README table, router entry, import path and docs
    link that names an old path points at the new one.
    **Pass when:** a search for the old path finds only history and release notes.
-6. **Clean up last.** Remove a shim or dead file only after callers and the check prove
+6. **Clean up last (a later slice).** Remove a shim or dead file only after callers and the check prove
    it is safe, then verify again.
    **Pass when:** the check passes and nothing imports the removed path.
 
@@ -76,7 +76,8 @@ Use the user's slice limit, budget or pause as the stop line, and mark a verifie
 as a checkpoint, not a finished topology. Treat a repository-root split as high risk
 and obtain explicit scope first. When no folder is named, ask for the boundary or run
 read-only discovery when the request allows it. Use native tools: no `folder_refactor_*`
-tool is required, and state belongs in the existing task receipt.
+tool is required. Give the receipt in the final response; when an issue or PR owns
+this slice, also post it there as a comment.
 
 **Completion audit:** reread the tree from disk and classify every remaining root file
 by exact basename: public facade or compatibility file, intentionally out of scope, or
@@ -89,12 +90,14 @@ slice or stop reason.
 
 ## Boundaries
 
-- Not behavior changes, renames or deletions; use `/unused-code` for removal.
+- Not behavior changes, renames or deletions, except shims and files this move made
+  dead (step 6); use `/unused-code` for other removal.
 - Not an architecture review or a deep-module redesign; use
   `/improve-codebase-architecture`.
 - Not multi-lane repository improvement; use `/autonomous-codebase-improver`.
 
-**Done when:** the same check passes after a move-only diff that updates every map, and
+**Done when:** the same check passes after a move-only diff that updates every map
+(steps 4 and 6 are later slices with their own checks), and
 each remaining root file is classified or named as the next slice.
 
 [Source and hashes](UPSTREAM.json) · [MIT license](upstream/LICENSE).

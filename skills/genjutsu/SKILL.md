@@ -23,6 +23,11 @@ when the user selects `/genjutsu`.
    `upstream/skills/_jutsu/<module>/` and only its relevant references. Read the
    UI/UX data only for the design question at hand. Resolve paths from this skill;
    skip upstream shell loaders, automation, installs and host-specific tool calls.
+   Kit does not ship two scripts the playbooks run. For `ui-ux-pro-max/scripts/search.py`,
+   read the matching rows of `_jutsu/ui-ux-pro-max/data/*.csv`. For the
+   `design-audit/scripts/audit.py … --group tells` gate, review the work against
+   [tells](upstream/skills/_jutsu/tells/PROTOCOL.md) and report that gate as
+   "manual, audit script not shipped", never as passed by the script.
 4. **Apply.** Return a motion brief by default: trigger, start and end states,
    timing, interruption behavior and reduced-motion treatment. For an authorized
    edit, use the existing stack and verify the interaction and reduced-motion state.

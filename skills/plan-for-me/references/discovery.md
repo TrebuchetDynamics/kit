@@ -1,7 +1,7 @@
 # Autonomous project discovery
 
 Load this reference when neither the standalone Plan For Me request nor its
-relevant conversation supplies a concrete objective: bare `/plan_for_me`, "plan this
+relevant conversation supplies a concrete objective: bare `/plan-for-me`, "plan this
 project", "make it better", or a broad direction such as "improve reliability".
 Resolve [conversation findings](../../shared/PLAN-HANDOFF.md#conversation-findings-to-issues)
 first; an invocation after concrete findings stays focused on those findings.

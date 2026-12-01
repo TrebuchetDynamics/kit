@@ -24,7 +24,10 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
    encoders with `ffmpeg -hide_banner -encoders`). Missing dependencies leave the
    affected operation unverified; report them and let the user prepare them.
 3. **Render.** Adapt the selected example in the project, preserving its library
-   imports and recording the seed, dimensions and runtime versions. Check the
+   imports and recording the seed, dimensions and runtime versions. A copied example
+   finds its libraries relative to its own file, so point its `sys.path.insert` line
+   (or `PYTHONPATH`) at the absolute `<this-skill>/upstream/lib`, and pass an explicit
+   output path instead of writing into the current folder. Check the
    rendered result twice with identical inputs; compare decoded pixels. Use the
    [shared GUI decision](../shared/COMMON-CONTRACT.md#gui-actions-and-visual-evidence)
    and open the result before making visual claims. Report the scene, output,

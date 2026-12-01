@@ -142,7 +142,8 @@ from a focused green run.
 [Evaluation scenarios and evidence limits](references/evaluation.md).
 ## Boundaries
 
-- Not test-first authoring; use the `tdd` protocol through
+- Not test-first authoring; use the `test-driven-development` protocol
+  (`route.py --protocol test-driven-development`) through
   [the engineering reference](../engineering/REFERENCE.md).
 - Not dead-code removal; use `/unused-code`.
 

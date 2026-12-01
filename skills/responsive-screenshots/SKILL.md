@@ -39,8 +39,12 @@ python3 "<skill-dir>/scripts/capture.py" URL [URL ...] \
 ```
 
 - The script needs the Playwright Python package and one installed browser. It installs
-  nothing. When it reports the package missing, use the host's MCP browser tools or
-  `playwright screenshot --viewport-size W,H --full-page`, and say which path you used.
+  nothing. When it reports the package or browser missing, use the host's MCP browser
+  tools, `playwright screenshot --viewport-size W,H --full-page`, or the Ladybird that
+  `./install.sh` installs: `ladybird --headless --screenshot-path /abs/out.png
+  --window-width W --window-height H --temporary-profile URL`, where a PNG wider than W
+  means horizontal overflow (see [`/ladybird`](../ladybird/SKILL.md)). Say which path
+  you used.
 - Each capture sets a fixed viewport, `device_scale_factor=1`, the requested color
   scheme and reduced motion, then waits for network idle, the optional selector and
   `document.fonts`, plus a short settle floor. Waits come from page state, not sleeps.

@@ -17,7 +17,7 @@ TEMPORARY_ROOTS = ('/tmp', '/var/tmp', '/private/tmp', '/private/var/tmp')
 COMPONENTS = {'pi', 'pi-bolt', 'tx', 'ladybird', 'claude', 'codex', 'orbi'}
 NOTICE = ('Default scope: all available components; check for updates every run under source/pin policies. '
           'May bootstrap Pi-Bolt; restart only proven affected active integrations, never unchanged payloads. '
-          'Selecting Orbi stops, updates and restarts verified local deployments. '
+          'Selecting Orbi stops, updates and restarts verified local deployments, except ones stopped with /orbi stop. '
           'Native prompts, missing-host rules and partial failures remain installer-owned.')
 
 

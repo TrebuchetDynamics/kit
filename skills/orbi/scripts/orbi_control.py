@@ -6840,6 +6840,9 @@ def command_help(ctx, args):
                                           if flag in entry['applies']]}
                     for flag, effect in options.items()},
         'quickstart': [
+            '/orbi now [#N] [--max N] [--dry-run] delivers ready issues from this host session the way an Orbi '
+            'worker would: claim, implement, open the PR and hand it to Orbi for review and merge '
+            '(skills/orbi/references/now.md; scripts/orbi_now.py).',
             '/orbi status all shows local deployments and the GitHub CLI account API budget. '
             'No checkout required; local inventory survives unavailable GitHub data. '
             'Add --work for per-repo labeled issue counts; use --verbose for per-unit text or --json for structured inventory. '
@@ -6854,7 +6857,8 @@ def command_help(ctx, args):
             'The helper runs orbi check --config PATH with the bound deployment bootstrap and scoped environment. '
             'Saved provider and harness stay selected. On sync or validation failure, start nothing and report '
             'the bound recovery command. Dry-run defers release resolution and makes no changes.',
-            'Explicit /orbi start, plain /orbi update, and install.sh with Orbi selected authorize activation. '
+            'Explicit /orbi start, plain /orbi update, and install.sh with Orbi selected authorize activation; '
+            'install.sh keeps a deployment stopped with /orbi stop stopped. '
             'Require verified unit and file ownership, a validated release pin and a passing orbi check. '
             'Do not start if validation fails or is unknown. No separate approval is required.',
             'Public skill syntax: /orbi setup starts by default (maps to helper start). /orbi setup --prepare-only '
@@ -7095,8 +7099,8 @@ ACTIONS = {
         'platforms': ['linux'],
         'applies': ['--repo-dir', '--config', '--dry-run', '--json'],
         'when': 'Run to stop scheduling and interrupt workers for a prepared, unambiguous deployment with '
-                'verified unit ownership; recovery inputs are preserved. An explicit start, plain update or an installer refresh '
-                'that selects Orbi can start scheduling again.',
+                'verified unit ownership; recovery inputs are preserved. An explicit start or plain update starts '
+                'scheduling again; an installer refresh keeps it stopped.',
     },
     'prune': {
         'handler': command_prune,

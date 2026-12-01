@@ -10,8 +10,8 @@ For writing new tests test-first, use the pinned `test-driven-development` proto
 this method optimizes existing protection within the caller's authority.
 
 Default to audit of the named/current repository. Explicit read-only writes nothing,
-including plans and queues; return findings only. An explicit apply request or an
-existing authorized implementation task permits one bounded, supported batch with
+including issues and plans; return findings only. An explicit apply request or an
+existing authorized implementation issue permits one bounded, supported batch with
 verification, without another planning or permission ceremony. Preserve repository
 instructions, active writers, required checks and no-commit/no-push/live limits.
 Never interpret “all my repos” as authority for an automatic filesystem-wide scan.
@@ -22,7 +22,7 @@ Use for a concrete test-cost or detection-quality problem, or when the suite exc
 its repository-specific [test budget](../../../shared/ENGINEERING-CYCLE.md#test-budget).
 Absent local thresholds, over 10 minutes for the normal offline gate, roughly 1,000
 lines in a test module, or another near-duplicate case are audit signals, not quality
-verdicts or deletion targets. Reuse the existing audit and implementation task IDs;
+verdicts or deletion targets. Reuse the existing audit and implementation issues;
 keep at most one open suite audit per repository, not a competing backlog.
 
 ## Quick pass first

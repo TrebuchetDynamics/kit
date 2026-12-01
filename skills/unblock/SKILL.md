@@ -70,13 +70,14 @@ can wait for or a review you can do.
 - **Open questions.** Answer each `ai-planning` question and unresolved worker
   decision now: from accepted decisions and issue history first, then repository
   policy and code, then engineering judgment that prefers the smaller, reversible
-  option. Post one issue comment that starts with `Decision:` and gives the choice,
+  option, inside accepted scope. Post one issue comment that starts with `Decision:` and gives the choice,
   the reason and how to reverse it; update the acceptance if it changes, then
   promote under the `ai-planning` → `ai-ready` rules above.
 - **Owner-only gates.** Only these stay with a person: credentials and secrets,
   spending or plan changes, licence or legal acceptance, production deployment
-  or data deletion, explicit pauses, and merges that repository policy reserves
-  for a named person. Do every preparatory step, then name the exact action left.
+  or data deletion, explicit pauses, merges that repository policy reserves for a
+  named person, and a new product direction or unaccepted proposal (it keeps
+  `ai-planning` until the owner accepts it). Do every preparatory step, then name the exact action left.
 - **PRs that wait on the user.** Review each one now with an independent,
   fresh-context reviewer where the host has one: current head, checks and diff
   against the issue's acceptance. Post the findings. Route a failing review to the
@@ -119,12 +120,18 @@ the repository code and history it names. Pick the first disposition that fits:
    task to the human-only action: a checklist and the evidence to record. Add a
    native `blocked_by` edge only where one issue really waits for the other.
 4. **Owner-only.** Physical hardware, purchases, credentials, approvals and legal
-   or store actions stay `owner-task`, never `ai-ready`: Orbi cannot do them. Make
-   the checklist exact, do every preparatory step, and put the action in the run's
+   or store actions stay `owner-task`, never `ai-ready`: Orbi cannot do them. Add
+   `owner-task` when it is absent, with the checklist per
+   [owner tasks](../shared/PLAN-HANDOFF.md#owner-tasks). Make the checklist exact, do every preparatory step, and put the action in the run's
    [batched question](#decide-dont-defer).
 
 Keep epics, explicit pauses and `ai-paused` issues out of dispatch. An untriaged
 issue whose intent no evidence or judgment can settle goes into the batched question.
+
+Orbi's other stops get the same treatment. For `ai-needs-detail` (Orbi asked for
+missing pieces), add them to the issue contract under the rules above, then
+replace `ai-needs-detail` with `ai-ready`, as Orbi's label says. For `ai-human-review` and
+`ai-awaiting-merge`, review the PR as a [PR that waits on the user](#decide-dont-defer).
 
 ## Stale issue state
 

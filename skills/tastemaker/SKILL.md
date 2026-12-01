@@ -35,7 +35,8 @@ supplied inputs. Use the host's read-only fetch for URL markup; do not install o
 Before running a helper, check `python3 --version`. Run only the needed helpers
 with `python3 -B` and a quoted absolute script path from `upstream/scripts/`:
 
-- **Image palette:** first run `python3 -B -c 'from PIL import Image'`. If it fails,
+- **Image palette:** run `extract_palette.py IMAGE…` after checking Pillow with
+  `python3 -B -c 'from PIL import Image'`. If that check fails,
   report `Pillow not installed` or the import error; ask the user to provide a
   Python environment with working Pillow. Do not claim deterministic colors from
   visual inspection. An `error` in an image's JSON result also means no measurement.
