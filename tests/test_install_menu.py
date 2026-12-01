@@ -2470,12 +2470,30 @@ Path.stat = stat
         self.assertEqual(config.read_text(), text)
         self.assertEqual(self.calls('orbi sync-engine-source'), [])
 
+    def test_an_ignored_config_names_the_deployment_that_serves_its_repository(self):
+        stale = self.project / 'orbi.toml'
+        stale.write_text('source_repos = ["Example/Kit"]\n')
+        receipt = {'deployments': [{'repo': 'example/kit', 'config': '/data/orbi-kit/orbi.toml'}]}
+        self.assertEqual(install_menu.ignored_config_reason(str(stale), receipt),
+                         'a stale copy: the kit deployment uses /data/orbi-kit/orbi.toml')
+        draft = self.project / 'draft.toml'
+        draft.write_text('source_repos = ["OWNER/PILOT-REPO"]\n')
+        self.assertEqual(install_menu.ignored_config_reason(str(draft), receipt),
+                         "an unedited copy of Orbi's example config; fill it in or delete it")
+        other = self.project / 'other.toml'
+        other.write_text('source_repos = ["example/other"]\n')
+        self.assertEqual(install_menu.ignored_config_reason(str(other), receipt),
+                         'no installed Orbi service uses it')
+        self.assertEqual(install_menu.ignored_config_reason(str(self.project / 'missing.toml'), receipt),
+                         'no installed Orbi service uses it')
+
     def test_orbi_ignores_an_unbound_orbi_toml_in_the_working_directory(self):
         draft = self.project / 'orbi.toml'
         draft.write_text('source_repos = ["OWNER/PILOT-REPO"]\nrepo_dir = "."\n')
         result = self.install('--only', 'orbi')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn('ignored ~/project/orbi.toml (no installed Orbi service uses it)', result.stdout)
+        self.assertIn("ignored ~/project/orbi.toml (an unedited copy of Orbi's example config; "
+                      'fill it in or delete it)', result.stdout)
         self.assertIn('CLI only, no deployment configured or started', result.stdout)
         self.assertEqual(self.calls('uv'), [ORBI_UV])
         self.assertEqual(draft.read_text(), 'source_repos = ["OWNER/PILOT-REPO"]\nrepo_dir = "."\n')

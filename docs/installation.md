@@ -395,7 +395,8 @@ without repeating the deployment rows.
 Only installed deployment configs (under Orbi's data and config folders, or
 `ORBI_CONFIG`) can hold the fleet. An `orbi.toml` in the directory you run the
 installer from that no installed service uses, such as a copied template, is
-reported as ignored. The refresh removes group and other write permission from
+reported as ignored, with the reason: an unedited copy of Orbi's example config, or a
+stale copy whose repository another deployment's config already serves. The refresh removes group and other write permission from
 your own unit templates and from your own `~/.local/bin/orbi` executable (uv
 creates it group-writable under the common `002` umask) instead of holding.
 Unchecked system accounts below the login UID range are counted, not named, and

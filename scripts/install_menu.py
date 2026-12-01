@@ -1249,6 +1249,23 @@ FLEET_LABELS = {'current': 'already current (left running)',
                 'kept_stopped': 'stopped by /orbi stop (left stopped)'}
 
 
+def ignored_config_reason(path, receipt):
+    """Why an orbi.toml outside the installed deployments is ignored, naming the
+    deployment that already serves its repository when there is one."""
+    try:
+        repos = tomllib.loads(Path(path).expanduser().read_text()).get('source_repos') or []
+    except (OSError, ValueError):
+        repos = []
+    if any(str(repo).startswith('OWNER/') for repo in repos):
+        return "an unedited copy of Orbi's example config; fill it in or delete it"
+    wanted = {str(repo).casefold() for repo in repos}
+    for row in receipt.get('deployments', []):
+        if str(row.get('repo', '')).casefold() in wanted:
+            name = row['repo'].rsplit('/', 1)[-1]
+            return f"a stale copy: the {name} deployment uses {row['config']}"
+    return 'no installed Orbi service uses it'
+
+
 def orbi_fleet_summary(receipt, *, verbose=False):
     status = receipt['status']
     if status == 'no_deployments':
@@ -1272,7 +1289,7 @@ def orbi_fleet_summary(receipt, *, verbose=False):
         if listed:
             summary += f"; not checked: {', '.join(listed)} (home unreadable, no running manager, no linger)"
     for path in receipt.get('ignored_configs', []):
-        summary += f'; ignored {path} (no installed Orbi service uses it)'
+        summary += f'; ignored {path} ({ignored_config_reason(path, receipt)})'
     return summary
 
 
