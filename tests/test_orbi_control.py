@@ -6655,6 +6655,7 @@ class FleetUpdateTests(unittest.TestCase):
                 self.assertEqual(len(doc['deployments']), 1)
                 row = doc['deployments'][0]
                 self.assertEqual(row['config'], str(a['config']))
+                self.assertEqual(row['deploy_home'], str(a['config'].parent.resolve()))
                 self.assertEqual(row['failed_step'], 'verify_discovery' if manager_error else 'resolve_release')
                 self.assertEqual(row['error']['code'], 'scheduler_unavailable' if manager_error else 'release_unverified')
                 self.assertFalse(row['error']['mutated'])

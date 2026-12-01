@@ -1143,12 +1143,16 @@ def fleet_checkouts(fleet):
     for row in (fleet or {}).get('deployments', []):
         if row.get('status') not in ('started', 'current'):
             continue
+        if row.get('deploy_home'):
+            # The fleet refresh resolved it already (a relative deploy_home is under the config).
+            homes.append(Path(row['deploy_home']))
+            continue
         config = Path(row['config'])
         try:
             home = tomllib.loads(config.read_text(encoding='utf-8')).get('deploy_home')
         except (OSError, tomllib.TOMLDecodeError):
             continue
-        homes.append(Path(home) if home else config.parent)
+        homes.append(config.parent / home if home else config.parent)
     return homes
 
 
