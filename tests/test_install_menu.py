@@ -2265,7 +2265,9 @@ Path.stat = stat
             ['working', 'started', '(up', 'to', 'date),', '1', 'slot'],
         ])
         # Each deployment whose release is applied is named once, in order, while the fleet updates.
-        updating = re.findall(r'(?m)^  updating (\S+) \((\d+)/(\d+)\)$', stage)
+        updating = re.findall(r'(?m)^  updating (\S+) to (v\S+) \((\d+)/(\d+)\)$', stage)
+        self.assertEqual(len({tag for _, tag, _, _ in updating}), 1, stage)  # one release for the fleet
+        updating = [(name, n, total) for name, _, n, total in updating]
         self.assertEqual([n for _, n, _ in updating], [str(i) for i in range(1, len(updating) + 1)], stage)
         self.assertEqual({total for _, _, total in updating}, {'4'}, stage)
         self.assertEqual(sorted(name for name, _, _ in updating), ['mobile-app', 'paused', 'web-app', 'working'])

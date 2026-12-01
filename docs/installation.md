@@ -175,8 +175,8 @@ Summary rows write your home folder as `~`; progress lines and `--verbose` keep
 full paths. `--verbose` keeps every detail in the summary. Orbi deployments that ended the same
 way share one progress line that names each of them (`16 deployments already current
 (left running), 1 slot each: …`); a deployment that needs repair keeps its own line.
-While the fleet updates, `updating NAME (N/TOTAL)` names each deployment as its new
-release is applied (not with `--quiet`). The
+While the fleet updates, `updating NAME to TAG (N/TOTAL)` names each deployment as its
+new release is applied (not with `--quiet`). The
 `Service decisions` heading prints only above a restart, or always with `--verbose`.
 `--quiet` shows summaries and failure diagnostics, while leaving native output
 visible when input is a terminal. The failure

@@ -2337,7 +2337,9 @@ def _install(all_items, chosen, dry_run=False, output=None, mode='install',
             announced.add(config)
             rows = [row for row in fleet.get('deployments', []) if row.get('status') != 'kept_stopped']
             name = next((row['repo'].rsplit('/', 1)[-1] for row in rows if row.get('config') == config), config)
-            output.line(f'  updating {name} ({len(announced)}/{len(rows) or len(announced)})')
+            tag = (fleet.get('release') or {}).get('tag')
+            target = f' to {tag}' if tag else ''
+            output.line(f'  updating {name}{target} ({len(announced)}/{len(rows) or len(announced)})')
         if save_orbi_progress:
             report_orbi_progress(fleet)
 
