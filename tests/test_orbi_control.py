@@ -125,6 +125,8 @@ for rule in rules:
     sys.stdout.write(rule.get("stdout", ""))
     sys.stderr.write(rule.get("stderr", ""))
     sys.exit(int(rule.get("exit", 0)))
+if name == 'systemctl' and argv[:5] == ['--user', 'show', '-p', 'NeedDaemonReload', '--value']:
+    sys.stdout.write('no\\n' * len(argv[5:]))
 sys.exit(0)
 '''
 
@@ -245,7 +247,6 @@ class Harness:
              'stdout': '\n'},
             {'tool': 'systemctl', 'argv_contains': ['is-enabled'],
              'stdout': 'disabled\n', 'exit': 1},
-            {'tool': 'systemctl', 'argv_contains': [], 'stdout': ''},
         ]
 
     def rules(self, *extra):
@@ -3133,11 +3134,26 @@ class LifecycleSequenceTests(unittest.TestCase):
         self.assertEqual(doc['stopped_services'], [service])
         self.assertEqual(doc['pending_services'], [])
         mutations = [c['argv'] for c in h.calls() if c['tool'] == 'systemctl'
-                     and set(c['argv']) & {'disable', 'stop', 'kill', 'restart'}]
+                     and set(c['argv']) & {'disable', 'stop', 'kill', 'restart', 'daemon-reload'}]
         self.assertEqual(mutations, [['--user', 'disable', '--now', '--no-reload', f'{prefix}@{i}.timer']
                                      for i in range(1, helper.MAX_INSTANCES + 1)] +
-                         [['--user', 'stop', service]])
+                         [['--user', 'stop', service], ['--user', 'daemon-reload']])
         self.assertEqual(snapshot(h.a['deploy']), h.a['snapshot'])
+
+    def test_stop_requires_verified_daemon_reload(self):
+        for readback in ('yes\n' + 'no\n' * (helper.MAX_INSTANCES - 1), ''):
+            with self.subTest(readback=readback):
+                h = self.fresh()
+                h.rules({'tool': 'systemctl', 'argv_contains': ['show', '-p NeedDaemonReload'],
+                         'stdout': readback}, *h.scheduler_rules())
+                code, doc, err = h.run('stop')
+                self.assertNotEqual(code, 0, (doc, err))
+                self.assertEqual(doc['error']['code'], 'daemon_reload_unverified')
+                self.assertIn('systemctl --user daemon-reload', doc['error']['fix'])
+                self.assertTrue(doc['error']['mutated'])
+                self.assertEqual(len(doc['disabled_timers']), helper.MAX_INSTANCES)
+                self.assertEqual(doc['steps'][-1]['step'], 'reload_user_manager')
+                self.assertEqual(doc['pending_services'], [])
 
     def test_invalid_discovered_config_does_not_block_status_or_stop_cli(self):
         h = self.fresh()
@@ -6131,7 +6147,7 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(text.replace('sha:' + NEW_PIN, helper.PIN_TRACK), self.config_before)
         self.assertEqual([step['step'] for step in doc['steps']], [
             'preflight_target', 'lock', *(['disable_timer'] * helper.MAX_INSTANCES),
-            'verify_quiescent', 'recheck_target', 'set_release_track',
+            'reload_user_manager', 'verify_quiescent', 'recheck_target', 'set_release_track',
             'sync_engine_source', 'pin_release', 'validate_non_activating',
             'refresh_units'])
         self.assertEqual([c['argv'][0] for c in self.h.calls()
@@ -6180,8 +6196,8 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(doc['status'], 'planned')
         self.assertEqual(doc['previous'], {'track': helper.PIN_TRACK, 'head': PIN})
         self.assertEqual([step['step'] for step in doc['steps']], [
-            'pause_owned_timers', 'cancel_start', 'stop_service', 'verify_quiescent', 'sync_engine_source',
-            'refresh_units', 'observe_scheduler', 'activate_deployment'])
+            'pause_owned_timers', 'cancel_start', 'stop_service', 'reload_user_manager',
+            'verify_quiescent', 'sync_engine_source', 'refresh_units', 'observe_scheduler', 'activate_deployment'])
         self.assertEqual(snapshot(self.h.deploy), before)
         self.assertFalse([c for c in self.h.calls() if c['tool'] == 'orbi'
                           and c['argv'][:1] in (['sync-engine-source'], ['install-units'])])

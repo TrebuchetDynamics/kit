@@ -1864,6 +1864,7 @@ case $3 in
         fi ;;
     status) ;;
     show) [[ $4 == HEAD:systemd/orbi@.service ]] && cat "$2/native-template" ;;
+    config) [[ $4 == --get && $5 == remote.origin.url ]] && echo "https://github.com/example/${{2##*/}}" ;;
     remote) echo https://github.com/orbi-build/orbi ;;
     *) exit 97 ;;
 esac
@@ -1873,22 +1874,27 @@ import json, os, pathlib, sys
 args = sys.argv[1:]
 with open(os.environ['FAKE_LOG'], 'a') as log:
     log.write('systemctl ' + ' '.join(args) + '\\n')
-if '--no-ask-password' not in args:
+if '--no-ask-password' in args:
+    args.remove('--no-ask-password')
+elif len(args) < 2 or args[0] != '--user' or 'kit-*.service' in args:
     sys.exit(0)  # ordinary Kit consumer restarts are a different path
 if any(a.startswith('--machine=') for a in args):
     sys.exit('Access denied')
 path = pathlib.Path(os.environ['FAKE_HOME']) / 'fleet.json'
 state = json.loads(path.read_text())
-manager, _, verb, *args = args
+manager, verb, *args = args
 units = state[manager]
-if verb == 'list-units':
-    assert {'--plain', '--no-legend', '--full'} <= set(args)
+if verb in ('list-units', 'list-unit-files'):
+    if verb == 'list-units':
+        assert {'--plain', '--no-legend', '--full'} <= set(args)
+    pattern = next((arg.removesuffix('*') for arg in args if arg.endswith('@*')), '')
     for n, u in units.items():
-        if '@.' not in n:
+        if not n.startswith(pattern):
+            continue
+        if verb == 'list-unit-files':
+            print(n, u.get('UnitFileState', 'static'), '-')
+        elif '@.' not in n:
             print(n, 'loaded', u['ActiveState'], 'running', 'An example unit description')
-elif verb == 'list-unit-files':
-    for n, u in units.items():
-        print(n, u.get('UnitFileState', 'static'), '-')
 elif verb == 'list-jobs':
     if 'working-queued.service' in units and not (path.parent / 'cancelled').exists():
         print('42 working-queued.service start waiting')
@@ -1898,9 +1904,24 @@ elif verb == 'cancel':
 elif verb == 'show':
     if args == ['-p', 'UnitPath', '--value']:
         print(path.parent / ('.unknown-config' if os.environ.get('UNKNOWN_UNIT_PATH') else '.config') / 'systemd/user')
+    elif '--value' in args:
+        prop = args[args.index('-p') + 1]
+        for name in (arg for arg in args if arg.endswith(('.timer', '.service'))):
+            print(units.get(name, {}).get(prop, 'inactive' if prop == 'ActiveState' else ''))
+    elif '-pId' in args:
+        for prop in (arg[2:] for arg in args if arg.startswith('-p')):
+            print(prop + '=' + units[args[-1]].get(prop, ''))
     else:
         for k, v in units[args[-1]].items():
             print(f'{k}={v}')
+elif verb == 'is-enabled':
+    enabled = units[args[-1]]['UnitFileState']
+    print(enabled)
+    sys.exit(int(enabled == 'disabled'))
+elif verb == 'daemon-reload':
+    for unit in units.values():
+        unit['NeedDaemonReload'] = 'no'
+    path.write_text(json.dumps(state))
 elif verb in ('disable', 'stop', 'start', 'enable'):
     unit = units[args[-1]]
     if ((verb == 'enable' and os.environ.get('FAIL_START') == args[-1]) or
@@ -1917,7 +1938,12 @@ elif verb in ('disable', 'stop', 'start', 'enable'):
     if verb == 'start':
         unit['ExecMainStartTimestampMonotonic'] = '2'
     if verb in ('enable', 'disable'):
+        if verb == 'disable' and '--no-reload' in args and unit['UnitFileState'] == 'enabled':
+            for loaded in units.values():
+                loaded['NeedDaemonReload'] = 'yes'
         unit['UnitFileState'] = 'enabled' if verb == 'enable' else 'disabled'
+    if verb == 'disable' and '--now' in args:
+        unit.update(ActiveState='inactive', SubState='dead')
     path.write_text(json.dumps(state))
 else:
     sys.exit(99)
@@ -2094,11 +2120,34 @@ Path.iterdir = iterdir
         self.assertIn('systemctl --user --no-ask-password start paused-worker.timer', calls)
 
     def test_refresh_leaves_a_deployment_the_owner_stopped_stopped(self):
-        receipt, state, head = self.orbi_fleet_fixture()
-        record = {'timestamp': '2026-11-29T17:40:15+00:00', 'action': 'stop', 'user': 'me',
-                  'result': 'stopped', 'argv': ['stop', '--json']}
-        (self.home / 'paused/lifecycle.log').write_text(json.dumps(record) + '\n')
-        config = (self.home / 'paused/orbi.toml').read_text()
+        receipt, state, _ = self.orbi_fleet_fixture()
+        paused = self.home / 'paused'
+        config_path = paused / 'orbi.toml'
+        config = config_path.read_text() + 'unit_name = "paused"\n'
+        config_path.write_text(config)
+        states = json.loads(state.read_text())
+        user = states['--user']
+        timer, service = 'orbi-paused@1.timer', 'orbi-paused@1.service'
+        for kind, name in (('timer', timer), ('service', service)):
+            unit = user.pop(f'paused-worker.{kind}')
+            fragment = Path(unit['FragmentPath']).rename(paused / 'units' / name)
+            fragment.write_text(fragment.read_text().replace('paused-worker.service', service)
+                                .replace(f' --config {config_path}', ''))
+            unit.update(Id=name, Names=name, FragmentPath=str(fragment))
+            user[name] = unit
+        bootstrap = self.home / '.local/bin/orbi'
+        user[service].update(ExecStart=f'{{ path={bootstrap} ; argv[]={bootstrap} ; }}',
+                             Environment=f'ORBI_CONFIG={config_path}', TriggeredBy=timer)
+        fragment = Path(user[service]['FragmentPath'])
+        fragment.write_text(fragment.read_text() + f'Environment="ORBI_CONFIG={config_path}"\n')
+        user[timer].update(Unit=service, Triggers=service, UnitFileState='enabled', ActiveState='active',
+                           SubState='waiting')
+        state.write_text(json.dumps(states))
+        result = subprocess.run([sys.executable, '-B', str(ROOT / 'skills/orbi/scripts/orbi_control.py'),
+                                 'stop', '--json', '--config', str(config_path)],
+                                env=self.env, cwd=paused, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout)['status'], 'stopped')
         result = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         fleet = next(r['orbi_fleet'] for r in map(json.loads, receipt.read_text().splitlines()) if r['item'] == 'orbi')
@@ -2107,9 +2156,16 @@ Path.iterdir = iterdir
         self.assertEqual((rows['paused']['status'], rows['paused']['engine_update']), ('kept_stopped', 'not_applied'))
         self.assertEqual(rows['working']['status'], 'started')
         self.assertEqual((self.home / 'paused/orbi.toml').read_text(), config)  # no new pin
-        self.assertFalse([c for c in self.calls('systemctl') if '--no-ask-password' in c
-                          and any(f' {v} paused-' in c for v in ('enable', 'start'))])
-        self.assertEqual(json.loads(state.read_text())['--user']['paused-worker.timer']['ActiveState'], 'inactive')
+        calls = self.calls('systemctl')
+        reload = 'systemctl --user daemon-reload'
+        self.assertEqual([c for c in calls if ' daemon-reload' in c], [reload])
+        timer_disabled = calls.index(f'systemctl --user disable --now --no-reload {timer}')
+        timer_read = calls.index(f'systemctl --user show -p ActiveState --value {timer}', timer_disabled)
+        self.assertLess(timer_read, calls.index(reload))
+        self.assertFalse([c for c in calls if any(f' {verb} {timer}' in c for verb in ('enable', 'start'))])
+        after = json.loads(state.read_text())['--user'][timer]
+        self.assertEqual((after['UnitFileState'], after['ActiveState'], after['NeedDaemonReload']),
+                         ('disabled', 'inactive', 'no'))
         self.assertIn('stopped by /orbi stop (left stopped)', result.stdout)
         self.assertIn('To start a stopped deployment again, run /orbi start in its repository.', result.stdout)
 
@@ -2420,6 +2476,8 @@ Path.stat = stat
         _, state, _ = self.orbi_fleet_fixture()
         states = json.loads(state.read_text())
         unit = next(name for name in states['--user'] if name.endswith('.timer'))
+        fragment = Path(states['--user'][unit]['FragmentPath'])
+        fragment.write_text(fragment.read_text().replace('[Timer]\n', '[Timer]\nOnBootSec=15min\n'))
         states['--user'][unit]['NeedDaemonReload'] = 'yes'
         state.write_text(json.dumps(states))
         original = state.read_bytes()

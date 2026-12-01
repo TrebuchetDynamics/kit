@@ -751,7 +751,12 @@ live qualification.
 2. Cancel queued starts for owned units only, after rechecking job identity.
 3. Stop owned non-idle workers with `systemctl --user stop <service>`, or let them
    finish naturally for explicit `update --wait`.
-4. Verify that every observed worker is inactive or failed and no target job remains.
+4. After verifying the timers are stopped and issuing any worker stops, reload
+   the user manager once if timers were disabled (before waiting with `--wait`).
+   Verify `NeedDaemonReload=no` for those timers. This clears the reload flag
+   left by removing enablement links without relaxing the installer's hold for
+   unreloaded unit-file changes.
+5. Verify that every observed worker is inactive or failed and no target job remains.
    `stop` then reports `stopped`; `update` can proceed to source sync.
 
 Unreadable state or unverified ownership refuses with `scheduler_unavailable`
