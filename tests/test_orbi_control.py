@@ -6655,6 +6655,7 @@ class FleetUpdateTests(unittest.TestCase):
                 self.assertEqual(len(doc['deployments']), 1)
                 row = doc['deployments'][0]
                 self.assertEqual(row['config'], str(a['config']))
+                self.assertEqual(row['deploy_home'], str(a['config'].parent.resolve()))
                 self.assertEqual(row['failed_step'], 'verify_discovery' if manager_error else 'resolve_release')
                 self.assertEqual(row['error']['code'], 'scheduler_unavailable' if manager_error else 'release_unverified')
                 self.assertFalse(row['error']['mutated'])
@@ -8807,3 +8808,52 @@ class ListJobsParserTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+
+class FlagTableTests(unittest.TestCase):
+    """ACTIONS[action]['applies'] decides which flags each action accepts."""
+
+    FLAGS = {'--repo-dir': ['--repo-dir', 'X'], '--config': ['--config', 'X'], '--dry-run': ['--dry-run'],
+             '--verbose': ['--verbose'], '--work': ['--work'], '--apply': ['--apply'], '--stop': ['--stop'],
+             '--wait': ['--wait'], '--wait-minutes': ['--wait-minutes', '5'], '--resume-setup': ['--resume-setup'],
+             '--harness': ['--harness', 'pi'], '--pi-providers': ['--pi-providers', 'p'],
+             '--pi-provider': ['--pi-provider', 'p'], '--pi-model': ['--pi-model', 'm'],
+             '--pi-thinking': ['--pi-thinking', 'low'], '--allow-metered': ['--allow-metered']}
+
+    def run_helper(self, argv):
+        with tempfile.TemporaryDirectory() as root:
+            env = {'HOME': root, 'PATH': '/nonexistent', 'XDG_DATA_HOME': f'{root}/share',
+                   'ORBI_UNIT_DIR': f'{root}/units'}
+            out = io.StringIO()
+            # An unsupported platform stops right after request validation: nothing is probed.
+            code = helper.main([*argv, '--json'], env=env, platform='freebsd', cwd=root,
+                               stdout=out, stderr=io.StringIO())
+        return code, json.loads(out.getvalue())
+
+    def test_every_flag_outside_applies_is_refused_before_any_probe(self):
+        listed = {name for entry in helper.ACTIONS.values() for name in entry['applies']}
+        self.assertLessEqual(listed - {'--json'}, set(self.FLAGS))
+        for action, entry in helper.ACTIONS.items():
+            if action == 'help':  # help binds nothing and ignores selectors
+                continue
+            base = ['set', 'x', 'slots', '1'] if action == 'set' else [action]
+            for flag, argv in self.FLAGS.items():
+                if flag in entry['applies']:
+                    continue
+                with self.subTest(action=action, flag=flag):
+                    code, doc = self.run_helper([*base, *argv])
+                    self.assertEqual(code, 2, doc)
+                    self.assertTrue(doc['error']['code'].startswith('invalid_'), doc)
+                    self.assertFalse(doc['error']['mutated'])
+
+    def test_flag_refusals_keep_their_error_codes(self):
+        for argv, code in ((['version', '--dry-run'], 'invalid_version_selection'),
+                           (['status', '--dry-run'], 'invalid_flag_selection'),
+                           (['set', 'x', 'slots', '1', '--dry-run'], 'invalid_set_selection'),
+                           (['set', 'x', 'slots', '1', '--config', 'c'], 'invalid_set_selection'),
+                           (['status', '--stop'], 'invalid_stop_selection'),
+                           (['stop', '--wait'], 'invalid_wait_selection'),
+                           (['update', '--harness', 'pi'], 'invalid_harness_selection')):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.run_helper(argv)[1]['error']['code'], code)
