@@ -1007,6 +1007,15 @@ fi'''
         self.assertEqual(verbose.returncode, 0, verbose.stdout + verbose.stderr)
         self.assertEqual(len(re.findall(r'(?m)^  Done in \d+\.\ds$', verbose.stdout)), 2, verbose.stdout)
 
+    def test_list_rows_wrap_under_the_description_column(self):
+        with patch.object(install_menu.shutil, 'get_terminal_size', return_value=os.terminal_size((80, 24))):
+            row = install_menu.list_row('orbi', 'available', 'word ' * 30)
+        lines = row.splitlines()
+        self.assertGreater(len(lines), 1)
+        self.assertTrue(lines[0].startswith('  orbi      available    word'))
+        self.assertTrue(all(len(line) <= 80 for line in lines), lines)
+        self.assertTrue(all(line.startswith(' ' * 25 + 'word') for line in lines[1:]), lines)
+
     def test_reminder_names_each_changed_host(self):
         self.assertEqual(install_menu.session_reminder(['Pi']),
                          'Start a new Pi session to use this Kit; sessions already open keep the old skills.')
@@ -1679,7 +1688,8 @@ exit 23
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertRegex(result.stdout, r'claude\s+skipped.*launcher target')
         self.assertIn('codex plugin add kit@kit-marketplace', self.calls('codex'))
-        self.assertRegex(self.install('--list').stdout, r'claude\s+unavailable.*launcher target')
+        # A long reason wraps under the description column; read the row as one line.
+        self.assertRegex(' '.join(self.install('--list').stdout.split()), r'claude unavailable .*launcher target')
 
     def test_an_explicit_stale_host_fails_without_stopping_other_components(self):
         self.fake('claude', f'#!/bin/sh\nexec {self.home}/missing-claude "$@"\n')
