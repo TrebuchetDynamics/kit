@@ -1246,19 +1246,17 @@ class FirstDeploymentTests(unittest.TestCase):
                 self.assertEqual(snapshot(self.h.home), before)
 
     def test_documented_public_setup_routes_have_the_delegated_fake_host_effects(self):
-        # Execute the helper argv named by the public instruction table. This proves
-        # the real delegated CLI boundary, not a host model's interpretation of it.
-        skill = (ROOT / 'skills/orbi/SKILL.md').read_text()
-        routes = dict(re.findall(r'\| `(setup[^`]*?)` \| `([^`]+)` \|', skill))
+        # Run the helper with the public arguments the skill passes through (`--public`).
+        # This proves the real delegated CLI boundary, not a host model's mapping.
         for index, public in enumerate(('setup', 'setup --dry-run',
                                         'setup --prepare-only',
                                         'setup --prepare-only --dry-run')):
             with self.subTest(public=public):
                 h = Harness(Path(self.tmp.name) / str(index))
-                argv = shlex.split(routes[public])
+                argv = shlex.split(public)
                 before = snapshot(h.home)
                 result = subprocess.run(
-                    [sys.executable, '-B', str(HELPER), *argv, '--repo-dir', str(h.repo),
+                    [sys.executable, '-B', str(HELPER), '--public', *argv, '--repo-dir', str(h.repo),
                      '--json', *self.options, '--harness', 'pi'], env=h.env,
                     capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
@@ -1290,8 +1288,7 @@ class FirstDeploymentTests(unittest.TestCase):
         # not a new protection probe in Kit's activation path.
         # https://docs.github.com/en/rest/branches/branches#get-a-branch
         # https://docs.github.com/en/rest/branches/branch-protection#get-branch-protection
-        routes = dict(re.findall(r'\| `(setup[^`]*?)` \| `([^`]+)` \|',
-                                 (ROOT / 'skills/orbi/SKILL.md').read_text()))
+        routes = {'setup': '--public setup'}
         branch = f'repos/{REPO}/branches/main'
         for state, protected, denied in (('protected', True, False),
                                          ('unprotected', False, False),
@@ -1388,8 +1385,7 @@ class FirstDeploymentTests(unittest.TestCase):
         self.assertNotIn('token expired', message)
 
     def test_public_setup_default_preserves_degraded_timer_failure_receipt(self):
-        routes = dict(re.findall(r'\| `(setup[^`]*?)` \| `([^`]+)` \|',
-                                 (ROOT / 'skills/orbi/SKILL.md').read_text()))
+        routes = {'setup': '--public setup'}
         prefix = helper.unit_prefix(helper.derive_unit_name(REPO))
         timer, service = f'{prefix}@1.timer', f'{prefix}@1.service'
         marker = self.h.root / 'installed'
@@ -1405,7 +1401,7 @@ class FirstDeploymentTests(unittest.TestCase):
                       'write': writes},
                      {'tool': 'systemctl', 'argv_contains': ['--user enable --now', timer],
                       'exit': 7}, *loaded)
-        # Real CLI process with the exact helper argv from public setup's table.
+        # Real CLI process with the public setup arguments the skill passes through.
         result = subprocess.run(
             [sys.executable, '-B', str(HELPER), *shlex.split(routes['setup']),
              '--repo-dir', str(self.h.repo), '--json', *self.options], env=self.h.env,
@@ -8496,12 +8492,8 @@ class InterfaceAndSkillTests(unittest.TestCase):
         for example in doc['examples']:
             words = shlex.split(example['command'])
             self.assertEqual(words.pop(0), '/orbi')
-            # Follow the canonical skill's public mapping, not helper setup semantics.
-            if words[0] == 'setup':
-                if '--prepare-only' in words:
-                    words.remove('--prepare-only')
-                else:
-                    words[0] = 'start'
+            # Apply the helper's own public mapping, not helper setup semantics.
+            words = helper.public_argv(words)
             args = helper.parse_args(words)
             self.assertIn(args.action, helper.ACTIONS)
             with mock.patch.dict(helper.ACTIONS[args.action], handler=lambda ctx, args: {}):
@@ -8628,16 +8620,12 @@ class InterfaceAndSkillTests(unittest.TestCase):
         skill = (ROOT / 'skills/orbi/SKILL.md').read_text()
         # This is an instruction contract, not a second executable router or proof
         # of model adherence. The fake-host start/setup tests prove delegated effects.
-        for public, action in (
-                ('setup', 'start'),
-                ('setup --dry-run', 'start --dry-run'),
-                ('setup --prepare-only', 'setup'),
-                ('setup --prepare-only --dry-run', 'setup --dry-run'),
-                ('setup --prepare-only --resume-setup', 'setup --resume-setup')):
-            self.assertIn(f'| `{public}` | `{action}` |', skill)
-        for rule in ('Reject `setup --resume-setup` before invoking the helper',
-                     '`setup --prepare-only --resume-setup`',
-                     'Remove only `--prepare-only`',
+        # The helper owns the mapping (`--public`, PublicArgumentTests); the skill passes
+        # the public arguments through unchanged.
+        self.assertIn('scripts/orbi_control.py --public <arguments>', skill)
+        self.assertNotIn('| `setup` | `start` |', skill)
+        for rule in ('`setup --resume-setup` without `--prepare-only`',
+                     'Direct Python helper `setup` (without `--public`) remains non-activating',
                      'Do not silently fall back to preparation',
                      'Public `setup` has the same authority as `start`'):
             self.assertIn(rule, skill)
@@ -8807,3 +8795,63 @@ class ListJobsParserTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+
+class PublicArgumentTests(unittest.TestCase):
+    """`--public` applies the /orbi skill's argument mapping inside the helper."""
+
+    def run_public(self, *argv):
+        with tempfile.TemporaryDirectory() as root:
+            env = {'HOME': root, 'PATH': '/nonexistent', 'XDG_DATA_HOME': f'{root}/share',
+                   'ORBI_UNIT_DIR': f'{root}/units'}
+            out = io.StringIO()
+            # An unsupported platform stops after validation, so the receipt names the
+            # action the helper would run without probing anything.
+            code = helper.main(['--public', *argv, '--json'], env=env, platform='freebsd', cwd=root,
+                               stdout=out, stderr=io.StringIO())
+        return code, json.loads(out.getvalue())
+
+    def test_each_public_mapping_row_runs_its_helper_action(self):
+        rows = ((['setup'], 'start'),
+                (['setup', '--dry-run'], 'start'),
+                (['setup', '--prepare-only'], 'setup'),
+                (['setup', '--prepare-only', '--dry-run'], 'setup'),
+                (['--dry-run', 'setup', '--prepare-only'], 'setup'),
+                (['status', 'all', '--work'], 'status'),
+                (['update', 'all', '--dry-run'], 'update'),
+                (['set', 'kit', 'slots', '2'], 'set'),
+                (['start', '--config', 'setup'], 'start'))
+        for argv, action in rows:
+            with self.subTest(argv=argv):
+                code, doc = self.run_public(*argv)
+                self.assertEqual(doc['action'], action, doc)
+                self.assertEqual(doc['error']['code'], 'unsupported_platform', doc)
+
+    def test_public_resume_needs_prepare_only_and_runs_helper_setup_resume(self):
+        selectors = ['--config', '/x/orbi.toml', '--pi-providers', 'p.json', '--pi-provider', 'p',
+                     '--pi-model', 'm']
+        code, doc = self.run_public('setup', '--resume-setup', *selectors, '--dry-run')
+        self.assertEqual((code, doc['error']['code']), (2, 'invalid_resume_selection'), doc)
+        self.assertIn('setup --prepare-only --resume-setup --config /x/orbi.toml', doc['error']['fix'])
+        self.assertIn('--dry-run', doc['error']['fix'])
+        code, doc = self.run_public('setup', '--prepare-only', '--resume-setup', *selectors)
+        self.assertEqual(doc['action'], 'setup', doc)
+        self.assertNotEqual(doc['error']['code'], 'invalid_resume_selection', doc)
+
+    def test_prepare_only_belongs_to_public_setup(self):
+        for argv in (['start', '--prepare-only'], ['update', '--prepare-only']):
+            with self.subTest(argv=argv):
+                code, doc = self.run_public(*argv)
+                self.assertEqual((code, doc['error']['code']), (2, 'invalid_prepare_only_selection'), doc)
+        out = io.StringIO()
+        with self.assertRaises(SystemExit):  # direct helper syntax has no --prepare-only
+            with contextlib.redirect_stderr(io.StringIO()):
+                helper.main(['setup', '--prepare-only'], env={}, platform='freebsd', stdout=out)
+
+    def test_direct_helper_setup_stays_non_activating(self):
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as root:
+            helper.main(['setup', '--json'], env={'HOME': root}, platform='freebsd', cwd=root,
+                        stdout=out, stderr=io.StringIO())
+        self.assertEqual(json.loads(out.getvalue())['action'], 'setup')
