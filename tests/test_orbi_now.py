@@ -47,8 +47,10 @@ elif args[:2] == ['issue', 'comment']:
 elif args[0] == 'api' and '/contents/' in args[-1]:
     path = args[-1].split('/contents/', 1)[1]
     if state.get('policy_error'):
+        save()
         sys.exit('gh: API rate limit exceeded (HTTP 403)')
     if path not in state.get('policies', {}):
+        save()
         sys.exit('gh: Not Found (HTTP 404)')
     print(state['policies'][path])
 elif args[0] == 'api' and '/pulls' in ' '.join(args):
@@ -348,6 +350,26 @@ class OrbiNowTests(unittest.TestCase):
         self.assertIn(['issue', 'list', '--repo', REPO, '--state', 'open', '--label', 'ai-ready',
                        '--milestone', 'v2', '--limit', '200', '--json',
                        'number,title,url,state,labels,blockedBy,createdAt,milestone,body'], self.state()['calls'])
+
+    def test_pick_and_claim_ignore_the_host_dispatch_label_without_repository_policy(self):
+        config = Path(self.tmp.name) / 'orbi.toml'
+        config.write_text('source_repos = ["example/demo"]\nbase_branch = "stable"\n'
+                          'active_milestone = "v2"\ndispatch_label = "orbi-queue"\n')
+        state = self.state()
+        state['issues'][0]['milestone'] = {'title': 'v2'}
+        state['issues'][4]['labels'] = [{'name': 'orbi-queue'}, {'name': 'p0'}]
+        state['issues'][4]['milestone'] = {'title': 'v2'}
+        self.write(state)
+        code, doc = self.run_helper('--config', str(config), 'pick')
+        self.assertEqual((code, doc.get('status'), doc.get('issue')), (0, 'ready', 1), doc)
+        self.assertIn(['issue', 'list', '--repo', REPO, '--state', 'open', '--label', 'ai-ready',
+                       '--milestone', 'v2', '--limit', '200', '--json',
+                       'number,title,url,state,labels,blockedBy,createdAt,milestone,body'], self.state()['calls'])
+        self.assertEqual([call[-1] for call in self.state()['calls'] if call[0] == 'api'],
+                         [f'repos/{REPO}/contents/.github/orbi.toml'])
+        code, doc = self.run_helper('--config', str(config), 'claim', '1')
+        self.assertEqual((code, doc.get('status'), doc.get('base')), (0, 'claimed', 'stable'), doc)
+        self.assertEqual(self.labels(1), {'ai-in-progress'})
 
     def test_pick_and_claim_skip_an_issue_orbi_routes_to_an_external_pr(self):
         state = self.state()

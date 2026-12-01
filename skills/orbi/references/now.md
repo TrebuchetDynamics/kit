@@ -33,10 +33,12 @@ stop the loop at any time; finish or release the current issue first.
 ## Steps
 
 Run the helper as `python3 -B <this-skill>/scripts/orbi_now.py [--repo OWNER/NAME] [--config PATH] --json ACTION`.
-Without `--repo` it uses the `origin` of the current checkout. It follows the
-deployment's `base_branch`, `active_milestone` and queue label (`dispatch_label`),
-from the installed config whose `source_repos` names the repository (or
-`--config`) and the repository's `.github/orbi.toml`, as Orbi does.
+Without `--repo` it uses the `origin` of the current checkout. For `base_branch`
+and `active_milestone`, repository policy overrides the installed config whose
+`source_repos` names the repository (or `--config`). Only repository policy sets
+`dispatch_label`: use the repository's `.github/orbi.toml` (or its configured
+repository policy path). An absent policy or key defaults to `ai-ready`;
+a `dispatch_label` in the host `orbi.toml` is ignored.
 
 Repeat steps 1–6 for one issue at a time. Keep a list of the issues this run
 released and pass it to `pick --skip`.

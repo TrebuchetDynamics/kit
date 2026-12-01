@@ -84,9 +84,10 @@ def gh_json(*args):
 
 
 def deployment_config(repo, path=None):
-    """The Orbi deployment settings this session must follow: base branch,
-    active milestone and queue label. Read --config, or the one installed
-    deployment config whose source_repos names this repository."""
+    """Follow the deployment's base branch and milestone unless repository policy overrides them.
+
+    The queue label comes only from repository policy, never the host config.
+    """
     if path:
         candidates = [Path(path)]
     else:
@@ -109,10 +110,11 @@ def deployment_config(repo, path=None):
         except (OSError, tomllib.TOMLDecodeError) as error:
             raise NowError(f'cannot read {candidates[0]}: {error}', 'fix the config or pass --config PATH')
         data.setdefault('base_branch', 'main')  # Orbi's default when the config omits it
-    # The repository's policy file wins per key, as in Orbi (repo_config.py).
-    data = {**data, **repository_policy(repo, policy_path(data, repo))}
-    return {'config': str(candidates[0]) if candidates else None, 'base': data.get('base_branch'),
-            'milestone': data.get('active_milestone'), 'label': data.get('dispatch_label') or READY}
+    policy = repository_policy(repo, policy_path(data, repo))
+    return {'config': str(candidates[0]) if candidates else None,
+            'base': policy.get('base_branch', data.get('base_branch')),
+            'milestone': policy.get('active_milestone', data.get('active_milestone')),
+            'label': policy.get('dispatch_label') or READY}
 
 
 def policy_path(config, repo):
