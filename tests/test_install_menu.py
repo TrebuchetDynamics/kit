@@ -2264,6 +2264,11 @@ Path.stat = stat
             ['paused', 'started', '(updated),', '1', 'slot'],
             ['working', 'started', '(up', 'to', 'date),', '1', 'slot'],
         ])
+        # Each deployment whose release is applied is named once, in order, while the fleet updates.
+        updating = re.findall(r'(?m)^  updating (\S+) \((\d+)/(\d+)\)$', stage)
+        self.assertEqual([n for _, n, _ in updating], [str(i) for i in range(1, len(updating) + 1)], stage)
+        self.assertEqual({total for _, _, total in updating}, {'4'}, stage)
+        self.assertEqual(sorted(name for name, _, _ in updating), ['mobile-app', 'paused', 'web-app', 'working'])
         self.assertNotIn('orbi.toml', stage)
         self.assertNotIn('completed:', stage)
         self.assertNotIn('verify_scheduling', stage)

@@ -2326,7 +2326,20 @@ def _install(all_items, chosen, dry_run=False, output=None, mode='install',
         except OSError as exc:
             output.line(f'  Could not save intermediate Orbi receipt: {exc}')
 
-    orbi_progress = report_orbi_progress if report and os.environ.get('KIT_INSTALL_ORBI_PROGRESS') == '1' else None
+    save_orbi_progress = report and os.environ.get('KIT_INSTALL_ORBI_PROGRESS') == '1'
+    announced = set()
+
+    def orbi_progress(fleet):
+        # A fleet update can take minutes: name each deployment as its release is applied.
+        current = fleet.get('error') or {}
+        config = current.get('config')
+        if output.verbosity and current.get('step') == 'apply_release' and config and config not in announced:
+            announced.add(config)
+            rows = [row for row in fleet.get('deployments', []) if row.get('status') != 'kept_stopped']
+            name = next((row['repo'].rsplit('/', 1)[-1] for row in rows if row.get('config') == config), config)
+            output.line(f'  updating {name} ({len(announced)}/{len(rows) or len(announced)})')
+        if save_orbi_progress:
+            report_orbi_progress(fleet)
 
     def pending_key(key):
         # Only Pi infers a consumer from the settings profile as well as paths.
