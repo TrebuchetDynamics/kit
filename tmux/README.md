@@ -36,7 +36,15 @@ see the [accepted rules and manual cleanup command](../docs/installation.md#full
 The separate installer below is unchanged: its timestamp backups can still collect
 beside `tx` on `PATH`; it does not use the suite installer's five-backup retention.
 
-From this directory:
+Without a checkout, one line downloads Kit's `tmux/` folder and runs its installer:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/TrebuchetDynamics/kit/main/tx-install.sh | sh
+```
+
+Pass installer arguments with `sh -s --`, for example `... | sh -s -- --print-paths`.
+`KIT_REF` picks another branch or tag. From the repository root, `./tx-install.sh`
+runs the local copy. From this directory:
 
 ```sh
 ./install.sh

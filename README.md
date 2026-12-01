@@ -109,6 +109,18 @@ before the first run:
 
 See [everything `install.sh` does](docs/installation.md#everything-installsh-does).
 
+### Only `tx`: `tx-install.sh`
+
+To install just the [`tx` tmux launcher](tmux/README.md), its completions, tmux
+config and helpers, without a checkout:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/TrebuchetDynamics/kit/main/tx-install.sh | sh
+```
+
+From a checkout, run `./tx-install.sh`. It replaces an existing `~/.tmux.conf` and
+helpers and keeps `.bak.<timestamp>` backups; `./install.sh --only tx` keeps them.
+
 ## First use in your project
 
 Open **your project**, not this checkout, and ask one planning question:
