@@ -36,30 +36,14 @@ call and completion live in its own section below; these steps apply to all of t
 
 1. **Resolve intent.** `/orbi [status|version|setup|start|update|stop|prune|help]`
    and `/orbi set DEPLOYMENT ...` use
-   `python3 -B <this-skill>/scripts/orbi_control.py` with the mapping below on **every host**.
-   These are public skill arguments, not direct Python helper syntax; all unlisted
-   actions pass through unchanged.
-
-   | Public skill arguments | Helper arguments |
-   | --- | --- |
-   | `status all [--work] [--verbose\|--json]` | `status all [--work] [--verbose\|--json]` |
-   | `update all [--wait-minutes MINUTES] [--dry-run] [--json]` | Pass through unchanged |
-   | `set DEPLOYMENT slots N` | Pass through unchanged |
-   | `set DEPLOYMENT model PROVIDER/MODEL [THINKING] [--allow-metered]` | Pass through unchanged |
-   | `setup` | `start` |
-   | `setup --dry-run` | `start --dry-run` |
-   | `setup --prepare-only` | `setup` |
-   | `setup --prepare-only --dry-run` | `setup --dry-run` |
-   | `setup --prepare-only --resume-setup` | `setup --resume-setup` |
-
-   Remove only `--prepare-only` for public setup; preserve all other supported
-   arguments literally, regardless of flag order. Never add `--allow-metered` on the
-   operator's behalf. `--prepare-only` is public
-   setup-only: reject it on other actions, never forward it to the helper.
-   Reject `setup --resume-setup` before invoking the helper unless `--prepare-only`
-   is explicit; give the corrected `setup --prepare-only --resume-setup` command
-   retaining the supplied config/provider arguments and dry-run. Direct Python
-   helper `setup` remains non-activating for automation and recovery.
+   `python3 -B <this-skill>/scripts/orbi_control.py --public <arguments>` on **every host**,
+   with the public arguments unchanged. `--public` makes the helper apply the public
+   mapping itself: `setup` runs helper `start`, `setup --prepare-only` runs the
+   non-activating helper `setup`, `--prepare-only` on another action and
+   `setup --resume-setup` without `--prepare-only` are refused before any read with
+   the corrected command. Never add `--allow-metered` on the operator's behalf.
+   Direct Python helper `setup` (without `--public`) remains non-activating for
+   automation and recovery.
 
    Bare `/orbi` means `status`. **Help first.** For help requests, run only help.
    For lifecycle commands, go directly to the requested action.

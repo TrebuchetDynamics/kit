@@ -6878,10 +6878,10 @@ def command_help(ctx, args):
             'install.sh keeps a deployment stopped with /orbi stop stopped. '
             'Require verified unit and file ownership, a validated release pin and a passing orbi check. '
             'Do not start if validation fails or is unknown. No separate approval is required.',
-            'Public skill syntax: /orbi setup starts by default (maps to helper start). /orbi setup --prepare-only '
-            'maps to non-activating helper setup. The skill consumes --prepare-only; it is not a Python flag. '
-            'Public setup --resume-setup requires --prepare-only; otherwise reject before invocation and '
-            'show setup --prepare-only --resume-setup with the original arguments. '
+            'Public skill syntax: run the helper with --public and the /orbi arguments unchanged. /orbi setup '
+            'starts by default (helper start); /orbi setup --prepare-only is the non-activating helper setup. '
+            '--prepare-only is accepted only with --public setup. Public setup --resume-setup requires '
+            '--prepare-only; otherwise it is refused before any read with the corrected command. '
             'Default setup --dry-run previews start; prepare-only --dry-run previews preparation only.',
             'Direct Python helper syntax: setup prepares without scheduling. New preparation defaults to Pi-Bolt; --harness pi '
             'selects stock Pi. Existing selections stay unchanged. A missing binary is a prerequisite, '
@@ -7208,8 +7208,9 @@ def parse_args(argv):
         prog='orbi_control.py', allow_abbrev=False,
         usage=action_usage() + ' [-h]',
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        description='Direct Python helper syntax (setup is non-activating). Public /orbi setup maps to start; '
-                    '/orbi setup --prepare-only maps to helper setup.\nOrbi lifecycle controls:\n'
+        description='Direct Python helper syntax (setup is non-activating). With --public, the /orbi skill '
+                    'arguments are mapped first: setup runs start; setup --prepare-only runs helper setup.'
+                    '\nOrbi lifecycle controls:\n'
                     + '\n'.join(f"{name} [{entry['mutates']}]: {entry['effect']}"
                                 for name, entry in ACTIONS.items())
                     + ' Default: status. Linux mutates; macOS also supports status/version; '
@@ -7254,8 +7255,57 @@ def parse_args(argv):
     return args
 
 
+# Helper options that take a value: their value is never the action.
+VALUE_OPTIONS = frozenset({'--repo-dir', '--config', '--wait-minutes', '--harness', '--pi-providers',
+                           '--pi-provider', '--pi-model', '--pi-thinking'})
+
+
+def public_argv(argv):
+    """Map `/orbi` public arguments to helper arguments: public `setup` activates
+    (helper `start`); `setup --prepare-only` is the non-activating helper `setup`."""
+    argv = list(argv)
+    position, index = None, 0
+    while index < len(argv):
+        token = argv[index]
+        if token in VALUE_OPTIONS:
+            index += 2
+            continue
+        if not token.startswith('-'):
+            position = index
+            break
+        index += 1
+    action = argv[position] if position is not None else 'status'
+    prepare_only = '--prepare-only' in argv
+    if prepare_only and action != 'setup':
+        raise ControlError('invalid_prepare_only_selection', '--prepare-only applies only to public setup',
+                           fix='omit --prepare-only, or use /orbi setup --prepare-only', exit_code=2)
+    if action != 'setup':
+        return argv
+    rest = [token for token in argv if token != '--prepare-only']
+    if prepare_only:
+        return rest
+    if '--resume-setup' in rest:
+        options = [token for i, token in enumerate(rest) if i != position]
+        corrected = ' '.join(shlex.quote(token) for token in ['setup', '--prepare-only', *options])
+        raise ControlError('invalid_resume_selection',
+                           'public setup --resume-setup requires --prepare-only',
+                           fix=f'use /orbi {corrected}', exit_code=2)
+    rest[position] = 'start'
+    return rest
+
+
 def main(argv=None, *, env=None, platform=None, cwd=None, stdout=None, stderr=None):
-    args = parse_args(sys.argv[1:] if argv is None else argv)
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if '--public' in argv:
+        argv.remove('--public')
+        try:
+            argv = public_argv(argv)
+        except ControlError as exc:
+            # Refused before any read: nothing is bound, probed or changed.
+            render_error(Context(env={}, platform=platform, cwd='.', stdout=stdout, stderr=stderr),
+                         'setup' if 'setup' in argv else 'help', exc, '--json' in argv)
+            return exc.exit_code
+    args = parse_args(argv)
     # Help binds nothing, including the caller's environment and working directory.
     ctx = Context(env={} if args.action == 'help' else env, platform=platform,
                   cwd='.' if args.action == 'help' else cwd, stdout=stdout, stderr=stderr)
