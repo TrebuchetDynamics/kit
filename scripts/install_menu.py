@@ -59,6 +59,7 @@ import shlex
 import stat
 import subprocess
 import sys
+import textwrap
 import tempfile
 import time
 import tomllib
@@ -1339,7 +1340,8 @@ def orbi_fleet_details(receipt, *, verbose=False):
 
 def orbi_item(output=None):
     return Item('orbi', 'Orbi host deployment refresh / CLI bootstrap',
-                note='stop, update and restart verified local Linux deployments, including paused ones (not ones /orbi stop stopped); --skip orbi opts out',
+                note='stops, updates and restarts verified local Linux deployments, paused ones included; '
+                     'deployments stopped by /orbi stop stay stopped; --skip orbi opts out',
                 missing='unsupported Orbi platform: Windows' if platform.system() == 'Windows' else '',
                 steps=[Step('verify local managers and ownership; stop deployments without natural drain, '
                             'pin and validate the newest official stable release, then restart scheduling '
@@ -2568,6 +2570,16 @@ def _install(all_items, chosen, dry_run=False, output=None, mode='install',
 HOST_NAMES = {'claude': 'Claude Code', 'codex': 'Codex', 'pi': 'Pi', 'pi-bolt': 'Pi'}
 
 
+LIST_INDENT = 25  # two spaces, the 9-column key, a space and the 12-column status and a space
+
+
+def list_row(key, status, text):
+    """One --list row, wrapped at the terminal width (at most 100) under the description column."""
+    width = max(60, min(shutil.get_terminal_size((100, 24)).columns, 100))
+    lines = textwrap.wrap(text, width - LIST_INDENT, break_on_hyphens=False, break_long_words=False) or ['']
+    return f'  {key:<9} {status:<12} ' + ('\n' + ' ' * LIST_INDENT).join(lines)
+
+
 def session_reminder(hosts):
     """Tell the user which hosts need a new session to load the updated skills."""
     if len(hosts) == 1:
@@ -2885,9 +2897,9 @@ def run_suite(args, parser, output, lock=None, argv=None):
     all_items = items(output, mode=args.command)
     if args.list:
         for item in all_items:
-            output.line(f"  {item.key:<9} {'available' if item.available else 'unavailable':<12} {item.label}"
-                  + (f' ({describe(item)})' if describe(item) else ''),
-                        'installed' if item.available else 'skipped')
+            status = 'available' if item.available else 'unavailable'
+            text = item.label + (f' ({describe(item)})' if describe(item) else '')
+            output.line(list_row(item.key, status, text), 'installed' if item.available else 'skipped')
         return 0
     chosen = {i.key for i in all_items if i.available}
     if args.only:
