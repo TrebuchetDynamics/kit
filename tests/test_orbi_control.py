@@ -4776,6 +4776,29 @@ class HostStatusTests(unittest.TestCase):
                                  in proc.stdout, not failure)
                 self.assertNotIn(SECRET, proc.stdout + proc.stderr)
 
+    def test_github_work_cli_uses_deployment_dispatch_label(self):
+        config = self.h.add_deployment_a()['config']
+        original = config.read_text()
+        unit = 'orbi-a@1.service'
+        for label, query in (('orbi-queue', 'label:orbi-queue,ai-fix-needed'),
+                             ('orbi queue', 'label:"orbi queue",ai-fix-needed')):
+            with self.subTest(label=label):
+                config.write_text(original + f'dispatch_label = "{label}"\n')
+                self.h.clear_calls()
+                self.h.rules(*self.lists('--user', [self.unit(unit, 'active')]), *self.lists('--system'),
+                             self.detail('--user', unit, FragmentPath=self.h.unit_dir / 'orbi-a@.service'),
+                             {'tool': 'gh', 'argv_contains': ['issue', 'list', 'other/repo-a', query],
+                              'stdout': '[{"number":41}]'})
+                proc = subprocess.run([sys.executable, '-B', str(HELPER), 'status', 'all', '--work'],
+                                      cwd=self.cwd, env=self.h.env, capture_output=True, text=True, timeout=30)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertIn('other/repo-a slots=1/2', proc.stdout)
+                self.assertIn('work=1', proc.stdout)
+                self.assertNotIn('no work:', proc.stdout)
+                searches = [call['argv'] for call in self.h.calls()
+                            if call['tool'] == 'gh' and call['argv'][:2] == ['issue', 'list']]
+                self.assertEqual([argv[argv.index('--search') + 1] for argv in searches], [query])
+
     def test_template_config_specifier_is_only_resolved_for_the_instance(self):
         config = self.h.root / 'worker-17' / 'native.toml'
         config.parent.mkdir()
@@ -5995,6 +6018,30 @@ class PendingStatusTests(unittest.TestCase):
         self.assertEqual([i['number'] for i in queue['pending']['active_owned']], [4, 6])
         self.assertEqual([i['number'] for i in queue['pending']['unknown']], [5, 7])
         self.assertEqual(queue['state'], 'partial')
+        self.assert_reads_only()
+
+    def test_pending_uses_deployment_dispatch_label(self):
+        (self.h.repo / 'orbi.toml').write_text(f'source_repos = ["{REPO}"]\n'
+                                              'dispatch_label = "orbi-queue"\n')
+        self.rules([self.issue(1, ['orbi-queue']), self.issue(2, ['ai-ready']),
+                    self.issue(3, ['orbi-queue', 'ai-paused'])])
+        for platform in ('linux', 'darwin'):
+            with self.subTest(platform=platform):
+                if platform == 'linux':
+                    proc = subprocess.run([sys.executable, '-B', str(HELPER), 'status', '--json'],
+                                          cwd=self.h.repo, env=self.h.env, capture_output=True,
+                                          text=True, timeout=30)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    doc = json.loads(proc.stdout)
+                else:
+                    code, doc, err = self.h.run('status', platform=platform)
+                    self.assertEqual(code, 0, err)
+                queue = doc['queue']
+                self.assertEqual(queue['ready'], ['#1 Issue 1'])
+                self.assertEqual([item['number'] for item in queue['pending']['ready']], [1])
+                self.assertIn('orbi-queue', queue['pending']['ready'][0]['reason'])
+                self.assertEqual([item['number'] for item in queue['pending']['unknown']], [2])
+                self.assertEqual([item['number'] for item in queue['pending']['planning_paused']], [3])
         self.assert_reads_only()
 
     def test_pagination_filters_closed_and_pr_nodes_and_discloses_failure(self):

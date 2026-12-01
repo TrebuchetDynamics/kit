@@ -96,6 +96,7 @@ MAX_INSTANCES = 5
 NODE_FLOOR = (22, 19)
 PROBE_TIMEOUT = 20
 HOST_WORK_LIMIT = 1000  # GitHub search result ceiling
+DEFAULT_DISPATCH_LABEL = 'ai-ready'
 MUTATION_TIMEOUT = 600
 CHECK_TIMEOUT = 300
 START_JOB_TYPES = frozenset({'start', 'restart', 'reload-or-start'})
@@ -147,6 +148,10 @@ class Deployment:
     @property
     def prefix(self) -> str:
         return unit_prefix(self.unit_name)
+
+    @property
+    def dispatch_label(self) -> str:
+        return self.data.get('dispatch_label') or DEFAULT_DISPATCH_LABEL
 
     @property
     def env_path(self) -> Path:
@@ -292,7 +297,7 @@ def deployment_from(config_path, data=None):
     path = checked_path(config_path, 'config')
     data = read_toml(path) if data is None else data
     for key in ('deploy_home', 'repo_dir', 'pi_providers', 'pi_provider', 'pi_model',
-                'pi_thinking', 'git_transport', 'engine_source_track'):
+                'pi_thinking', 'git_transport', 'engine_source_track', 'dispatch_label'):
         if key in data and not isinstance(data[key], str):
             raise ControlError('config_invalid', f'{path} has a non-string {key}',
                                fix='repair the native config deliberately; preserve recovery inputs',
@@ -1755,7 +1760,7 @@ def github_read(ctx, argv):
         return None
 
 
-def pending_classification(issue):
+def pending_classification(issue, dispatch_label):
     labels = {node['name'] for node in issue['labels']['nodes']}
     owners = [node['login'] for node in issue['assignees']['nodes']]
     deps = [node for node in issue['blockedBy']['nodes'] if node['state'] == 'OPEN']
@@ -1781,8 +1786,8 @@ def pending_classification(issue):
     elif deps:
         group, reason, action = ('native_dependency', 'open native blockedBy prerequisite',
                                 'Follow the linked prerequisites to verified completion; issue ordering is not a dependency.')
-    elif 'ai-ready' in labels and not incomplete:
-        group, reason, action = ('ready', 'ai-ready with no observed ownership, hold or open native prerequisite',
+    elif dispatch_label in labels and not incomplete:
+        group, reason, action = ('ready', f'{dispatch_label} with no observed ownership, hold or open native prerequisite',
                                 'Ready is not pickup: inspect scheduler/owner evidence and existing pauses; '
                                 'only separately authorized /orbi start may activate scheduling.')
     else:
@@ -1792,7 +1797,8 @@ def pending_classification(issue):
     return group, item, incomplete
 
 
-def queue_evidence(ctx, repo):
+def queue_evidence(ctx, repo, target=None):
+    dispatch_label = target.dispatch_label if target else DEFAULT_DISPATCH_LABEL
     issues, gaps, cursor, seen_cursors = {}, [], None, set()
     pages = 0
     listing_complete = False
@@ -1817,7 +1823,7 @@ def queue_evidence(ctx, repo):
                 # Validate the contract before retaining a row as evidence.
                 if not isinstance(issue['number'], int):
                     raise ValueError
-                pending_classification(issue)
+                pending_classification(issue, dispatch_label)
                 issues[issue['number']] = issue
             pages += 1
             if not info['hasNextPage']:
@@ -1838,7 +1844,7 @@ def queue_evidence(ctx, repo):
                                    'planning_paused', 'epic', 'ready', 'unknown')}
     details_left, pr_cache = QUEUE_DETAIL_LIMIT, {}
     # Prioritize blockers for the bounded detail budget, retaining list order within groups.
-    classified = [pending_classification(issue) for issue in issues.values()]
+    classified = [pending_classification(issue, dispatch_label) for issue in issues.values()]
     classified.sort(key=lambda row: list(groups).index(row[0]))
     for group, item, incomplete in classified:
         groups[group].append(item)
@@ -2251,7 +2257,7 @@ def deployment_worktree_usage(ctx, target):
 
 def status_linux(ctx, repo, explicit_config):
     target = select_target(ctx, repo, explicit_config)
-    queue = queue_evidence(ctx, repo)
+    queue = queue_evidence(ctx, repo, target)
     if target is None:
         return {'action': 'status', 'platform': 'linux', 'repo': repo.full,
                 'repo_dir': str(repo.path),
@@ -2328,7 +2334,7 @@ def activity_darwin(ctx, target):
 
 def status_darwin(ctx, repo, explicit_config):
     target = select_target(ctx, repo, explicit_config)
-    queue = queue_evidence(ctx, repo)
+    queue = queue_evidence(ctx, repo, target)
     if target is None:
         return {'action': 'status', 'platform': 'darwin', 'repo': repo.full,
                 'repo_dir': str(repo.path),
@@ -6610,12 +6616,15 @@ def github_budget(ctx):
     return budget
 
 
-def host_work_count(ctx, repo):
+def host_work_count(ctx, repo, dispatch_labels):
     if not re.fullmatch(r'[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+', repo):
         return None
     # --label filters are ANDed. The comma in the search qualifier means OR.
+    labels = sorted(dispatch_labels - {'ai-fix-needed'}) + ['ai-fix-needed']
+    label_query = ','.join(label if re.fullmatch(r'[\w-]+', label) else json.dumps(label, ensure_ascii=False)
+                           for label in labels)
     issues = github_read(ctx, ['issue', 'list', '--repo', repo, '--state', 'open',
-                               '--search', 'label:ai-ready,ai-fix-needed',
+                               '--search', 'label:' + label_query,
                                '--limit', str(HOST_WORK_LIMIT), '--json', 'number'])
     if isinstance(issues, list) and all(isinstance(issue, dict) and
                                         type(issue.get('number')) is int and issue['number'] > 0
@@ -6771,10 +6780,15 @@ def command_status_all(ctx, *, work):
     document, deployments = host_status_snapshot(ctx)
     if work:
         rows = document['rows']
-        repos = sorted({repo for item in deployments.values() for repo in item.get('repos', [])})
         # GitHub repo names are case-insensitive; retain the config spelling in the receipt.
-        repo_counts = {repo: host_work_count(ctx, repo) for repo in sorted({repo.lower() for repo in repos})}
-        counts = {repo: repo_counts[repo.lower()] for repo in repos}
+        repos, labels_by_repo = set(), {}
+        for item in deployments.values():
+            if target := item.get('target'):
+                for repo in target.source_repos:
+                    repos.add(repo)
+                    labels_by_repo.setdefault(repo.lower(), set()).add(target.dispatch_label)
+        repo_counts = {repo: host_work_count(ctx, repo, labels_by_repo[repo]) for repo in sorted(labels_by_repo)}
+        counts = {repo: repo_counts[repo.lower()] for repo in sorted(repos)}
         scheduled_or_busy = {row['binding']['config'] for row in rows if row['kind'] == 'runner'
                              and (row['scheduler'] in ACTIVE_STATES or any(
                                  timer['state'] in ACTIVE_STATES for timer in row.get('timers', {}).values()))}
@@ -6830,7 +6844,7 @@ def command_help(ctx, args):
         '--dry-run': 'preview without locking, writing, installing or activating',
         '--json': 'print one JSON document',
         '--verbose': 'status all only: print per-unit rows and full coverage details in text',
-        '--work': 'status all only: count open ai-ready or ai-fix-needed issues per repo and suggest where to cut idle capacity',
+        '--work': 'status all only: count open issues with a deployment queue label (default ai-ready) or ai-fix-needed per repo and suggest where to cut idle capacity',
         '--stop': 'update only: compatibility opt-out: quiesce, update and leave stopped',
         '--wait': f'update only: wait up to {UPDATE_WAIT_MINUTES} minutes for workers to finish; leave paused on timeout',
         '--wait-minutes': f'update all only: shared drain deadline in minutes (default: {FLEET_UPDATE_WAIT_MINUTES})',
@@ -7191,7 +7205,8 @@ def parse_args(argv):
                         help='show the plan without locking, writing, installing or activating')
     parser.add_argument('--json', action='store_true', help='print one JSON document')
     parser.add_argument('--verbose', action='store_true', help='status all only: show per-unit text and coverage details')
-    parser.add_argument('--work', action='store_true', help='status all only: count open ai-ready or ai-fix-needed issues')
+    parser.add_argument('--work', action='store_true',
+                        help='status all only: count open issues with a deployment queue label (default ai-ready) or ai-fix-needed')
     parser.add_argument('--apply', action='store_true', help='prune only: remove verified worktrees and stale unit templates')
     parser.add_argument('--stop', action='store_true',
                         help='update only: compatibility opt-out: quiesce, update and leave stopped')

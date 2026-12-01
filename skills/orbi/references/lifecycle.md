@@ -675,9 +675,11 @@ issue lists. `--verbose` lists units and full coverage diagnostics; `--json` kee
 structured per-unit inventory. Unknown bindings and unavailable timestamps are not
 inferred from retained runs. Bare/current-repo status is unchanged.
 
-Add `--work` to count open issues labeled `ai-ready` or `ai-fix-needed` with one
-bounded `gh issue list` invocation per distinct repo. This is a label count, not
-proof an issue can be claimed. A count of `1000+` (`1000` in JSON) is a lower bound.
+Add `--work` to count open issues with a local deployment's `dispatch_label`
+(default `ai-ready`) or `ai-fix-needed`. One bounded `gh issue list` call per
+repository includes the queue labels of all its discovered deployments. This
+count does not prove that an issue can be claimed. A count of `1000+` (`1000`
+in JSON) is a lower bound.
 A single-repo deployment with active scheduling or workers and zero matching issues
 gets a stop-or-reduce-slots suggestion. Nothing is stopped or reconfigured.
 If GitHub data is unavailable, inventory still prints and the affected values are
@@ -787,11 +789,12 @@ read only after identity is verified; a missing title stays unknown.
 
 ### Pending issues and read coverage
 
-`queue.state` and `queue.ready` remain the ready-queue interface: ready is a list
-of `#number title` strings, now verified against observed holds, ownership and
-open native prerequisites. `queue.pending_count` counts all observed open issues,
-not PRs; `queue.pending` groups them into `actionable_blocker`, `active_owned`,
-`native_dependency`, `planning_paused`, `epic`, `ready` and `unknown`. Each row
+`queue.state` and `queue.ready` report readiness. `queue.ready` lists `#number title`
+strings for issues with the bound deployment's `dispatch_label` (default `ai-ready`)
+and no observed hold, owner or open native prerequisite. `queue.pending_count`
+counts all observed open issues, not PRs. `queue.pending` groups them into
+`actionable_blocker`, `active_owned`, `native_dependency`, `planning_paused`,
+`epic`, `ready` and `unknown`. Each row
 includes number, title, URL, labels, observed owners, native prerequisites, reason
 and next action. Ownership labels/assignees are not proof of a running worker.
 Epics are coordination, not executable work. Planning/paused issues point to their
