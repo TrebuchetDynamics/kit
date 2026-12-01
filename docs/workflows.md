@@ -6,8 +6,10 @@ explicit skills. See [support, setup and migration](github-native.md).
 ## Unblock repairs blocked GitHub work
 
 `/unblock` checks open issues and PRs, fixes actionable causes, and reconciles
-recovery labels without asking again for routine decisions. It reports the count
-and oldest open `owner-task` separately. It
+recovery labels without asking again for routine decisions. It triages owner tasks
+and issues with no `ai-*` label toward `ai-ready`: it closes finished ones, converts
+agent-doable ones, splits mixed ones and keeps only owner-only actions as owner
+tasks. It reports the count and oldest open `owner-task` separately. It
 [cleans stale labels on closed worker issues and rechecks base-red blocks after a base advance](../skills/unblock/SKILL.md#stale-issue-state).
 Base-red recovery requeues the existing delivery with `ai-fix-needed`. Other
 eligible `ai-planning` or `ai-blocked` issues use `ai-ready` only after the plan
