@@ -997,6 +997,16 @@ fi'''
         self.assertEqual(len(columns), 1, rows)
         self.assertTrue(all(len(row) <= 100 for row in rows), rows)
 
+    def test_each_item_closes_with_one_done_line_unless_verbose(self):
+        self.installed_package()
+        result = self.install('--only', 'pi')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(len(re.findall(r'(?m)^  Done in \d+\.\ds$', result.stdout)), 1, result.stdout)
+        # --verbose times each numbered step of the Pi item: package refresh and settings.
+        verbose = self.install('--only', 'pi', '--verbose')
+        self.assertEqual(verbose.returncode, 0, verbose.stdout + verbose.stderr)
+        self.assertEqual(len(re.findall(r'(?m)^  Done in \d+\.\ds$', verbose.stdout)), 2, verbose.stdout)
+
     def test_reminder_names_each_changed_host(self):
         self.assertEqual(install_menu.session_reminder(['Pi']),
                          'Start a new Pi session to use this Kit; sessions already open keep the old skills.')

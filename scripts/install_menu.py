@@ -2382,6 +2382,7 @@ def _install(all_items, chosen, dry_run=False, output=None, mode='install',
         refresh = None
         fleet = None
         outcome, detail, exit_code = 'installed', [], 0
+        item_started = time.monotonic()
         for index, step in enumerate(item.steps, 1):
             # Step contracts and helper commands are audit detail: --verbose or --dry-run.
             if output.verbose or dry_run:
@@ -2452,8 +2453,11 @@ def _install(all_items, chosen, dry_run=False, output=None, mode='install',
                     break
             if outcome == 'failed':
                 break  # skip this component's dependent steps, not independent items
-            if output.verbosity:
+            if output.verbose:
                 output.line(f'  Done in {time.monotonic() - step_started:.1f}s', 'installed')
+        # By default one line closes the item; --verbose times each numbered step above.
+        if output.verbosity and not output.verbose and not dry_run and outcome != 'failed':
+            output.line(f'  Done in {time.monotonic() - item_started:.1f}s', 'installed')
         fields = {}
         if not dry_run:
             after = read_evidence(item)
