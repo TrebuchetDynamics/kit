@@ -1,4 +1,5 @@
 """`/orbi now` helper: claim, hand off and release with fake gh and git."""
+import importlib.util
 import json
 import re
 import os
@@ -105,6 +106,37 @@ def issue(number, labels, created, blockers=(), comments=()):
             'comments': list(comments)}
 
 
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    previous, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = previous
+        del sys.modules[name]
+    return module
+
+
+class HeldLabelTests(unittest.TestCase):
+    def test_every_label_status_holds_is_one_orbi_now_will_not_claim(self):
+        control = load('kit_test_orbi_control', ROOT / 'skills/orbi/scripts/orbi_control.py')
+        now = load('kit_test_orbi_now', HELPER)
+        source = (ROOT / 'skills/orbi/scripts/orbi_control.py').read_text()
+        candidates = sorted(set(re.findall(r"'(ai-[a-z-]+)'", source)) - {'ai-ready'})
+        empty = {'nodes': [], 'pageInfo': {'hasNextPage': False}}
+        for label in candidates:
+            with self.subTest(label=label):
+                labels = {'nodes': [{'name': 'ai-ready'}, {'name': label}], 'pageInfo': {'hasNextPage': False}}
+                held = control.pending_classification({
+                    'number': 1, 'title': 't', 'url': 'u', 'labels': labels,
+                    'assignees': empty, 'blockedBy': empty})[0] != 'ready'
+                issue = {'state': 'OPEN', 'labels': labels['nodes'], 'body': ''}
+                if held:
+                    self.assertIn(label, now.ineligible(issue))
+
+
 class OrbiNowTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -170,6 +202,16 @@ class OrbiNowTests(unittest.TestCase):
         self.assertEqual({s['issue']: s['reason'] for s in doc['skipped']},
                          {2: 'delivery branch already exists'})
         self.assertEqual(self.writes(), [])
+
+    def test_pick_skips_issues_status_reports_as_paused(self):
+        state = self.state()
+        state['issues'][4]['labels'].append({'name': 'ai-needs-detail'})
+        state['issues'][1]['labels'].append({'name': 'ai-paused'})
+        self.write(state)
+        code, doc = self.run_helper('pick')
+        self.assertEqual((code, doc['issue']), (0, 1), doc)
+        self.assertIn({'issue': 5, 'reason': 'issue carries ai-needs-detail'}, doc['skipped'])
+        self.assertIn({'issue': 2, 'reason': 'issue carries ai-paused'}, doc['skipped'])
 
     def test_pick_skips_issues_this_run_already_released(self):
         code, doc = self.run_helper('pick', '--skip', '5,#1')
