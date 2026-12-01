@@ -48,6 +48,20 @@ def capture(folder, *args, site=True, env=None):
 
 
 class CaptureTests(unittest.TestCase):
+    def test_only_files_inside_the_html_folder_are_local_assets(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('motion_capture', SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp).resolve()
+            (folder / 'lib').mkdir()
+            inside = (folder / 'lib' / 'three module.js').as_uri()
+            self.assertTrue(module.local_asset(inside, folder))
+            self.assertFalse(module.local_asset(Path(tmp).parent.joinpath('x.js').as_uri(), folder))
+            self.assertFalse(module.local_asset((folder / '..' / 'x.js').as_uri(), folder))
+            self.assertFalse(module.local_asset('https://cdn.example/three.js', folder))
+
     def test_missing_python_package_is_reported_without_writes(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)

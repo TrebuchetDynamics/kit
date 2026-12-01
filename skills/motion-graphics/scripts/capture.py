@@ -6,8 +6,18 @@ import math
 from pathlib import Path
 import re
 import sys
+from urllib.parse import unquote, urlparse
 
 TIMEOUT_MS = 5_000
+
+
+def local_asset(target, folder):
+    """True for a file:// URL inside the HTML file's folder, such as a pinned ES module."""
+    parsed = urlparse(target)
+    if parsed.scheme != 'file' or parsed.netloc not in ('', 'localhost'):
+        return False
+    path = Path(unquote(parsed.path)).resolve()
+    return path == folder or folder in path.parents
 
 
 def seek_frame(page, seconds, errors):
@@ -34,6 +44,7 @@ def capture(args, width, height):
                            f'with Playwright and matching Chromium, then retry. ({exc})') from exc
 
     url = args.html.as_uri() + '?render'
+    folder = args.html.resolve().parent
     with sync_playwright() as playwright:
         try:
             browser = playwright.chromium.launch(timeout=TIMEOUT_MS)
@@ -50,10 +61,11 @@ def capture(args, width, height):
 
         def route_request(route):
             target = route.request.url
-            if target == url or target.startswith(('data:', 'blob:')):
+            if target == url or target.startswith(('data:', 'blob:')) or local_asset(target, folder):
                 route.continue_()
             else:
-                errors.append(f'External resource: {target}. Inline all assets and retry.')
+                errors.append(f'External resource: {target}. Inline it or place it in the HTML '
+                              'file\'s folder, then retry.')
                 route.abort()
 
         page.route('**/*', route_request)

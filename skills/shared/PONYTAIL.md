@@ -60,8 +60,12 @@ is available, optionally run the bundled read-only helper (resolve to an absolut
 script path; quote both paths):
 
 ```sh
-node "<loaded skills>/ponytail/upstream/scripts/ponytail-map.cjs" "/path/to/project"
+node "<this file's folder>/../ponytail/upstream/scripts/ponytail-map.cjs" "/path/to/owned/source"
 ```
+
+Resolve `<this file's folder>` from this `PONYTAIL.md`; host skill folders hold only
+adapters, not the script. Point it at owned source folders, not vendored `upstream/`
+trees. A non-zero exit (such as a missing path) means the map is unavailable, not empty.
 
 It is a regex hint, not a complete parser or security audit. In Git it lists tracked
 files; with no tracked files or a Git failure it falls back to a bounded directory

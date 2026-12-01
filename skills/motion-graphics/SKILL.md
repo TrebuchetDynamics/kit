@@ -18,7 +18,7 @@ capture procedure only when the user selects `/motion-graphics`.
    `window.seek(seconds)` to update the whole frame synchronously from the requested
    time alone, in any order. Freeze all playback under `?render`; use no independent
    CSS timers, elapsed time or unseeded randomness. For a loop, map the duration to
-   the same frame as zero; for a hold, keep the intended final state. Respect
+   the same frame as zero; for a hold, keep the intended final state, reached by `duration - 1/fps` when exporting at `--fps`. Respect
    reduced-motion behavior outside capture mode.
 3. **Verify.** Use the [capture and export procedure](references/capture.md) for
    renders. Seek to scene changes and moving intervals, not just held frames. Inspect

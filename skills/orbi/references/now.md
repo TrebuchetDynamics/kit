@@ -96,6 +96,11 @@ stopped: empty queue, `--max` reached, or the user stopped it. A handoff is not
 a delivery. An issue is done when Orbi merges its PR; `/orbi status` shows the
 pickup.
 
+After Orbi merges a handed-off PR, remove that issue's worktree and its local
+`orbi-now-N` branch (`git worktree remove PATH`, then `git branch -D orbi-now-N`);
+a squash or rebase merge leaves the branch looking unmerged, so check the PR's
+merged state, not the branch. Never merge `orbi-now-N` into the base yourself.
+
 If the session stops between claim and handoff, the issue stays
 `ai-in-progress` with the claim comment. Run `release N`, or replace
 `ai-in-progress` with `ai-ready` by hand, to give it back to Orbi.

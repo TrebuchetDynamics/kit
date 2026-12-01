@@ -78,7 +78,8 @@ Publication neither starts Orbi nor authorizes local implementation.
 ## Authorized local fixes
 
 Keep this route separate from default publication. Confirm scope and actual
-ownership, review, PR and human-only gates before editing. Save the narrowest
+ownership, review, PR and human-only gates before editing, and follow the
+[claim-first rule](../shared/PLAN-HANDOFF.md#fix-a-published-issue-only-after-claiming-it) for a finding with an open `ai-ready` issue. Save the narrowest
 meaningful baseline check and apply the same proof gate above.
 Delete one coherent batch, remove only newly orphaned support, rerun candidate
 checks and affected validation, and inspect stale references and the actual diff.

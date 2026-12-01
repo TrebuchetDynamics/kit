@@ -44,6 +44,13 @@ elif args[:2] == ['issue', 'edit']:
 elif args[:2] == ['issue', 'comment']:
     issue(args[2])['comments'].append({'body': args[args.index('--body') + 1],
                                        'createdAt': '2026-11-29T00:00:00Z'})
+elif args[0] == 'api' and '/contents/' in args[-1]:
+    path = args[-1].split('/contents/', 1)[1]
+    if state.get('policy_error'):
+        sys.exit('gh: API rate limit exceeded (HTTP 403)')
+    if path not in state.get('policies', {}):
+        sys.exit('gh: Not Found (HTTP 404)')
+    print(state['policies'][path])
 elif args[0] == 'api' and '/pulls' in ' '.join(args):
     method = args[args.index('-X') + 1] if '-X' in args else 'GET'
     fields = dict(a.split('=', 1) for a in args[1:] if '=' in a and not a.startswith('repos/'))
@@ -340,7 +347,35 @@ class OrbiNowTests(unittest.TestCase):
         self.assertEqual((code, doc['issue']), (0, 2), doc)
         self.assertIn(['issue', 'list', '--repo', REPO, '--state', 'open', '--label', 'ai-ready',
                        '--milestone', 'v2', '--limit', '200', '--json',
-                       'number,title,url,state,labels,blockedBy,createdAt,milestone'], self.state()['calls'])
+                       'number,title,url,state,labels,blockedBy,createdAt,milestone,body'], self.state()['calls'])
+
+    def test_pick_and_claim_skip_an_issue_orbi_routes_to_an_external_pr(self):
+        state = self.state()
+        state['issues'][4]['body'] = 'Reviewed upstream.\n<!-- orbi:external-pr:77 -->'
+        self.write(state)
+        code, doc = self.run_helper('pick')
+        self.assertIn({'issue': 5, 'reason': 'Orbi routes it to external PR #77'}, doc['skipped'])
+        code, doc = self.run_helper('claim', '5')
+        self.assertEqual((code, doc['status']), (2, 'refused'))
+
+    def test_repository_policy_wins_and_its_read_errors_are_not_ignored(self):
+        config = Path(self.tmp.name) / 'orbi.toml'
+        config.write_text('source_repos = ["example/demo"]\n'
+                          '[[repositories]]\ngithub = "example/demo"\nconfig_path = "ops/orbi.toml"\n')
+        state = self.state()
+        state['policies'] = {'ops/orbi.toml': 'dispatch_label = "go"\n'}
+        state['issues'][0]['labels'].append({'name': 'go'})
+        self.write(state)
+        code, doc = self.run_helper('--config', str(config), 'pick')
+        self.assertEqual((code, doc['issue']), (0, 1), doc)
+        self.assertTrue(any(call[:2] == ['issue', 'list'] and call[call.index('--label') + 1] == 'go'
+                            for call in self.state()['calls']))
+        state = self.state()
+        state['policy_error'] = True
+        self.write(state)
+        code, doc = self.run_helper('--config', str(config), 'pick')
+        self.assertEqual((code, doc['status']), (2, 'refused'))
+        self.assertIn('rate limit', doc['error'])
 
     def test_publish_adds_missing_lines_to_an_existing_pr(self):
         self.run_helper('claim', '1')

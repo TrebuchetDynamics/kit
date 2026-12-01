@@ -84,8 +84,10 @@ for its matrix, evidence, retained-risk mapping and review rules.
   explicitly agreed periodic full run; it must not weaken CI.
 - Repository thresholds govern audit triggers; absent those, over 10 minutes for
   the normal offline check, roughly 1,000 lines in a test module, or a near-duplicate
-  addition are signals to reuse/record one `test-suite-optimization` audit task
-  (at most one open per repository), not reasons to delete tests. Review the slowest/
+  addition are signals for one `test-suite-optimization` audit (at most one open
+  per repository, kept `ai-planning` or as an owner task so Orbi never takes it as
+  code work; `/test-optimizer` publishes its fixes as worker issues), not reasons
+  to delete tests. Review the slowest/
   noisiest suites quarterly in existing maintenance, without creating a scheduled job.
   Default to audit; explicit apply or existing implementation authority permits
   bounded verified edits. Quarantine requires owner, reason, expiry, issue and lost
@@ -96,9 +98,9 @@ for its matrix, evidence, retained-risk mapping and review rules.
 
 Use [autoresearch](../autoresearch/SKILL.md) for bounded measured experiments,
 diagnosis, adversarial analysis and research-driven planning. Its original command
-protocols are vendored with a pinned revision. `plan`/`learn`/`improve` and all
-research checkpoints route findings through docs-sync narrow Maintain: update
-existing document owners and deduplicate accepted GitHub Issues. Follow
+protocols are vendored with a pinned revision. `plan`/`learn`/`improve` and research
+checkpoints route findings through docs-sync narrow Maintain only when a document
+owner actually needs a change; deduplicate accepted GitHub Issues either way. Follow
 [Plan Handoff](PLAN-HANDOFF.md): native dependencies first, readiness last.
 TSV/handoff files are evidence, never a competing task queue. Preserve actual
 execution ownership, review and commit gates. Planning does not dispatch workers or create timers;

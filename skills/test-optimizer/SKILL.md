@@ -32,6 +32,10 @@ over the protocol's audit/apply defaults.
 - Only an explicitly requested and authorized local fix/apply mode uses
   [Authorized local apply](#authorized-local-apply) instead of default publication.
   A request to optimize an area alone is not local implementation authority.
+  Follow the [claim-first rule](../shared/PLAN-HANDOFF.md#fix-a-published-issue-only-after-claiming-it) for a finding with an open `ai-ready` issue.
+- Where the protocol says to record a suite audit task, publish the findings as
+  worker issues instead; a tracking audit, if kept, stays `ai-planning` or an owner
+  task, never an ordinary `ai-ready` issue Orbi would take as code work.
 - Preserve ownership, required gates and user limits. Explicit stop, time, token,
   spend and batch limits override conflicting continuation advice in references.
   No automatic commits, push, live suites, dependencies or CI-policy changes.

@@ -45,7 +45,9 @@ def route(phase=None, domains=(), pack=PACK, *, protocol=None):
         names = list(dict.fromkeys(PHASES[phase] + list(domains)))
     rows=[]
     for name in names:
-        if name not in manifest['skills']:raise ValueError('Unknown engineering skill: '+name)
+        if name not in manifest['skills']:
+            raise ValueError('Unknown engineering skill: '+name+'. Valid protocols: '
+                             +', '.join(sorted(list(manifest['skills'])+list(LOCAL))))
         item=manifest['files'][f'skills/{name}/SKILL.md'];path=pack/item['path']
         if hashlib.sha256(path.read_bytes()).hexdigest()!=item['sha256']:
             raise ValueError('Vendored protocol changed: '+name)

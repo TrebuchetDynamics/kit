@@ -81,7 +81,8 @@ Never claim no bugs exist; report what was searched.
 
 Use this branch only for explicitly requested and authorized local repairs, not
 for a bare invocation or the default publication route. Keep the accepted scope
-and shared ownership, review, PR and human-only gates. Recheck ownership before editing.
+and shared ownership, review, PR and human-only gates. Recheck ownership before editing,
+and follow the [claim-first rule](../shared/PLAN-HANDOFF.md#fix-a-published-issue-only-after-claiming-it) for a finding with an open `ai-ready` issue.
 Confirm the failure, identify its root cause, make the smallest safe fix, add
 discriminating regression protection, rerun the repro and affected checks, and
 satisfy required review. Separate pre-existing failures from introduced regressions.

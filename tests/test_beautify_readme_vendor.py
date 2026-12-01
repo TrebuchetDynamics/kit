@@ -111,6 +111,15 @@ class BeautifyReadmeVendorTests(unittest.TestCase):
                 self.assertEqual(code, 1, output)
                 self.assertIn('gone' if name != 'undefined reference' else 'nowhere', output)
 
+    def test_toolset_audit_reads_unquoted_and_spaced_src_attributes(self):
+        code, output = audit('<img src=../assets/gone1.svg alt="x">\n'
+                             '<img alt="y" src = "../assets/gone2.svg">\n'
+                             '<img data-src="../assets/lazy.svg" src="../assets/gone3.svg" alt="z">\n')
+        self.assertEqual(code, 1, output)
+        for name in ('gone1', 'gone2', 'gone3'):
+            self.assertIn(name, output)
+        self.assertNotIn('lazy', output)
+
     def test_toolset_audit_resolves_github_paths(self):
         text = ('![root](/assets/ok.svg)\n\n![spaced](<../assets/my logo.svg>)\n\n'
                 '![ref][a]\n\n[a]: /assets/ok.svg\n\n```md\n![example](missing.png)\n```\n'

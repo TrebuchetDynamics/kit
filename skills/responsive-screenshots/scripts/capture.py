@@ -101,7 +101,10 @@ def capture_one(browser, url, width, height, scheme, out_dir, settle_ms, timeout
                 if msg.type == 'error' else None)
         page.on('requestfailed', lambda req: result.failed_requests.append(
             f'{req.method} {req.url} {req.failure}'))
-        page.goto(url, wait_until='networkidle', timeout=int(timeout_s * 1000))
+        response = page.goto(url, wait_until='networkidle', timeout=int(timeout_s * 1000))
+        # An HTTP error page still renders, so a capture of it would look like success.
+        if response is not None and getattr(response, 'status', 0) >= 400:
+            raise RuntimeError(f'HTTP {response.status} from {url}')
         if selector:
             page.wait_for_selector(selector, timeout=int(timeout_s * 1000))
         page.evaluate('document.fonts && document.fonts.ready')
@@ -230,8 +233,8 @@ def main():
         from playwright.sync_api import sync_playwright
         import playwright.sync_api as playwright_api
     except ImportError:
-        print('Playwright is not installed for this Python: install it and a browser, or use '
-              'the host MCP browser tools. Nothing was captured.', file=sys.stderr)
+        print('Playwright is not installed for this Python; report it and use the fallback '
+              'in SKILL.md (host browser tools or Ladybird). Nothing was captured.', file=sys.stderr)
         return 1
 
     args.out.mkdir(parents=True, exist_ok=True)

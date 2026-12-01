@@ -48,6 +48,16 @@ no writes under [the persistence rules](#persistence-not-local-main-admission).
 Explicitly requested and authorized local fix/apply modes remain separate under
 their existing scope, ownership, review, PR and human-only gates.
 
+### Fix a published issue only after claiming it
+
+Orbi can take any `ai-ready` issue, so a session never implements one it has not
+claimed. Before a local fix/apply mode edits code for a finding with an open
+`ai-ready` issue, claim that issue through [`/orbi now #N`](../orbi/references/now.md)
+and deliver it through that workflow's publish step; when the claim is refused,
+leave the issue to Orbi. A finding the session will fix itself is not published as
+`ai-ready` first: fix it in the session, or publish it under `ai-planning` and keep it
+there until the PR that says `Fixes #N` merges.
+
 Reconcile findings through [the intake below](#conversation-findings-to-issues):
 covered, completed, owned and unsupported findings create no duplicate issue.
 Publish all supported, buildable, uncovered outcomes within the requested scope.

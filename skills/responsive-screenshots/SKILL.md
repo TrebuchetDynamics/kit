@@ -38,7 +38,7 @@ python3 "<skill-dir>/scripts/capture.py" URL [URL ...] \
   --fail-on-overflow
 ```
 
-- The script needs the Playwright Python package and one installed browser. It installs
+- The script needs the Playwright Python package and Playwright's Chromium. It installs
   nothing. When it reports the package or browser missing, use the host's MCP browser
   tools, `playwright screenshot --viewport-size W,H --full-page`, or the Ladybird that
   `./install.sh` installs: `ladybird --headless --screenshot-path /abs/out.png

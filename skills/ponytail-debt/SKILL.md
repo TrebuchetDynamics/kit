@@ -35,6 +35,9 @@ or service activation.
    rewrite legacy records. Each row keeps marker location and text, ceiling, stated revisit trigger,
    upgrade path and owner when known. Blame is optional and requires tracked history.
 
+   Leave vendored or pinned code (any `upstream/` folder, or paths an `UPSTREAM.json`
+   lists) out of the ledger: report a marker there as "upstream-owned, report to
+   source", never as an issue asking someone to edit pinned bytes.
    The default scan covers `#`, `//` and `/*` comments and respects ignore rules;
    it can miss other comment styles and tracked-but-ignored files. Disclose relevant
    limits. No-marker output is evidence only for the scanned scope.

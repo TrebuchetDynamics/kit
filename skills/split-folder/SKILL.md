@@ -47,7 +47,8 @@ has one more file in the refactor: that map.
    direction stays sane with core logic free of transport and framework detail.
    **Pass when:** each new folder states what it owns, what it exposes and what it
    stays ignorant of.
-3. **Move only.** Move files, fix paths and imports, and update the maps named above.
+3. **Move only.** When an open `ai-ready` issue owns this split, follow the
+   [claim-first rule](../shared/PLAN-HANDOFF.md#fix-a-published-issue-only-after-claiming-it) first. Move files, fix paths and imports, and update the maps named above.
    Symbols, logic, helpers and compatibility facades stay as they are.
    **Pass when:** the same check passes, and the diff holds no rename, rewrite or
    extraction.

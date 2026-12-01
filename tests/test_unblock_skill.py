@@ -75,6 +75,10 @@ class UnblockSkillTests(unittest.TestCase):
             with self.subTest(contract=contract):
                 self.assertIn(contract, rules)
         self.assertLess(rules.index('Rerun'), rules.index('normal merge'))
+        # A waiting record is Orbi's to recover; the steps are for stale records.
+        for contract in ('Orbi recovers a `waiting` base-red block itself', 'p0 fix issue',
+                         'only for a `stale` record'):
+            self.assertIn(contract, rules)
         self.assertLess(rules.index('Read back the remote PR head'),
                         rules.index('Replace `ai-blocked` with `ai-fix-needed`'))
         self.assertIn('readback shows `ai-fix-needed` instead of `ai-blocked`', example)
@@ -207,7 +211,8 @@ class UnblockSkillTests(unittest.TestCase):
                          'independent, fresh-context reviewer', 'one question at the end of the run',
                          'each answer authorizes only its own item', 'bounded background watch',
                          'only while a watch is actually running', 'Order repairs by how many issues',
-                         'cascade in the same run'):
+                         'cascade in the same run', '<!-- orbi:answer:v1',
+                         'a plain comment is ignored'):
             with self.subTest(contract=contract):
                 self.assertIn(contract, phase)
         done = ' '.join(text.split('**Done when:**', 1)[1].split())

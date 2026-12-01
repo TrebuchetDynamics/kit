@@ -39,7 +39,6 @@ Then route by meaning, not a short phrase list:
 
 | Request | Route |
 | --- | --- |
-| "One failed write makes the whole batch unsaved." | Use the linked per-issue partial receipt and reconcile before retrying. |
 | No concrete objective in the request or relevant conversation; "plan this project"; "make it better"; a broad direction such as "improve reliability" or "improve performance" | Autonomous discovery: read [autonomous project discovery](references/discovery.md), investigate the repository, derive accepted and engineering goals, then save one executable frontier. Do not ask for a goal before investigating. |
 | A named outcome, feature, defect, spec slice or accepted plan | Focused planning for that outcome and its authorized prerequisites; do not expand into unrelated project work. |
 | Read-only, chat-only, no-write or dry-run | Use the matching route above but save nothing, including queue metadata. |
@@ -153,6 +152,7 @@ saved plan is not execution.
 | "Every request needs competing approaches." | Cite a governing decision; compare approaches only for a material open choice. |
 | "The queue is short, so invent useful work." | Save only the evidence-backed frontier. A short queue is not permission to invent work. |
 | "I can write code or tests while planning." | Planning writes docs and task records; implementation needs its own authorization. |
+| "One failed write makes the whole batch unsaved." | Use the linked per-issue partial receipt and reconcile before retrying. |
 
 ## Red Flags
 

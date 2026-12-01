@@ -55,7 +55,9 @@ Kit's limits below override the pinned upstream text.
    Report uses the static gallery only, without starting a server or pruning the
    registry. Setup proposes model choices without saving them. Leave user config,
    permissions and credentials alone; use only project-local run settings and
-   ordinary CLI evidence outputs. Never push.
+   ordinary CLI evidence outputs. Never push. Skip the ship stage's preview deploy
+   unless the brief explicitly asks for one; otherwise record
+   `100x run set ship '{"note":"Kit: no deploy without explicit authorization"}'`.
 5. **Close from evidence.** For a full build, save the prompt, build the riskiest
    slice first, build and polish, show the must-not-break check fail before it
    passes, and seek a second model using tools already available. Start each
@@ -81,7 +83,7 @@ Kit's limits below override the pinned upstream text.
 ## Boundaries
 
 - Use `/plan-with-me` for interactive planning or `/plan-for-me` to plan and queue
-  GitHub delivery through Orbi. Use `/grill-me` to challenge a plan.
+  GitHub delivery through Orbi. Use `/plan-with-me` in challenge mode (`/grill-me` on Pi) to challenge a plan.
 - Use `/unslop` for Kit's audit. The upstream `unslop-text` companion runs only
   through `100x text` within this workflow.
 - Use `/ponytail-review` to review an existing change and `/lgtm` to continue an

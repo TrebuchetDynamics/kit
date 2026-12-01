@@ -21,7 +21,9 @@ FULL_REFERENCE = re.compile(r'!\[((?:[^\]\\]|\\.)*)\]\[((?:[^\]\\]|\\.)*)\]')
 SHORTCUT_REFERENCE = re.compile(r'!\[((?:[^\]\\]|\\.)+)\](?![\[(])')
 DEFINITION = re.compile(r'^ {0,3}\[((?:[^\]\\]|\\.)+)\]:[ \t]*' + DESTINATION, re.M)
 HTML_IMAGE = re.compile(r'<img\b[^>]*>', re.I)
-SOURCE = re.compile(r'<source\b[^>]*\bsrcset=["\']([^"\']+)["\']', re.I)
+# An attribute value may be quoted or bare, with spaces around `=`; `data-src` is not `src`.
+SRC = re.compile(r'(?<![\w-])src\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))', re.I)
+SOURCE = re.compile(r'<source\b[^>]*(?<![\w-])srcset\s*=\s*(?:"([^"]+)"|\'([^\']+)\'|([^\s>]+))', re.I)
 REMOTE = ('http://', 'https://', '//', 'data:', '#')
 
 
@@ -200,13 +202,13 @@ def collect(text, upstream):
         else:
             undefined.append(label)
     for tag in HTML_IMAGE.findall(text):
-        src = upstream.HTML_IMAGE.search(tag)
+        src = SRC.search(tag)
         if src:
-            sources.append(src.group(1))
+            sources.append(next(value for value in src.groups() if value is not None))
         alt = upstream.HTML_ALT.search(tag)
         if not alt or not alt.group(1).strip():
             warnings.append(f'HTML image missing useful alt text: {tag[:100]}')
-    for srcset in SOURCE.findall(text):
+    for srcset in (next(value for value in match if value) for match in SOURCE.findall(text)):
         sources += [candidate.split()[0] for candidate in srcset.split(',') if candidate.strip()]
     return sources, undefined, warnings
 

@@ -46,6 +46,8 @@ HANDOFF_MARKER = '<!-- kit:orbi-now handed-off -->'
 RELEASE_MARKER = '<!-- kit:orbi-now released -->'
 # Posted when Orbi claimed the issue in the same moment: the session's claim is void.
 WITHDRAWN_MARKER = '<!-- kit:orbi-now withdrawn -->'
+# Orbi routes an issue with this body marker to a contributor's PR (delivery_scene.py).
+EXTERNAL_PR = re.compile(r'<!--\s*orbi:external-pr:(\d+)\s*-->')
 ORBI_STARTED = 'orbi:comment=started'
 # Orbi accepts a PR only if its body carries a run marker that a trusted comment
 # on the issue also carries, and says `Fixes #N` (pr_verification.py).
@@ -106,18 +108,31 @@ def deployment_config(repo, path=None):
             data = tomllib.loads(candidates[0].read_text())
         except (OSError, tomllib.TOMLDecodeError) as error:
             raise NowError(f'cannot read {candidates[0]}: {error}', 'fix the config or pass --config PATH')
-    # The repository's .github/orbi.toml wins per key, as in Orbi (repo_config.py).
-    data = {**data, **repository_policy(repo)}
+        data.setdefault('base_branch', 'main')  # Orbi's default when the config omits it
+    # The repository's policy file wins per key, as in Orbi (repo_config.py).
+    data = {**data, **repository_policy(repo, policy_path(data, repo))}
     return {'config': str(candidates[0]) if candidates else None, 'base': data.get('base_branch'),
             'milestone': data.get('active_milestone'), 'label': data.get('dispatch_label') or READY}
 
 
-def repository_policy(repo):
-    """Delivery keys from the repository's .github/orbi.toml, or {} when it has none."""
+def policy_path(config, repo):
+    """`[[repositories]].config_path` for this repository, else `.github/orbi.toml`."""
+    for entry in config.get('repositories') or []:
+        if isinstance(entry, dict) and str(entry.get('github', '')).casefold() == repo.casefold():
+            return entry.get('config_path') or '.github/orbi.toml'
+    return '.github/orbi.toml'
+
+
+def repository_policy(repo, path='.github/orbi.toml'):
+    """Delivery keys from the repository's policy file, or {} when it has none."""
     proc = run(['gh', 'api', '-H', 'Accept: application/vnd.github.raw',
-                f'repos/{repo}/contents/.github/orbi.toml'], check=False)
+                f'repos/{repo}/contents/{path}'], check=False)
     if proc.returncode:
-        return {}
+        if 'HTTP 404' in (proc.stderr or '') or 'Not Found' in (proc.stderr or ''):
+            return {}
+        # A rate limit or auth error must not silently drop the repository's overrides.
+        raise NowError(f'cannot read {repo}/{path}: {(proc.stderr or "").strip()[-200:]}',
+                       'check gh authentication and the API budget, then retry')
     try:
         data = tomllib.loads(proc.stdout)
     except tomllib.TOMLDecodeError as error:
@@ -166,14 +181,16 @@ def ineligible(issue):
         return f'issue is outside the active milestone {milestone!r}'
     if blockers := open_blockers(issue):
         return 'blocked by open issue ' + ', '.join(f'#{n}' for n in blockers)
+    if found := EXTERNAL_PR.search(issue.get('body') or ''):
+        return f'Orbi routes it to external PR #{found[1]}'
     return ''
 
 
-FIELDS = 'number,title,url,state,labels,blockedBy,createdAt,milestone'
+FIELDS = 'number,title,url,state,labels,blockedBy,createdAt,milestone,body'
 
 
 def read_issue(repo, number):
-    return gh_json('issue', 'view', str(number), '--repo', repo, '--json', FIELDS + ',body,comments')
+    return gh_json('issue', 'view', str(number), '--repo', repo, '--json', FIELDS + ',comments')
 
 
 def ready_issues(repo):
