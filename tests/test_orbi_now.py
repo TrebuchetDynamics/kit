@@ -1,4 +1,5 @@
 """`/orbi now` helper: claim, hand off and release with fake gh and git."""
+import importlib.util
 import json
 import re
 import os
@@ -105,6 +106,37 @@ def issue(number, labels, created, blockers=(), comments=()):
             'comments': list(comments)}
 
 
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    previous, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = previous
+        del sys.modules[name]
+    return module
+
+
+class HeldLabelTests(unittest.TestCase):
+    def test_every_label_status_holds_is_one_orbi_now_will_not_claim(self):
+        control = load('kit_test_orbi_control', ROOT / 'skills/orbi/scripts/orbi_control.py')
+        now = load('kit_test_orbi_now', HELPER)
+        source = (ROOT / 'skills/orbi/scripts/orbi_control.py').read_text()
+        candidates = sorted(set(re.findall(r"'(ai-[a-z-]+)'", source)) - {'ai-ready'})
+        empty = {'nodes': [], 'pageInfo': {'hasNextPage': False}}
+        for label in candidates:
+            with self.subTest(label=label):
+                labels = {'nodes': [{'name': 'ai-ready'}, {'name': label}], 'pageInfo': {'hasNextPage': False}}
+                held = control.pending_classification({
+                    'number': 1, 'title': 't', 'url': 'u', 'labels': labels,
+                    'assignees': empty, 'blockedBy': empty})[0] != 'ready'
+                issue = {'state': 'OPEN', 'labels': labels['nodes'], 'body': ''}
+                if held:
+                    self.assertIn(label, now.ineligible(issue))
+
+
 class OrbiNowTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -117,8 +149,9 @@ class OrbiNowTests(unittest.TestCase):
         self.state_path = root / 'state.json'
         # An empty data folder: the tests must not read this machine's Orbi deployments.
         (root / 'share').mkdir()
+        (root / 'units').mkdir()
         self.env = {**os.environ, 'PATH': f'{bin_dir}:{os.environ["PATH"]}', 'FAKE_STATE': str(self.state_path),
-                    'XDG_DATA_HOME': str(root / 'share')}
+                    'XDG_DATA_HOME': str(root / 'share'), 'ORBI_UNIT_DIR': str(root / 'units')}
         self.write({'issues': [
             issue(1, ['ai-ready'], '2026-01-01T00:00:00Z'),
             issue(2, ['ai-ready', 'bug'], '2026-01-03T00:00:00Z'),
@@ -170,6 +203,16 @@ class OrbiNowTests(unittest.TestCase):
         self.assertEqual({s['issue']: s['reason'] for s in doc['skipped']},
                          {2: 'delivery branch already exists'})
         self.assertEqual(self.writes(), [])
+
+    def test_pick_skips_issues_status_reports_as_paused(self):
+        state = self.state()
+        state['issues'][4]['labels'].append({'name': 'ai-needs-detail'})
+        state['issues'][1]['labels'].append({'name': 'ai-paused'})
+        self.write(state)
+        code, doc = self.run_helper('pick')
+        self.assertEqual((code, doc['issue']), (0, 1), doc)
+        self.assertIn({'issue': 5, 'reason': 'issue carries ai-needs-detail'}, doc['skipped'])
+        self.assertIn({'issue': 2, 'reason': 'issue carries ai-paused'}, doc['skipped'])
 
     def test_pick_skips_issues_this_run_already_released(self):
         code, doc = self.run_helper('pick', '--skip', '5,#1')
@@ -348,6 +391,50 @@ class OrbiNowTests(unittest.TestCase):
         self.assertIn(['issue', 'list', '--repo', REPO, '--state', 'open', '--label', 'ai-ready',
                        '--milestone', 'v2', '--limit', '200', '--json',
                        'number,title,url,state,labels,blockedBy,createdAt,milestone,body'], self.state()['calls'])
+
+    def test_an_invalid_deployment_config_naming_the_repo_is_refused(self):
+        deployment = Path(self.tmp.name) / 'share/orbi-demo'
+        deployment.mkdir()
+        (deployment / 'orbi.toml').write_text('source_repos = ["example/demo"]\nactive_milestone = \n')
+        code, doc = self.run_helper('pick')
+        self.assertEqual((code, doc['status']), (2, 'refused'), doc)
+        self.assertIn(str(deployment / 'orbi.toml'), doc['error'])
+        self.assertFalse(any(call[:2] == ['issue', 'list'] for call in self.state()['calls']))
+
+    def test_pick_follows_the_deployment_lifecycle_status_binds(self):
+        # A deployment at the canonical checkout's root and one named by an installed unit
+        # are both found by /orbi status; /orbi now must follow them too.
+        checkout = Path(self.tmp.name) / 'checkout'
+        checkout.mkdir()
+        (checkout / 'orbi.toml').write_text('source_repos = ["example/demo"]\nactive_milestone = "v2"\n')
+        state = self.state()
+        state['worktrees'] = [[str(checkout), 'main']]
+        state['issues'][1]['milestone'] = {'title': 'v2'}
+        self.write(state)
+        code, doc = self.run_helper('pick')
+        self.assertEqual((code, doc['issue']), (0, 2), doc)
+        self.assertTrue(any(call[:2] == ['issue', 'list'] and '--milestone' in call
+                            for call in self.state()['calls']))
+        (checkout / 'orbi.toml').unlink()
+        elsewhere = Path(self.tmp.name) / 'elsewhere'
+        elsewhere.mkdir()
+        (elsewhere / 'orbi.toml').write_text('source_repos = ["example/demo"]\ndispatch_label = "go"\n')
+        (Path(self.env['ORBI_UNIT_DIR']) / 'orbi-demo.service').write_text(
+            f'[Service]\nEnvironment=ORBI_CONFIG={elsewhere}/orbi.toml\n')
+        state = self.state()
+        state['calls'] = []
+        state['issues'][0]['labels'].append({'name': 'go'})
+        self.write(state)
+        code, doc = self.run_helper('pick')
+        self.assertEqual((code, doc['issue']), (0, 1), doc)
+        self.assertTrue(any(call[:2] == ['issue', 'list'] and call[call.index('--label') + 1] == 'go'
+                            for call in self.state()['calls']))
+
+    def test_pick_without_a_deployment_keeps_the_defaults(self):
+        code, doc = self.run_helper('pick')
+        self.assertEqual((code, doc['issue']), (0, 5), doc)
+        self.assertTrue(any(call[:2] == ['issue', 'list'] and call[call.index('--label') + 1] == 'ai-ready'
+                            and '--milestone' not in call for call in self.state()['calls']))
 
     def test_pick_and_claim_skip_an_issue_orbi_routes_to_an_external_pr(self):
         state = self.state()

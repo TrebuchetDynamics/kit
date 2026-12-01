@@ -2155,6 +2155,8 @@ Path.iterdir = iterdir
         rows = {Path(r['config']).parent.name: r for r in fleet['deployments']}
         self.assertEqual((rows['paused']['status'], rows['paused']['engine_update']), ('kept_stopped', 'not_applied'))
         self.assertEqual(rows['working']['status'], 'started')
+        # Each row carries the deploy_home the refresh resolved, so the installer need not re-read it.
+        self.assertTrue(all(Path(row['deploy_home']).is_absolute() for row in rows.values()), rows)
         self.assertEqual((self.home / 'paused/orbi.toml').read_text(), config)  # no new pin
         calls = self.calls('systemctl')
         reload = 'systemctl --user daemon-reload'
@@ -2782,6 +2784,17 @@ Path.stat = stat
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.calls('uv'), [ORBI_UV])
         self.assertIn(f'{self.bin / "orbi"} comes first on PATH and was not replaced', result.stdout)
+
+    def test_fleet_checkouts_use_the_resolved_deploy_home(self):
+        config = self.home / 'deploy/orbi.toml'
+        config.parent.mkdir(parents=True)
+        config.write_text('deploy_home = "home"\n')
+        rows = [{'config': str(config), 'status': 'current'}]
+        # Without the receipt field, a relative deploy_home is read from the config's folder.
+        self.assertEqual(install_menu.fleet_checkouts({'deployments': rows}), [config.parent / 'home'])
+        rows = [{'config': str(config), 'status': 'started', 'deploy_home': '/srv/orbi/kit'},
+                {'config': str(config), 'status': 'kept_stopped', 'deploy_home': '/srv/orbi/other'}]
+        self.assertEqual(install_menu.fleet_checkouts({'deployments': rows}), [Path('/srv/orbi/kit')])
 
     def test_orbi_keeps_an_editable_cli_that_follows_its_checkout(self):
         tool = self.home / '.local/share/uv/tools/orbi-cli'

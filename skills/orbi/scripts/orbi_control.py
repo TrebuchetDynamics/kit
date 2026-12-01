@@ -5806,7 +5806,7 @@ def installer_fleet(ctx, *, report_progress=None):
         for config, target in sorted(targets.items()):
             owned = tuple(unit for unit in units if unit.config == config)
             row = {'config': str(config), 'repo': target.source_repos[0], 'slots': target.max_concurrency,
-                   'units': [unit.label for unit in owned], 'status': 'untouched', 'steps': [],
+                   'deploy_home': str(target.deploy_home), 'units': [unit.label for unit in owned], 'status': 'untouched', 'steps': [],
                    'before': [{'unit': unit.label, 'active': unit.active, 'enablement': unit.enabled,
                                'trigger': unit.triggers or None,
                                'jobs': [{'id': job, 'verb': verb} for job, (name, verb) in jobs[unit.manager].items()
@@ -6650,6 +6650,7 @@ def command_update_all(ctx, args):
         target = item.get('target')
         before = item['engine']
         row = {'config': config, 'repo': item['repo'],
+               'deploy_home': str(target.deploy_home) if target else None,
                'old_version': before['version'], 'old_revision': before.get('revision'),
                'scheduling_before': 'unknown'}
         version, revision = before['version'], before.get('revision')
