@@ -40,7 +40,7 @@ IN_PROGRESS = 'ai-in-progress'
 NOT_CLAIMABLE = frozenset({
     IN_PROGRESS, 'ai-pr-opened', 'ai-fix-needed', 'ai-merged', 'ai-blocked',
     'ai-awaiting-merge', 'ai-epic', 'ai-release', 'ai-content-only', 'ai-ops-only',
-    'ai-planning',
+    'ai-planning', 'ai-needs-detail', 'ai-paused',
 })
 CLAIM_MARKER = '<!-- kit:orbi-now claimed -->'
 HANDOFF_MARKER = '<!-- kit:orbi-now handed-off -->'
