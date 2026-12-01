@@ -513,7 +513,8 @@ transport or an owner-required repair.
 ## Activation evidence
 
 Explicit `/orbi start`, plain `/orbi update`, and `install.sh` with Orbi selected
-authorize activation. Require verified unit and file ownership, a validated release
+authorize activation; `install.sh` leaves a deployment stopped with `/orbi stop`
+stopped. Require verified unit and file ownership, a validated release
 pin and a passing `orbi check`. The helper runs the non-activating `orbi check --config PATH`
 with the bound deployment's bootstrap and scoped environment during absent-target
 preparation or the locked release transaction, before activation. The Orbi installer
@@ -760,7 +761,7 @@ readback is nonzero and retains partial evidence. There is no direct kill, resta
 background continuation or automatic retry. Interrupting a worker does not cancel
 its issue or remove its attempt files, worktrees or recovery inputs. It does not
 imply review or merge completed. Scheduling can start again with an explicit
-`start`, plain `update`, or an installer refresh that selects Orbi.
+`start` or plain `update`; an installer refresh keeps it stopped.
 
 `status` is read-only. Its `doctor.state=failed` retains the upstream diagnostic
 outcome; it is not itself a Kit scheduling gate. A protection-only diagnostic is

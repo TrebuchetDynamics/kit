@@ -32,7 +32,8 @@ def route(phase=None, domains=(), pack=PACK, *, protocol=None):
             path=pack/LOCAL[protocol]
             if not path.is_file():
                 raise ValueError('Missing toolset protocol: '+protocol)
-            return {'phase':None,'revision':manifest['revision'],'adapter':str(pack/'SKILL.md'),
+            # A toolset protocol is versioned with Kit itself, so it has no upstream revision.
+            return {'phase':None,'revision':None,'adapter':str(pack/'REFERENCE.md'),
                     'skills':[{'name':protocol,'path':str(path),'source':'toolset'}],
                     'boundary':'Selection is not proof of skill application, execution or completed tasks.'}
         names = [protocol]
@@ -54,7 +55,7 @@ def route(phase=None, domains=(), pack=PACK, *, protocol=None):
         if name.startswith('references/'):
             if hashlib.sha256((pack/item['path']).read_bytes()).hexdigest()!=item['sha256']:
                 raise ValueError('Vendored reference changed: '+name)
-    return {'phase':phase,'revision':manifest['revision'],'adapter':str(pack/'SKILL.md'),'skills':rows,
+    return {'phase':phase,'revision':manifest['revision'],'adapter':str(pack/'REFERENCE.md'),'skills':rows,
             'boundary':'Selection is not proof of skill application, execution or completed tasks.'}
 
 

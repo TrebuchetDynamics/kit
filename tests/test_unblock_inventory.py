@@ -129,7 +129,7 @@ class UnblockInventoryTests(unittest.TestCase):
                       {**issue(8, 'owner-task'), 'created_at': '2026-11-26T11:00:00Z'},
                       {**issue(10, 'owner-task'), 'pull_request': {}, 'created_at': '2026-01-01T00:00:00Z'}],
                      [issue(7, 'ai-planning'), issue(11, 'ai-blocked'), issue(42, 'ai-in-progress'), older_owner,
-                      issue(23, 'bug'), issue(24)]),
+                      issue(23, 'bug'), issue(24), issue(25, 'ai-needs-detail')]),
             self.api(REPO, 'issues?state=closed&per_page=100',
                      [issue(15, 'ai-ready'), issue(16, 'ai-ops-only'),
                       {**issue(17, 'ai-blocked'), 'pull_request': {}}, issue(18, 'owner-task', 'ai-blocked')],
@@ -151,6 +151,7 @@ class UnblockInventoryTests(unittest.TestCase):
                          'base-ci-red', schema=1, state='waiting', base_branch='release', base_sha=HEAD,
                          pr=22, failing_checks=['test'])}]),
             self.api(REPO, 'issues/42/comments?per_page=100', []),
+            self.api(REPO, 'issues/25/comments?per_page=100', []),
             self.api(REPO, 'pulls?state=open&per_page=100', [self.pr(22)], [self.pr(11)]),
             *self.pr_reads(22, bucket=None), *self.pr_reads(11),
             self.api('second/repo', 'issues?state=open&per_page=100',
@@ -183,7 +184,7 @@ class UnblockInventoryTests(unittest.TestCase):
         second_issue, = second['open_issues']
         self.assertIs(second_issue['live_local_worker'], False)
         by_number = {i['number']: i for i in first['open_issues']}
-        self.assertEqual(list(by_number), [1, 2, 3, 4, 7, 11, 42])
+        self.assertEqual(list(by_number), [1, 2, 3, 4, 7, 11, 25, 42])  # 25: ai-needs-detail
         self.assertEqual(by_number[1]['failure'], {'reason_code': 'review_budget_exhausted', 'action_code': 'decide'})
         self.assertEqual(by_number[11]['failure'], {'reason_code': 'base_ci_red', 'action_code': 'fix_ticket',
                                                   'comment_url': base_block_url})

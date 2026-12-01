@@ -12,7 +12,12 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's
 Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
 Read the [upstream Impeccable protocol](PROTOCOL.md) for the selected playbook.
 The local modes below take precedence over its menu and edit defaults. Its skill
-base directory remains this directory. Preserve the requested visual quality,
+base directory remains this directory: read every `.hermes/skills/impeccable/` path
+in PROTOCOL.md and `reference/` as this SKILL.md's folder, and never look under or
+create `.hermes/`. On first use, `scripts/impeccable` downloads the version-pinned,
+SHA-256-checked engine into `~/.impeccable` (`IMPECCABLE_HOME`); say so before the
+first run, and when the download is refused or fails, follow PROTOCOL.md's path for
+an unavailable launcher. Preserve the requested visual quality,
 accessibility and accepted behavior; simplicity does not mean generic design.
 
 ## Modes
@@ -39,6 +44,6 @@ A playbook's successful capture or full tree label alone is not a visual pass.
 - Not README art; use `/beautify-github-readme`.
 - Not the UI Taste playbooks; use `/ui-taste`.
 
-**Done when:** default findings have verified issue links or covered, held or
-unsaved dispositions (or no warranted changes); no-write findings are inline with
+**Done when:** default findings have verified issue links or covered, held,
+unsaved or unknown dispositions (or no warranted changes); no-write findings are inline with
 nothing saved; explicit work has the chosen playbook's artifacts and checks.

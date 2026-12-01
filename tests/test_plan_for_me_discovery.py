@@ -27,7 +27,7 @@ class PlanForMeDiscoveryContractTests(unittest.TestCase):
                 '## Route the request',
                 'references/discovery.md',
                 'Do not ask for a goal before investigating',
-                'A bare `/plan_for_me` after concrete findings plans those findings',
+                'A bare `/plan-for-me` after concrete findings plans those findings',
                 'Without that context it is a discovery request, not an interview',
                 'Focused planning for that outcome and its authorized prerequisites',
                 'Read-only, chat-only, no-write or dry-run',

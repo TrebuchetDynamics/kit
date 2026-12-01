@@ -54,7 +54,10 @@ Use the [communication rules](../shared/COMMUNICATION.md) for user-facing text.
    The detector is an index, not proof of applicability or ownership. Supplement it
    with native reads of applicable ancestor and nested instructions, same-directory
    `AGENTS.override.md`, compatibility files, imports and symlink ownership. Account
-   for scan depth, ignored directories and tool-specific loading rules. Read relevant
+   for scan depth, ignored directories and tool-specific loading rules. Drop detector
+   results inside linked worktrees (paths from `git worktree list --porcelain`, such
+   as `.worktrees/`) and gitignored paths: they are other checkouts, never nested
+   instructions to read or edit. Read relevant
    instructions, not credentials or unrelated private configuration. Inspect link
    targets before editing; do not follow a symlink into unauthorized writes, replace
    a working alias, or edit ancestors outside target authority. If both root names

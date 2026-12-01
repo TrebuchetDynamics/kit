@@ -46,7 +46,7 @@ For recovery, changed baselines or stale audits, apply the shared
 
 ## Challenge mode
 
-For “grill me”, “challenge this plan”, the compatibility `/grill_me` command or
+For “grill me”, “challenge this plan”, the compatibility `/grill-me` command or
 `Selected mode: challenge`, read [the questioning protocol](../grill-me/SKILL.md).
 Otherwise load it only when that depth is useful or requested. Think wide privately
 to expose alternatives; its decision tree challenges important assumptions, failure
@@ -107,7 +107,7 @@ record delegated choices as the planner's calls.
 
 ## Ask, listen, adapt
 
-Use `clarify` when available or ordinary chat when it is not, in plain language that
+Use the host's structured question tool when available or ordinary chat when it is not, in plain language that
 matches the user's vocabulary, never process jargon. Get them describing before
 offering options. Offer a short menu only when they are stuck, or when choosing
 among concrete alternatives the evidence has already narrowed; then give two or

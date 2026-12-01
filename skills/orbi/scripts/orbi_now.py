@@ -23,10 +23,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+from pathlib import Path
 import re
 import secrets
 import subprocess
 import sys
+import tomllib
 from datetime import datetime, timedelta, timezone
 
 READY = 'ai-ready'
@@ -41,6 +44,8 @@ NOT_CLAIMABLE = frozenset({
 CLAIM_MARKER = '<!-- kit:orbi-now claimed -->'
 HANDOFF_MARKER = '<!-- kit:orbi-now handed-off -->'
 RELEASE_MARKER = '<!-- kit:orbi-now released -->'
+# Posted when Orbi claimed the issue in the same moment: the session's claim is void.
+WITHDRAWN_MARKER = '<!-- kit:orbi-now withdrawn -->'
 ORBI_STARTED = 'orbi:comment=started'
 # Orbi accepts a PR only if its body carries a run marker that a trusted comment
 # on the issue also carries, and says `Fixes #N` (pr_verification.py).
@@ -76,6 +81,50 @@ def gh_json(*args):
     return json.loads(run(['gh', *args]).stdout or 'null')
 
 
+def deployment_config(repo, path=None):
+    """The Orbi deployment settings this session must follow: base branch,
+    active milestone and queue label. Read --config, or the one installed
+    deployment config whose source_repos names this repository."""
+    if path:
+        candidates = [Path(path)]
+    else:
+        home = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share')
+        candidates = []
+        for config in sorted(home.glob('orbi-*/orbi.toml')):
+            try:
+                repos = tomllib.loads(config.read_text()).get('source_repos') or []
+            except (OSError, tomllib.TOMLDecodeError):
+                continue
+            if any(str(name).casefold() == repo.casefold() for name in repos):
+                candidates.append(config)
+        if len(candidates) > 1:
+            raise NowError(f'{len(candidates)} Orbi deployments serve {repo}: '
+                           + ', '.join(map(str, candidates)), 'pass --config PATH for the one to follow')
+    data = {}
+    if candidates:
+        try:
+            data = tomllib.loads(candidates[0].read_text())
+        except (OSError, tomllib.TOMLDecodeError) as error:
+            raise NowError(f'cannot read {candidates[0]}: {error}', 'fix the config or pass --config PATH')
+    # The repository's .github/orbi.toml wins per key, as in Orbi (repo_config.py).
+    data = {**data, **repository_policy(repo)}
+    return {'config': str(candidates[0]) if candidates else None, 'base': data.get('base_branch'),
+            'milestone': data.get('active_milestone'), 'label': data.get('dispatch_label') or READY}
+
+
+def repository_policy(repo):
+    """Delivery keys from the repository's .github/orbi.toml, or {} when it has none."""
+    proc = run(['gh', 'api', '-H', 'Accept: application/vnd.github.raw',
+                f'repos/{repo}/contents/.github/orbi.toml'], check=False)
+    if proc.returncode:
+        return {}
+    try:
+        data = tomllib.loads(proc.stdout)
+    except tomllib.TOMLDecodeError as error:
+        raise NowError(f'{repo}/.github/orbi.toml is not valid TOML: {error}', 'fix the repository policy file')
+    return {key: data[key] for key in ('base_branch', 'active_milestone', 'dispatch_label') if key in data}
+
+
 def current_repo():
     url = run(['git', 'remote', 'get-url', 'origin']).stdout.strip()
     match = re.search(r'github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$', url)
@@ -109,16 +158,18 @@ def ineligible(issue):
     if issue.get('state') != 'OPEN':
         return 'issue is not open'
     labels = labels_of(issue)
-    if READY not in labels:
-        return f'issue is not {READY}'
+    if ready_label() not in labels:
+        return f'issue is not {ready_label()}'
     if held := sorted(labels & NOT_CLAIMABLE):
         return 'issue carries ' + ', '.join(held)
+    if (milestone := SETTINGS.get('milestone')) and (issue.get('milestone') or {}).get('title') != milestone:
+        return f'issue is outside the active milestone {milestone!r}'
     if blockers := open_blockers(issue):
         return 'blocked by open issue ' + ', '.join(f'#{n}' for n in blockers)
     return ''
 
 
-FIELDS = 'number,title,url,state,labels,blockedBy,createdAt'
+FIELDS = 'number,title,url,state,labels,blockedBy,createdAt,milestone'
 
 
 def read_issue(repo, number):
@@ -126,8 +177,9 @@ def read_issue(repo, number):
 
 
 def ready_issues(repo):
-    issues = gh_json('issue', 'list', '--repo', repo, '--state', 'open', '--label', READY,
-                     '--limit', '200', '--json', FIELDS)
+    scope = ['--milestone', SETTINGS['milestone']] if SETTINGS.get('milestone') else []
+    issues = gh_json('issue', 'list', '--repo', repo, '--state', 'open', '--label', ready_label(),
+                     *scope, '--limit', '200', '--json', FIELDS)
     # Orbi's pickup order: p0, then bug, then the rest; oldest first in each.
     def rank(issue):
         labels = labels_of(issue)
@@ -143,7 +195,18 @@ def recent_orbi_start(issue, now):
     return None
 
 
+# Filled from the deployment config in main(); empty means GitHub's defaults.
+SETTINGS = {}
+
+
+def ready_label():
+    """Orbi's queue label for this repository (`dispatch_label`, default ai-ready)."""
+    return SETTINGS.get('label') or READY
+
+
 def base_branch(repo):
+    if SETTINGS.get('base'):
+        return SETTINGS['base']
     return gh_json('repo', 'view', repo, '--json', 'defaultBranchRef')['defaultBranchRef']['name']
 
 
@@ -165,7 +228,7 @@ def pick(repo, args):
             continue
         return {'status': 'ready', **summary(repo, issue), 'skipped': skipped}
     return {'status': 'empty', 'repo': repo, 'skipped': skipped,
-            'next_action': f'no claimable {READY} issue; nothing to do now'}
+            'next_action': f'no claimable {ready_label()} issue; nothing to do now'}
 
 
 def claim(repo, args):
@@ -182,20 +245,24 @@ def claim(repo, args):
         raise NowError(f'#{args.number}: an Orbi worker started it at {started}; not claimed',
                        'let Orbi finish, or pick another issue')
     run(['gh', 'issue', 'edit', str(args.number), '--repo', repo,
-         '--add-label', IN_PROGRESS, '--remove-label', READY])
+         '--add-label', IN_PROGRESS, '--remove-label', ready_label()])
     marker = f'<!-- orbi:run={secrets.token_hex(4)} -->'
     run(['gh', 'issue', 'comment', str(args.number), '--repo', repo, '--body',
          f'{CLAIM_MARKER}\n{marker}\nClaimed by an interactive session with `/orbi now`. '
-         f'The work happens on `{branch}`. When its PR is open, the session puts `{READY}` back '
+         f'The work happens on `{branch}`. When its PR is open, the session puts `{ready_label()}` back '
          'and Orbi reviews and merges that PR. If this session stops without a PR, '
-         f'replace `{IN_PROGRESS}` with `{READY}` to give the issue back to Orbi.'])
+         f'replace `{IN_PROGRESS}` with `{ready_label()}` to give the issue back to Orbi.'])
     after = read_issue(repo, args.number)
     labels = labels_of(after)
     # Orbi may have claimed in the same moment: its started comment wins.
     if started := recent_orbi_start(after, now - timedelta(seconds=1)):
+        # Void this session's claim so a later release or handoff cannot undo Orbi's.
+        run(['gh', 'issue', 'comment', str(args.number), '--repo', repo, '--body',
+             f'{WITHDRAWN_MARKER}\nThe `/orbi now` claim above is withdrawn: an Orbi worker '
+             f'started this issue at {started}. Orbi owns it; this session leaves its labels alone.'])
         return {'status': 'conflict', **summary(repo, after), 'orbi_started': started,
-                'next_action': 'an Orbi worker claimed it at the same time; do not implement it'}
-    if IN_PROGRESS not in labels or READY in labels:
+                'next_action': 'an Orbi worker claimed it at the same time; do not implement or release it'}
+    if IN_PROGRESS not in labels or ready_label() in labels:
         raise NowError(f'#{args.number}: claim labels did not read back ({", ".join(sorted(labels))})',
                        'inspect the issue labels before doing any work')
     return {'status': 'claimed', **summary(repo, after), 'base': base_branch(repo),
@@ -209,17 +276,23 @@ def require_session_claim(repo, issue):
         raise NowError(f"#{issue['number']}: issue is not open")
     if IN_PROGRESS not in labels:
         raise NowError(f"#{issue['number']}: issue is not {IN_PROGRESS}; nothing to hand back")
-    if not any(CLAIM_MARKER in (c.get('body') or '') for c in issue.get('comments') or []):
+    bodies = [c.get('body') or '' for c in issue.get('comments') or []]
+    claims = [i for i, body in enumerate(bodies) if CLAIM_MARKER in body]
+    if not claims:
         raise NowError(f"#{issue['number']}: no `/orbi now` claim on this issue; Orbi may own it",
                        'leave the labels alone')
+    # A withdrawal or an Orbi start after the newest session claim means Orbi owns it now.
+    if any(WITHDRAWN_MARKER in body or ORBI_STARTED in body for body in bodies[claims[-1] + 1:]):
+        raise NowError(f"#{issue['number']}: Orbi started this issue after the `/orbi now` claim; Orbi owns it",
+                       'leave the labels alone and pick another issue')
 
 
 def give_back(repo, number, marker, text):
     run(['gh', 'issue', 'edit', str(number), '--repo', repo,
-         '--add-label', READY, '--remove-label', IN_PROGRESS])
+         '--add-label', ready_label(), '--remove-label', IN_PROGRESS])
     run(['gh', 'issue', 'comment', str(number), '--repo', repo, '--body', f'{marker}\n{text}'])
     labels = labels_of(read_issue(repo, number))
-    if READY not in labels or IN_PROGRESS in labels:
+    if ready_label() not in labels or IN_PROGRESS in labels:
         raise NowError(f'#{number}: labels did not read back ({", ".join(sorted(labels))})',
                        'inspect the issue labels')
 
@@ -304,6 +377,22 @@ def with_required_lines(text, required):
     return '\n\n'.join(part for part in parts if part)
 
 
+def require_issue_checkout(repo, number):
+    """Publish only the issue's own work: run from its `orbi-now-N` branch, in a
+    checkout of `repo`, with commits the base branch does not have."""
+    if current_repo().casefold() != repo.casefold():
+        raise NowError(f'this checkout is not {repo}', 'run publish from the issue worktree of that repository')
+    head = run(['git', 'rev-parse', '--abbrev-ref', 'HEAD']).stdout.strip()
+    if head != f'orbi-now-{number}':
+        raise NowError(f'the current branch is {head}, not orbi-now-{number}',
+                       f'run publish from the worktree where #{number} was implemented')
+    base = base_branch(repo)
+    run(['git', 'fetch', '--quiet', 'origin', base], timeout=300)
+    ahead = run(['git', 'rev-list', '--count', f'origin/{base}..HEAD']).stdout.strip()
+    if ahead in ('', '0'):
+        raise NowError(f'orbi-now-{number} has no commits beyond origin/{base}', 'commit the work, then retry publish')
+
+
 def publish(repo, args):
     issue = read_issue(repo, args.number)
     require_session_claim(repo, issue)
@@ -316,14 +405,17 @@ def publish(repo, args):
         text = open(args.body_file, encoding='utf-8').read().strip()
     except OSError as error:
         raise NowError(f'cannot read --body-file: {error}', 'write the PR description to a file first')
-    body = with_required_lines(text, [line for line in (f'Fixes #{args.number}', marker) if line not in text])
+    fixes = re.compile(rf'Fixes #?{args.number}(?!\d)')
+    body = with_required_lines(text, ([] if fixes.search(text) else [f'Fixes #{args.number}'])
+                               + ([] if marker in text else [marker]))
+    require_issue_checkout(repo, args.number)
     # Hooks stay on: the repository's pre-push check can take minutes.
     run(['git', 'push', '-u', 'origin', f'HEAD:refs/heads/{branch}'], timeout=900)
     prs = open_prs(repo, branch)
     if len(prs) > 1:
         raise NowError(f'#{args.number}: {len(prs)} open PRs from {branch}', 'close the extra PRs, then retry')
     if prs:
-        if not all(line in prs[0]['body'] for line in (f'Fixes #{args.number}', marker)):
+        if not (fixes.search(prs[0]['body']) and marker in prs[0]['body']):
             run(['gh', 'api', '-X', 'PATCH', f"repos/{repo}/pulls/{prs[0]['number']}", '-f', f'body={body}'])
     else:
         run(['gh', 'api', '-X', 'POST', f'repos/{repo}/pulls', '-f', f"title={args.title or issue['title']}",
@@ -349,6 +441,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog='orbi_now.py', description=__doc__.split('\n\n')[0])
     parser.add_argument('--repo', help='OWNER/NAME; default: the origin of the current checkout')
     parser.add_argument('--json', action='store_true', help='print the receipt as JSON')
+    parser.add_argument('--config', help="the Orbi deployment config to follow (base branch, active milestone, "
+                        "queue label); default: the installed one whose source_repos names the repository")
     sub = parser.add_subparsers(dest='action', required=True)
     sub.add_parser('pick', help='show the issue Orbi would claim next (read-only)').add_argument(
         '--skip', type=lambda text: [int(n.lstrip('#')) for n in text.split(',') if n],
@@ -365,6 +459,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         repo = args.repo or current_repo()
+        SETTINGS.update(deployment_config(repo, args.config))
         receipt = ACTIONS[args.action](repo, args)
         code = 0 if receipt['status'] != 'conflict' else 3
     except NowError as error:

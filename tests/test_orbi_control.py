@@ -8513,7 +8513,8 @@ class InterfaceAndSkillTests(unittest.TestCase):
                      'verified unit and file ownership', 'a validated release pin',
                      'a passing orbi check', 'pin and run orbi check under the config lock',
                      'orbi check --config PATH', 'deployment bootstrap and scoped environment',
-                     'Do not start if validation fails or is unknown'):
+                     'Do not start if validation fails or is unknown', '/orbi now',
+                     'keeps a deployment stopped with /orbi stop stopped'):
             self.assertIn(term, ' '.join(doc['quickstart']))
         for term in ('cutover checklist', 'resolved gates', 'existing record',
                      'human-only gates', 'resolved explicit pauses'):

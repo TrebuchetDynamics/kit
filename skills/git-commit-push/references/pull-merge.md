@@ -7,8 +7,7 @@ is a git problem.
 ## When this applies
 
 - The user asks to pull, sync, "update from origin/main", or merge a branch into the current one.
-- `/git-commit-push pull|sync|merge …` (CLI) or `/git_commit_push pull|sync|merge …` (Telegram)
-  was invoked: that invocation **is** the request. The rest of the text names the source ("agent/example/t_1234", "origin/develop", "PR 52")
+- `/git-commit-push pull|sync|merge …` was invoked: that invocation **is** the request. The rest of the text names the source ("agent/example/t_1234", "origin/develop", "PR 52")
   or narrows scope ("audit", "dry run", "ff-only").
 - Audit: use existing refs and permitted remote metadata only; report source SHA
   and unknown freshness. No fetch: it writes `.git`. Stop before the writable fast path.
@@ -181,7 +180,7 @@ leaves its partial private destination retained, never deletes owner files.
 
 ASKED and HELD describe this integration only; the surrounding goal or card keeps going.
 
-## Report (chat-sized: Telegram/Discord first)
+## Report (chat-sized)
 
 At most three lines:
 

@@ -33,22 +33,24 @@ Every command saves in-scope actionable findings as GitHub Issues by
 default, through the [GitHub handoff](../shared/PLAN-HANDOFF.md). No extra “save” instruction is needed.
 Planning-only permits documentation/backlog writes, not product implementation;
 explicit read-only, chat-only, no-write and --dry-run requests write nothing.
-Report saved paths, task IDs and the next executable action. Reuse existing plans
-and tasks; preserve user orders and never claim planning as delivery.
+Report saved paths, issue URLs and the next executable action. Reuse existing plans
+and issues; preserve user orders and never claim planning as delivery.
 
 ## Planning and protocol selection
 
 Use the dedicated [Plan For Me skill](../plan-for-me/SKILL.md) through
-`/plan_for_me` (also `/plan-for-me`) to investigate, choose an approach and save
-the plan and tasks. `/autoresearch:plan` and `/autoresearch_plan` still select
-this adapter's pinned `plan` protocol with the same planning adaptations.
+`/plan-for-me` to investigate, choose an approach and publish the plan as GitHub
+issues. A selected `plan` command (`/autoresearch plan`, Pi's `/autoresearch-plan`)
+still loads this skill's pinned `plan` protocol with the same planning adaptations;
+only a bare planning request goes to Plan For Me.
 Other Autoresearch commands keep their existing behavior and names.
 
 ## Commands and dispatch
 
-`/autoresearch` is the upstream router. `/autoresearch:<command>` is the original
-CLI spelling; `/autoresearch_<command>` is the Telegram spelling. Hyphen aliases
-also work in CLI. All spellings load this same skill, not separate research state.
+`/autoresearch` is the upstream router; name a command after it
+(`/autoresearch NAME …`). Host spellings: `/kit:autoresearch NAME` in Claude Code,
+`$kit:autoresearch NAME` in Codex and `/autoresearch-NAME` in Pi. All spellings load
+this same skill, not separate research state.
 
 Supported commands: `plan`, `debug`, `fix`, `security`, `ship`, `probe`, `scenario`,
 `predict`, `reason`, `learn`, `improve`, `evals`, `regression`.
@@ -112,7 +114,7 @@ and stop once the plan has actionable outcomes, owners, dependency order and
 discriminating checks; repeated audits and receipt-only cycles add nothing.
 
 For a roadmap, present the ordered milestones in chat (user-visible outcome, exit
-evidence, existing task IDs), not merely that a draft exists. Task/goal counts are
+evidence, existing issue URLs), not merely that a draft exists. Task/goal counts are
 queue signals, never completion percentages. Separate planning, implementation,
 review, delivery and live qualification. When asked for more candidates, extend the
 existing proposal owner, keep IDs and ordering, group variants under their existing
@@ -155,7 +157,7 @@ for affected owners; reconcile GitHub Issues; do not start a whole-repository bo
    action with current HEAD and original runs first: an integrated candidate needs its
    successor, a reviewed one needs integration, a running worker needs preservation.
    Replace obsolete current-tense advice instead of appending a contradictory frontier;
-   keep receipts as history. Preserve active leases,
+   keep receipts as history. Preserve live Orbi and PR
    ownership, focus, completed history and unrelated edits. An in-progress cache
    benchmark remains that same task, not a second “research cache” task.
 3. For accepted unmet work, publish complete GitHub issues under
@@ -226,7 +228,7 @@ says COMPLETE: use the repository's normal closure gates and evidence.
 Finish with the user outcome first (what is fixed, what is only planned, the exact
 next implementation action), then: result/stop reason; metric/check evidence; changed
 document owners; issue URLs and native dependencies; readiness or blocker
-for the exact scheduled IDs; committed SHA when applicable; and whether execution/timed
+for the exact issues; committed SHA when applicable; and whether execution/timed
 scheduling actually occurred. Attribute other workers' code and checks to them; a
 saved plan or zero pending decisions is not product completion. When challenged on
 stalled progress, give the verified worker/candidate state and concrete blocker.

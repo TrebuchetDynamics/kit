@@ -45,7 +45,7 @@ Then route by meaning, not a short phrase list:
 | Read-only, chat-only, no-write or dry-run | Use the matching route above but save nothing, including queue metadata. |
 | An Orbi-owned planning substep | Stay inside the named task and its authorized prerequisites; return findings and records to that same coordinator. |
 
-A bare `/plan_for_me` after concrete findings plans those findings. Without that
+A bare `/plan-for-me` after concrete findings plans those findings. Without that
 context it is a discovery request, not an interview. A vague adjective
 ("better", "premium", "faster") is a direction for discovery, not an accepted
 outcome. A supplied objective wins even when short. If the repository has no

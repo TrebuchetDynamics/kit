@@ -17,8 +17,9 @@ Read the [host contract](../COMMON.md). Use the vendored
 question. A selected subcommand NAME loads upstream/NAME.md; bare research uses
 upstream/ROUTER.md. Resolve its scripts/references beneath upstream/. Supported selectors: plan, debug, fix, security, ship, probe, scenario,
 predict, reason, learn, improve, evals, regression. With no selector, choose a relevant
-protocol from the user's goal. Plan routes to [Plan For Me](../plan-for-me/SKILL.md)
-which loads the plan protocol directly with its persistence adaptations. Do not
+protocol from the user's goal. A selected `plan` loads upstream/plan.md with the
+planning adaptations in the [Autoresearch skill](../../../skills/autoresearch/SKILL.md);
+only a bare planning request goes to [Plan For Me](../plan-for-me/SKILL.md). Do not
 route back here from Plan For Me.
 
 Before an experiment specify goal, scope, baseline, metric/units, verification,

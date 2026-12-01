@@ -15,7 +15,9 @@ skill, an `AGENTS.md`/`CLAUDE.md`, or a document an agent reaches through a poin
 For a skill, resolve invocation before choosing metadata or applying the pinned
 [skill mechanics](upstream/SKILL-MECHANICS.md):
 
-- **Kit public skills** stay explicit-only, even when another workflow needs them.
+- **Kit public skills** stay explicit-only, even when another workflow needs them,
+  except the documented exceptions in the [skill standard](../../docs/skill-standard.md)
+  (such as `ladybird`).
   Name the explicit host command in the handoff (for example, `/docs-sync` on Pi
   or `/kit:docs-sync` on Claude Code). Put shared instructions in a plain reference
   file and link it instead of making an automatically activated skill.

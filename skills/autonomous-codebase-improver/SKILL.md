@@ -49,7 +49,10 @@ over conflicting upstream instructions:
    revisit point at each refresh. This exception does not override scope or limits.
    Do not manufacture edits for coverage.
 3. Choose one bounded task with acceptance and checks. For new or refined records,
-   follow the [GitHub issue contract](../shared/PLAN-HANDOFF.md).
+   follow the [GitHub issue contract](../shared/PLAN-HANDOFF.md). Never implement an
+   issue Orbi can also take: claim an `ai-ready` issue first through
+   [`/orbi now #N`](../orbi/references/now.md), and keep a new issue you will implement
+   here under `ai-planning`, without `ai-ready`, until its PR exists.
    Reuse accepted decisions and routine local implementation authority. Park genuinely gated work with an exact
    missing decision; continue independent authorized work rather than retrying a hold.
 4. Check [pre-slice capacity](#pre-slice-capacity) before mutation. Establish a

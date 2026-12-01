@@ -80,6 +80,12 @@ elif args[0] == 'push':
 elif args[:2] == ['ls-remote', '--heads']:
     if args[3] in state['branches']:
         print('a' * 40 + '\trefs/heads/' + args[3])
+elif args[:3] == ['rev-parse', '--abbrev-ref', 'HEAD']:
+    print(state.get('head', 'orbi-now-1'))
+elif args[0] == 'fetch':
+    pass
+elif args[:2] == ['rev-list', '--count']:
+    print(state.get('ahead', '2'))
 else:
     sys.exit(f'unexpected git {args}')
 '''
@@ -102,7 +108,10 @@ class OrbiNowTests(unittest.TestCase):
             (bin_dir / name).write_text(text.replace('#!/usr/bin/env python3', f'#!{sys.executable}', 1))
             (bin_dir / name).chmod(0o755)
         self.state_path = root / 'state.json'
-        self.env = {**os.environ, 'PATH': f'{bin_dir}:{os.environ["PATH"]}', 'FAKE_STATE': str(self.state_path)}
+        # An empty data folder: the tests must not read this machine's Orbi deployments.
+        (root / 'share').mkdir()
+        self.env = {**os.environ, 'PATH': f'{bin_dir}:{os.environ["PATH"]}', 'FAKE_STATE': str(self.state_path),
+                    'XDG_DATA_HOME': str(root / 'share')}
         self.write({'issues': [
             issue(1, ['ai-ready'], '2026-01-01T00:00:00Z'),
             issue(2, ['ai-ready', 'bug'], '2026-01-03T00:00:00Z'),
@@ -206,7 +215,14 @@ class OrbiNowTests(unittest.TestCase):
         self.write(state)
         code, doc = self.run_helper('claim', '1')
         self.assertEqual((code, doc['status']), (3, 'conflict'))
+        # The claim is withdrawn, so this session can no longer release or hand it off.
+        self.assertIn('<!-- kit:orbi-now withdrawn -->',
+                      next(i for i in self.state()['issues'] if i['number'] == 1)['comments'][-1]['body'])
         self.assertIn('do not implement', doc['next_action'])
+        code, released = self.run_helper('release', '1')
+        self.assertEqual((code, released['status']), (2, 'refused'))
+        self.assertIn('Orbi owns it', released['error'])
+        self.assertIn('ai-in-progress', self.labels(1))
 
     def test_handoff_needs_the_one_pr_then_gives_the_issue_to_orbi(self):
         self.run_helper('claim', '1')
@@ -289,6 +305,42 @@ class OrbiNowTests(unittest.TestCase):
         lines = self.state()['prs'][0]['body'].split('\n')
         self.assertEqual(lines[-1], '🤖 Generated with a tool')
         self.assertLess(lines.index('Fixes #1'), len(lines) - 1)
+
+    def test_publish_runs_only_from_the_issue_branch_with_new_commits(self):
+        self.run_helper('claim', '1')
+        body = Path(self.tmp.name) / 'body.md'
+        body.write_text('Summary.\n')
+        for change, text in (({'head': 'main'}, 'not orbi-now-1'), ({'ahead': '0'}, 'no commits beyond origin/main')):
+            with self.subTest(change=change):
+                state = self.state()
+                state.pop('head', None)
+                state.pop('ahead', None)
+                state.update(change)
+                self.write(state)
+                code, doc = self.run_helper('publish', '1', '--body-file', str(body))
+                self.assertEqual((code, doc['status']), (2, 'refused'), doc)
+                self.assertIn(text, doc['error'])
+                self.assertNotIn('pushed', self.state())
+
+    def test_publish_does_not_read_fixes_12_as_fixes_1(self):
+        self.run_helper('claim', '1')
+        body = Path(self.tmp.name) / 'body.md'
+        body.write_text('Also Fixes #12 upstream.\n')
+        code, doc = self.run_helper('publish', '1', '--body-file', str(body))
+        self.assertEqual((code, doc['status']), (0, 'handed_off'), doc)
+        self.assertRegex(self.state()['prs'][0]['body'], r'(?m)^Fixes #1$')
+
+    def test_pick_follows_the_deployment_milestone(self):
+        config = Path(self.tmp.name) / 'orbi.toml'
+        config.write_text('source_repos = ["example/demo"]\nactive_milestone = "v2"\n')
+        state = self.state()
+        state['issues'][1]['milestone'] = {'title': 'v2'}
+        self.write(state)
+        code, doc = self.run_helper('--config', str(config), 'pick')
+        self.assertEqual((code, doc['issue']), (0, 2), doc)
+        self.assertIn(['issue', 'list', '--repo', REPO, '--state', 'open', '--label', 'ai-ready',
+                       '--milestone', 'v2', '--limit', '200', '--json',
+                       'number,title,url,state,labels,blockedBy,createdAt,milestone'], self.state()['calls'])
 
     def test_publish_adds_missing_lines_to_an_existing_pr(self):
         self.run_helper('claim', '1')

@@ -122,6 +122,32 @@ class CaptureContractTests(unittest.TestCase):
                 code = exc.code
         return code, stdout.getvalue(), stderr.getvalue(), browser
 
+    def test_a_missing_browser_reports_the_fallback_instead_of_a_traceback(self):
+        class MissingBrowser(Exception):
+            pass
+
+        def launch():
+            raise MissingBrowser("Executable doesn't exist at /ms-playwright/chromium")
+
+        class Session:
+            def __enter__(self):
+                return SimpleNamespace(chromium=SimpleNamespace(launch=launch))
+
+            def __exit__(self, *args):
+                pass
+
+        api = ModuleType('playwright.sync_api')
+        api.sync_playwright, api.Error = Session, MissingBrowser
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.dict(sys.modules, {'playwright': ModuleType('playwright'), 'playwright.sync_api': api}), \
+                patch.object(sys, 'argv', [str(SCRIPT), 'https://example.test', '--out', tmp]), \
+                redirect_stdout(stdout), redirect_stderr(stderr):
+            code = self.capture.main()
+        self.assertEqual(code, 1)
+        self.assertIn('Playwright Chromium is unavailable', stderr.getvalue())
+        self.assertIn('Nothing was captured', stderr.getvalue())
+
     def test_distinct_inputs_keep_distinct_bytes_and_exact_duplicates_are_first_seen(self):
         urls = [
             'https://one.example/settings', 'https://two.example/settings',

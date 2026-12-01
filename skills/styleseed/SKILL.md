@@ -22,8 +22,8 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) and the
    Report missing capabilities and leave those checks unmet. Use `/update-kit` for
    an authorized Kit refresh; do not run upstream installers or consolidation.
    For reference measurement, omit the upstream optional `--designlang` install path.
-3. **Resolve.** Use `--agent pi` on Pi when compiling
-   or checking bundles; on other hosts use their existing mapping. Preserve approved
+3. **Resolve.** Pass this host's `--agent` when compiling or checking bundles:
+   `claude` on Claude Code, `codex` on Codex, `pi` on Pi (the scripts default to `codex`). Preserve approved
    tokens (import the project's token canon where supported), branding, stack and motion
    constraints. If a choice cannot be represented, report the gap and keep the existing
    choice. Do not apply setup defaults over it or install a scaffold or provider.

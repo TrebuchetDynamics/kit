@@ -27,6 +27,8 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) and the
 3. **Compare.** When there is a choice to make, present labeled sets with the same
    specimens and comparison axes. Inspect the board and show the tradeoffs and checks.
    Stop before final export until the user selects a set or combination.
+   Work outside the user's project tree: pass `brand.py init --root` a scratch
+   folder, or a project path the user names, and report that location.
 4. **Deliver.** Record the selected set ID and its source paths in the handoff. Use
    `brand.py kit SET_DIR` for that exact set only, or use the supplied approved identity
    as the source. Preserve original inputs. Compare the exported marks, palette and

@@ -22,7 +22,8 @@ A `Ship` verdict does not authorize delivery or replace required independent rev
 
 1. **Bind.** For each change-specific finding, verify the current PR URL and head SHA
    against the reviewed candidate, or identify the owning issue URL when no PR owns
-   the change. Record the reviewed revision, severity, concrete regression evidence
+   the change. For uncommitted work, record `HEAD` plus "working tree" as the
+   revision, mark ownership local, and skip the owner lookup and posting. Record the reviewed revision, severity, concrete regression evidence
    (source lines or reproducer), and required check with its expected result. Keep
    the existing live owner and review lane; do not take over their work.
 2. **Reconcile.** Read the existing review/comments before any authorized post.

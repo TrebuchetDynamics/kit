@@ -91,7 +91,7 @@ class StateMachineSpecialistTests(unittest.TestCase):
     def test_explicit_authorized_fix_mode_is_separate(self):
         skill = normalized(SKILL)
         for rule in ('explicitly requested and authorized fix/apply mode',
-                     '[`/bug-harvest`](../bug-harvest/SKILL.md#findings-from-the-preceding-response)',
+                     '[`/bug-harvest`](../bug-harvest/SKILL.md#authorized-local-fixes)',
                      'reuse the map and findings', 'ownership, review, PR and human-only gates',
                      'Default publication does not implement findings locally'):
             with self.subTest(rule=rule):

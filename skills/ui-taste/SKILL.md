@@ -11,7 +11,7 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's
 
 Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
 
-`/ui-taste` (Telegram `/ui_taste`) applies Uizze's pinned
+`/ui-taste` applies Uizze's pinned
 [UI Taste protocol](upstream/PROTOCOL.md), Apache-2.0 licensed
 ([licence](upstream/LICENSE), [notice](upstream/NOTICE),
 [provenance](UPSTREAM.json)). This adapter controls host integration. Read the
@@ -160,10 +160,11 @@ Report the playbooks used, files changed, what was actually rendered and checked
 and any limitation that affected the result.
 ## Boundaries
 
-- Not whole-product design; use `/impeccable`.
+- Not Impeccable's own commands; use `/impeccable` when the user names it or one of
+  its commands.
 - Not README art; use `/beautify-github-readme`.
 
-**Done when:** default findings have verified issue links or covered, held or
-unsaved dispositions (or no warranted changes); no-write findings are inline with
+**Done when:** default findings have verified issue links or covered, held,
+unsaved or unknown dispositions (or no warranted changes); no-write findings are inline with
 nothing saved; explicit work has the chosen playbook's checks and screenshots
 when available.

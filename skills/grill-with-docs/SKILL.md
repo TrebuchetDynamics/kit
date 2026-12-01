@@ -29,7 +29,7 @@ own documentation owners.
      repository's ADR folder, following its existing numbering and template;
    - a named domain concept or a resolved ambiguity becomes one glossary entry with the
      term, its meaning and the words to avoid.
-3. Follow [Docs Sync](../../skills/docs-sync/SKILL.md) for the write rules: source-backed
+3. Follow [Docs Sync](../docs-sync/SKILL.md) for the write rules: source-backed
    claims, the existing owners, and its validation and report contract. Create a missing
    glossary or ADR folder once, lazily, and say you did.
 4. Skip a record when it would be ephemeral ("not worth it now") or self-evident. Never

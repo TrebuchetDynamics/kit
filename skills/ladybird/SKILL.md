@@ -19,7 +19,7 @@ FUSE. For appearance claims, also apply the
 ## 1. Check the install
 
 ```sh
-ladybird --version          # Version 2026.48.0 (needs QT_QPA_PLATFORM=offscreen without a display)
+QT_QPA_PLATFORM=offscreen ladybird --version   # works with or without a display
 ladybird-driver --version
 ```
 
@@ -40,11 +40,16 @@ run leaves no cookies or history behind.
 | Must late content load first? | add `--screenshot-delay 3` (screenshot mode only) |
 
 - URLs can be `https://`, `http://localhost:PORT` or `file:///absolute/path.html`.
-- Screenshots are full-page: the height grows with the content. The width is the window width.
+- Screenshots are full-page: the height grows with the content. The width is the window
+  width unless content overflows horizontally: a PNG wider than `--window-width` means
+  horizontal overflow.
 - The result goes to stdout. Console output (`(js log)`), `Unhandled JavaScript
   exception` and `Failed load of` lines go to stderr. Keep both streams.
-- The exit status is `0` even when the page failed to load. Read stderr for
-  `Failed load of` or `DNS lookup failed` before you trust the result.
+- The exit status is `0` even when the page failed to load. Before you trust the
+  result, check stderr for `Failed load of` or `DNS lookup failed` (refused connection,
+  DNS) and stdout for an error page: text starting `Can't reach` (missing file) or
+  containing `Error code:` (HTTP error). A screenshot of an error page carries no such
+  signal, so run `--headless=text` on the same URL first.
 - `--log-all-js-exceptions` also reports caught exceptions.
 
 ## 3. Drive a page through WebDriver

@@ -119,13 +119,16 @@ Keep repository-specific tests, active-writer protection and genuine review gate
 ## Record application, not just selection
 
 For a technique that materially changes a decision or artifact, record in the
-existing task record (as a note), supporting receipt or worker handoff:
+owning GitHub issue or PR (as a comment), supporting receipt or worker handoff:
 
-`Skill application: <trigger>; <protocol path>@<pinned revision>; <decision or changed artifact>; <executed check/result or NOT_CHECKED>.`
+`Skill application: <trigger>; <protocol path>@<revision>; <decision or changed artifact>; <executed check/result or NOT_CHECKED>.`
+
+`<revision>` is the router's pinned upstream revision, or the Kit commit for a
+toolset protocol (the router returns `revision: null` for those).
 
 Planning receipts accompany the task into execution; workers add implementation,
 debugging and review evidence as needed. A router response, loaded file or list of
-skill names is not application or task completion. Finish with task IDs, artifacts,
+skill names is not application or task completion. Finish with issue/PR numbers, artifacts,
 checks and next action; follow the shared completion and reporting contract.
 ## Boundaries
 
