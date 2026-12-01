@@ -88,16 +88,27 @@ class UnblockSkillTests(unittest.TestCase):
         self.assertIn('A held or failed base-red recheck does not fall through to '
                       '`ai-ready` or another repair record for the same blocker', text)
 
-    def test_owner_tasks_are_inventory_only_including_during_followups(self):
+    def test_owner_tasks_are_triaged_and_kept_out_of_worker_repairs(self):
         text = (ROOT / 'skills/unblock/SKILL.md').read_text()
         inventory = ' '.join(text.split('**Bind and inventory.**', 1)[1].split('**Diagnose.**', 1)[0].split())
         self.assertRegex(inventory, r'timeout [1-9]\d* gh api --paginate')
-        self.assertIn("repository's `owner_tasks` for the receipt", inventory)
-        self.assertIn('Set aside `owner-task` issues before reading bodies', inventory)
-        self.assertIn('Apply this exclusion in PR and dependency follow-ups', inventory)
+        self.assertIn("`owner_tasks` items and `untriaged_issues` for [triage](#owner-tasks-and-untriaged-issues)",
+                      inventory)
+        self.assertIn('Keep them out of the worker repairs (requeue, base-red and PR repair)', inventory)
+        triage = ' '.join(text.split('## Owner tasks and untriaged issues', 1)[1].split('## Stale issue state', 1)[0].split())
+        for contract in ('end the run `ai-ready`, delivered, closed with evidence, or holding only an owner-only action',
+                         '**Already done.**', 'post that evidence and close the issue',
+                         '**Agent-doable.**', 'replace `owner-task` (if present) with `ai-planning`',
+                         'restoring `owner-task` reverses it', '**Mixed.** Split it.',
+                         'Reduce the owner task to the human-only action', '**Owner-only.**',
+                         'stay `owner-task`, never `ai-ready`', '[batched question](#decide-dont-defer)',
+                         'Keep epics, explicit pauses and `ai-paused` issues out of dispatch'):
+            with self.subTest(contract=contract):
+                self.assertIn(contract, triage)
         receipt = text.split('**Receipt:**', 1)[1]
         self.assertIn('`Owner tasks: N` separately', receipt)
         self.assertIn('oldest issue link and creation date', receipt)
+        self.assertIn('give each triaged issue its disposition', ' '.join(receipt.split()))
         self.assertIn('coverage unavailable rather than a zero count', receipt)
 
     def test_service_boundary_preserves_pauses_jobs_and_evidence(self):

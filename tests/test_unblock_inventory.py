@@ -128,7 +128,8 @@ class UnblockInventoryTests(unittest.TestCase):
                       issue(4, 'ai-pr-opened'), issue(5, 'ai-planning', 'ai-epic'), issue(6, 'ai-ready'),
                       {**issue(8, 'owner-task'), 'created_at': '2026-11-26T11:00:00Z'},
                       {**issue(10, 'owner-task'), 'pull_request': {}, 'created_at': '2026-01-01T00:00:00Z'}],
-                     [issue(7, 'ai-planning'), issue(11, 'ai-blocked'), issue(42, 'ai-in-progress'), older_owner]),
+                     [issue(7, 'ai-planning'), issue(11, 'ai-blocked'), issue(42, 'ai-in-progress'), older_owner,
+                      issue(23, 'bug'), issue(24)]),
             self.api(REPO, 'issues?state=closed&per_page=100',
                      [issue(15, 'ai-ready'), issue(16, 'ai-ops-only'),
                       {**issue(17, 'ai-blocked'), 'pull_request': {}}, issue(18, 'owner-task', 'ai-blocked')],
@@ -162,10 +163,17 @@ class UnblockInventoryTests(unittest.TestCase):
         self.assertEqual([r['repo'] for r in doc['repositories']], [REPO, 'second/repo'])
         first, second = doc['repositories']
         self.assertEqual(first['owner_tasks'], {'count': 2, 'oldest': {
-            'url': older_owner['html_url'], 'created_at': older_owner['created_at']}})
-        self.assertEqual(second['owner_tasks'], {'count': 0, 'oldest': None})
+            'url': older_owner['html_url'], 'created_at': older_owner['created_at']}, 'items': [
+            {'number': 8, 'url': issue(8)['html_url'], 'title': 'Issue 8', 'created_at': '2026-11-26T11:00:00Z'},
+            {'number': 9, 'url': older_owner['html_url'], 'title': 'Issue 9', 'created_at': older_owner['created_at']}]})
+        self.assertEqual(second['owner_tasks'], {'count': 0, 'oldest': None, 'items': []})
+        # Issues with no ai-* label are listed for triage, without reading their comments.
+        self.assertEqual(first['untriaged_issues'], [
+            {'number': 23, 'url': issue(23)['html_url'], 'title': 'Issue 23', 'labels': ['bug']},
+            {'number': 24, 'url': issue(24)['html_url'], 'title': 'Issue 24', 'labels': []}])
+        self.assertEqual(second['untriaged_issues'], [])
         self.assertFalse(any(call['tool'] == 'gh' and '/comments?' in arg
-                             and any(f'/issues/{n}/' in arg for n in (8, 9, 10, 18))
+                             and any(f'/issues/{n}/' in arg for n in (8, 9, 10, 18, 23, 24))
                              for call in self.h.calls() for arg in call['argv']))
         self.assertEqual(next(d for d in first['deployments'] if d['unit'] == self.worker)['state'],
                          'running')
@@ -231,4 +239,4 @@ class UnblockInventoryTests(unittest.TestCase):
         self.assertIn('open issues: gh api exited 1; verify gh authentication', result.stderr)
         first, second = doc['repositories']
         self.assertIsNone(first['owner_tasks'])
-        self.assertEqual(second['owner_tasks'], {'count': 0, 'oldest': None})
+        self.assertEqual(second['owner_tasks'], {'count': 0, 'oldest': None, 'items': []})

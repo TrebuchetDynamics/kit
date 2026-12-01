@@ -97,6 +97,35 @@ can wait for or a review you can do.
   its whole path, then cascade in the same run: update the dependents' PRs and
   requeue them under the rules above.
 
+## Owner tasks and untriaged issues
+
+Every open issue should end the run `ai-ready`, delivered, closed with evidence, or
+holding only an owner-only action. Triage each owner task and each open issue with
+no `ai-*` label: read its body, comments, linked PRs and native dependencies, plus
+the repository code and history it names. Pick the first disposition that fits:
+
+1. **Already done.** If merged work or recorded evidence meets the acceptance, post
+   that evidence and close the issue.
+2. **Agent-doable.** If an agent with this repository and the deployment's tools
+   can do the whole action (code, documents, configuration, CI, research, GitHub
+   operations, evidence from systems the deployment can reach), make it worker
+   work: write the contract under the [GitHub handoff](../shared/PLAN-HANDOFF.md),
+   replace `owner-task` (if present) with `ai-planning`, post a `Decision:` comment
+   that says why and that restoring `owner-task` reverses it, then promote under
+   the `ai-planning` → `ai-ready` rules above.
+3. **Mixed.** Split it. Publish the agent-doable part (a check that detects the
+   human step is done, a script, documentation, a parts list with exact part
+   numbers) as a linked worker issue and promote it to `ai-ready`. Reduce the owner
+   task to the human-only action: a checklist and the evidence to record. Add a
+   native `blocked_by` edge only where one issue really waits for the other.
+4. **Owner-only.** Physical hardware, purchases, credentials, approvals and legal
+   or store actions stay `owner-task`, never `ai-ready`: Orbi cannot do them. Make
+   the checklist exact, do every preparatory step, and put the action in the run's
+   [batched question](#decide-dont-defer).
+
+Keep epics, explicit pauses and `ai-paused` issues out of dispatch. An untriaged
+issue whose intent no evidence or judgment can settle goes into the batched question.
+
 ## Stale issue state
 
 ### Closed issues
@@ -230,7 +259,7 @@ on the revised requirement. A comment or label alone is not evidence of resumpti
    `timeout 15m python3 -B <this-skill>/scripts/inventory.py --json` with
    `<this-skill>` set to this skill's directory. Use `repositories` as the scope and
    its issue and PR rows as the starting snapshot. Use each repository's `owner_tasks`
-   for the receipt. Report [inventory gaps](references/inventory.md) without widening
+   items and `untriaged_issues` for [triage](#owner-tasks-and-untriaged-issues). Report [inventory gaps](references/inventory.md) without widening
    discovery. For one bound `repo=OWNER/REPO`, list issue metadata from all pages:
 
    ```sh
@@ -238,11 +267,12 @@ on the revised requirement. A comment or label alone is not evidence of resumpti
      "repos/$repo/issues?state=open&per_page=100"
    ```
 
-   Set aside `owner-task` issues before reading bodies, comments or attempts, even
-   when they also carry an `ai-*` label. In a single-repository scan, count them
-   and find the oldest by `created_at`. Apply this exclusion in PR and dependency
-   follow-ups too: check labels before issue details. A worker may wait on an
-   owner task, but the owner task is not a repair target.
+   Route `owner-task` issues and issues with no `ai-*` label to
+   [triage](#owner-tasks-and-untriaged-issues), even when an owner task also carries
+   an `ai-*` label. In a single-repository scan, count owner tasks and find the
+   oldest by `created_at`. Keep them out of the worker repairs (requeue, base-red
+   and PR repair) in PR and dependency follow-ups too: check labels before issue
+   details.
    Read any remaining worker issues, native dependencies, linked PRs, CI/review
    results and actual ownership. Use read-only `orbi status` and
    `orbi doctor` with the target's configuration if installed. A failed read is
@@ -392,6 +422,7 @@ If no task resumed, say "No work resumed."
 
 **Receipt:** outcomes per repository, actual transitions, repairs, checks and
 commits, plus exact remaining gates. Report `Owner tasks: N` separately, adding the
-oldest issue link and creation date if any. If open issue inventory failed,
+oldest issue link and creation date if any, and give each triaged issue its
+disposition (closed, converted, split or owner-only with its exact action). If open issue inventory failed,
 report coverage unavailable rather than a zero count. Distinguish local commit,
 integration, publication, installed activation and live acceptance.
