@@ -10,14 +10,15 @@
 **Claude Code** y **Codex**. Escribes un comando, como `/plan-with-me`, y el agente
 sigue los pasos y límites de esa skill.
 
-Las skills de planificación son el núcleo. Convierten una idea en **GitHub Issues**
-completos, cada uno con resultado, alcance, criterios de aceptación y comprobaciones.
-Otras skills revisan código, escriben documentación, prueban páginas en un navegador
-sin interfaz, diseñan UI y más.
+La mayoría de las skills hacen su trabajo en tu sesión: revisan código, escriben
+documentación, prueban páginas en un navegador sin interfaz, diseñan UI y más. Las
+skills de planificación y auditoría convierten una idea o un hallazgo en **GitHub
+Issues** completos, cada uno con resultado, alcance, criterios de aceptación y
+comprobaciones.
 
-**[Orbi](https://github.com/orbi-build/orbi)** es un proyecto aparte que entrega esos
-issues. Se ejecuta en tu máquina Linux y revisa GitHub cada pocos minutos. Toma el
-issue más antiguo con la etiqueta `ai-ready`, usa Pi y tu modelo para escribir y
+**[Orbi](https://github.com/orbi-build/orbi)** es un proyecto aparte y opcional que
+entrega esos issues. Se ejecuta en tu máquina Linux y revisa GitHub cada pocos
+minutos. Toma el issue más antiguo con la etiqueta `ai-ready`, usa Pi y tu modelo para escribir y
 probar el código, y abre un PR. Una revisión aparte comprueba el PR, y Orbi lo
 fusiona cuando pasa la CI. **Por defecto, ninguna persona aprueba el merge.** Lee
 la [seguridad](#seguridad-antes-de-instalar) antes de dejar que Orbi trabaje en un repositorio.
@@ -159,17 +160,52 @@ cuál te sirve? Pregunta a [`/ask-kit`](skills/ask-kit/SKILL.md).
 Todas las skills usan el [contrato de frescura según el modo](skills/shared/COMMON-CONTRACT.md#source-freshness-and-delivery-ownership):
 el trabajo de solo lectura y de planificación no hace fetch ni sincroniza Git.
 
-### Planificar y decidir
+### Orbi: entregar y recuperar
+
+Ejecuta y repara los despliegues de Orbi de esta máquina, o trabaja la cola de Orbi
+desde esta sesión.
+
+| Comando | Qué hace |
+| --- | --- |
+| [`/orbi`](skills/orbi/SKILL.md) | Inspecciona o gestiona de forma explícita los despliegues locales de Orbi. `/orbi now` trabaja la cola lista desde esta sesión y entrega cada PR a Orbi. |
+| [`/unblock`](skills/unblock/SKILL.md) | Diagnostica el trabajo bloqueado en GitHub y repara las causas autorizadas sin liberar pausas. |
+
+Para GitHub Issues y el diagnóstico de Orbi, consulta [configuración de la entrega](docs/github-native.md).
+
+### Skills que publican issues para Orbi
+
+Por defecto, estas skills publican GitHub Issues completos con la etiqueta `ai-ready`;
+Orbi, o `/orbi now` en tu sesión, los entrega. Las peticiones explícitas de edición,
+corrección o sin escritura mantienen el alcance que describe cada skill.
 
 | Comando | Qué hace |
 | --- | --- |
 | [`/plan-with-me`](skills/plan-with-me/SKILL.md) | Aclara la intención en conjunto y luego publica GitHub Issues completos. |
 | [`/plan-for-me`](skills/plan-for-me/SKILL.md) | Investiga y publica GitHub Issues completos sin entrevista. |
+| [`/grill-me`](skills/grill-me/SKILL.md) | Cuestiona un plan que ya existe. |
+| [`/bug-harvest`](skills/bug-harvest/SKILL.md) | Busca defectos respaldados por evidencia, un candidato a la vez. |
+| [`/state-machine`](skills/state-machine/SKILL.md) | Mapea transiciones inseguras y publica los issues justificados. Pi: `/skill:state-machine`; consulta [otros hosts y uso](docs/workflows.md#state-machine). |
+| [`/test-optimizer`](skills/test-optimizer/SKILL.md) | Publica reducciones justificadas de la suite como issues de GitHub. |
+| [`/unused-code`](skills/unused-code/SKILL.md) | Elimina código cuya inaccesibilidad está demostrada. |
+| [`/improve-codebase-architecture`](skills/improve-codebase-architecture/SKILL.md) | Expone desperdicio y bugs; verifica las correcciones pedidas explícitamente. |
+| [`/ponytail-audit`](skills/ponytail-audit/SKILL.md) | Audita un repositorio o una carpeta. |
+| [`/ponytail-debt`](skills/ponytail-debt/SKILL.md) | Comprueba los disparadores de revisión y publica los issues elegibles de deuda por atajos; con no-write explícito, solo reporta. |
+| [`/ui-taste`](skills/ui-taste/SKILL.md), [`/impeccable`](skills/impeccable/SKILL.md) | [Publican hallazgos de UI accionables](docs/workflows.md#ui-findings); las solicitudes explícitas de diseño/edición mantienen sus playbooks. `/ui-taste` es la opción por defecto para trabajo de UI sin nombre. |
+| [`/unslop`](skills/unslop/SKILL.md) | Audita patrones de UI genéricos y publica issues de GitHub con alcance definido. Prueba `/unslop review the checkout flow on mobile`. |
+| [`/beautify-github-readme`](skills/beautify-github-readme/SKILL.md) | Audita las rutas de lectura y publica issues verificados; las solicitudes explícitas de rediseño/hero y de solo auditoría mantienen su alcance. |
+
+### Skills que trabajan en tu sesión (sin Orbi)
+
+Estas skills hacen su trabajo en la sesión actual. No necesitan un despliegue de Orbi.
+
+#### Entrevistas de planificación
+
+| Comando | Qué hace |
+| --- | --- |
 | [`/grilling`](skills/grilling/SKILL.md) | Pone a prueba una idea en rondas, con una recomendación por pregunta. |
 | [`/grill-with-docs`](skills/grill-with-docs/SKILL.md) | La misma entrevista, y registra lo que se decide como ADRs y términos del glosario. |
-| [`/grill-me`](skills/grill-me/SKILL.md) | Cuestiona un plan que ya existe. |
 
-### Construir y entregar
+#### Construir y Git en esta sesión
 
 | Comando | Qué hace |
 | --- | --- |
@@ -179,32 +215,20 @@ el trabajo de solo lectura y de planificación no hace fetch ni sincroniza Git.
 | [`/git-commit-push`](skills/git-commit-push/SKILL.md) | Hace commit de la rama actual, sincroniza y hace push a su upstream verificado. `pull`/`sync`/`merge` solo integra, y `all` explícito recorre los worktrees terminados. |
 | [`/push`](skills/push/SKILL.md) | Guarda los cambios elegibles solo en el checkout desde donde se invoca, hace pull de `main` verificado y entrega a `main`. |
 | [`/apk-get`](skills/apk-get/SKILL.md) | Encuentra la app, compila un APK de release ARM64 y lo sube con `s3upload`. |
-
-### Revisar y mejorar el código
-
-| Comando | Qué hace |
-| --- | --- |
-| [`/bug-harvest`](skills/bug-harvest/SKILL.md) | Busca defectos respaldados por evidencia, un candidato a la vez. |
-| [`/state-machine`](skills/state-machine/SKILL.md) | Mapea transiciones inseguras y publica los issues justificados. Pi: `/skill:state-machine`; consulta [otros hosts y uso](docs/workflows.md#state-machine). |
-| [`/test-optimizer`](skills/test-optimizer/SKILL.md) | Publica reducciones justificadas de la suite como issues de GitHub para Orbi. |
-| [`/unused-code`](skills/unused-code/SKILL.md) | Elimina código cuya inaccesibilidad está demostrada. |
-| [`/improve-codebase-architecture`](skills/improve-codebase-architecture/SKILL.md) | Expone desperdicio y bugs; verifica las correcciones pedidas explícitamente. |
 | [`/autonomous-codebase-improver`](skills/autonomous-codebase-improver/SKILL.md) | Trabaja varias líneas de mejora en una sola campaña. |
 | [`/split-folder`](skills/split-folder/SKILL.md) | Reorganiza una carpeta sin cambiar el comportamiento. |
 | [`/graphify`](adapters/skills/graphify/SKILL.md) | Consulta un grafo de código local antes de leer muchos archivos. |
 
-### Mantenlo simple (Ponytail)
+#### Mantenlo simple (Ponytail)
 
 | Comando | Qué hace |
 | --- | --- |
 | [`/ponytail`](skills/ponytail/SKILL.md) | Elige un nivel de simplicidad. |
 | [`/ponytail-review`](skills/ponytail-review/SKILL.md) | Revisa un cambio y el código con el que se conecta. |
-| [`/ponytail-audit`](skills/ponytail-audit/SKILL.md) | Audita un repositorio o una carpeta. |
-| [`/ponytail-debt`](skills/ponytail-debt/SKILL.md) | Comprueba los disparadores de revisión y publica los issues elegibles de deuda por atajos; con no-write explícito, solo reporta. |
 | [`/ponytail-gain`](skills/ponytail-gain/SKILL.md) | Muestra los resultados de benchmarks de Ponytail de upstream. |
 | [`/ponytail-help`](skills/ponytail-help/SKILL.md) | Explica los comandos de Ponytail incluidos. |
 
-### Investigación y el navegador
+#### Investigación y el navegador
 
 | Comando | Qué hace |
 | --- | --- |
@@ -213,19 +237,17 @@ el trabajo de solo lectura y de planificación no hace fetch ni sincroniza Git.
 | [`/ladybird`](skills/ladybird/SKILL.md) | Lee, captura o controla una página con Ladybird headless. `./install.sh` instala el navegador. |
 | [`/responsive-screenshots`](skills/responsive-screenshots/SKILL.md) | Captura páginas en distintos breakpoints y reporta desbordamientos. |
 
-### Revisión y diseño de UI
+#### Diseño de UI
 
 | Comando | Qué hace |
 | --- | --- |
-| [`/ui-taste`](skills/ui-taste/SKILL.md), [`/impeccable`](skills/impeccable/SKILL.md) | [Publican hallazgos de UI accionables](docs/workflows.md#ui-findings); las solicitudes explícitas de diseño/edición mantienen sus playbooks. `/ui-taste` es la opción por defecto para trabajo de UI sin nombre. |
-| [`/unslop`](skills/unslop/SKILL.md) | Audita patrones de UI genéricos y publica issues de GitHub con alcance definido para Orbi. Prueba `/unslop review the checkout flow on mobile`. |
 | [`/tastemaker`](skills/tastemaker/SKILL.md) | Estudia referencias visuales, audita sin editar o escribe briefs de composición. |
 | [`/dembrandt`](skills/dembrandt/SKILL.md) | Trabaja dentro de un lenguaje de diseño existente o mide de forma explícita los tokens de un sitio. Consulta [flujos de referencia y prerrequisitos](docs/workflows.md#visual-reference-workflows). |
 | [`/forever-components`](skills/forever-components/SKILL.md) | Preselecciona de forma explícita componentes de Forever y adapta las fuentes fijadas seleccionadas a las restricciones de diseño de tu proyecto. |
 | [`/styleseed`](skills/styleseed/SKILL.md) | Crea y mantiene un sistema de diseño del proyecto. Consulta [flujos de diseño y comprobaciones en tiempo de ejecución](docs/workflows.md#brand-identity-and-design-systems). |
 | [`/brand-identity`](skills/brand-identity/SKILL.md) | Compara direcciones de marca y exporta el kit de marca seleccionado. |
 
-### Movimiento, 3D, arte y juegos
+#### Movimiento, 3D, arte y juegos
 
 | Comando | Qué hace |
 | --- | --- |
@@ -236,25 +258,20 @@ el trabajo de solo lectura y de planificación no hace fetch ni sincroniza Git.
 | [`/genart`](skills/genart/SKILL.md) | Crea arte generativo con semilla y [comprueba la repetibilidad de Canvas en local](skills/genart/canvas.md). La verificación de SVG es manual. |
 | [`/sakurai`](skills/sakurai/SKILL.md) | Remite a la guía de diseño de juegos de Sakurai y a 14 referencias de categorías en japonés en línea; el texto de upstream no se incluye sin un permiso de redistribución. |
 
-### Documentación e instrucciones para agentes
+#### Documentación e instrucciones para agentes
 
 | Comando | Qué hace |
 | --- | --- |
 | [`/docs-sync`](skills/docs-sync/SKILL.md) | Mantiene la documentación y los traspasos en issues de GitHub a partir del código fuente actual. |
 | [`/agents-md-generator`](skills/agents-md-generator/SKILL.md) | [Renueva ambas instrucciones raíz, audita o actualiza reglas con alcance](docs/workflows.md#repository-instruction-reconciliation). La invocación en Pi sin argumentos reescribe `AGENTS.md` y `CLAUDE.md`; `audit` es de solo lectura. Claude Code: `/kit:agents-md-generator`; Codex: `$kit:agents-md-generator`. |
 | [`/writing-for-agents`](skills/writing-for-agents/SKILL.md) | Mejora la redacción y la estructura de las skills y de la documentación para agentes. |
-| [`/beautify-github-readme`](skills/beautify-github-readme/SKILL.md) | Audita las rutas de lectura y publica issues verificados; las solicitudes explícitas de rediseño/hero y de solo auditoría mantienen su alcance. |
 
-### Ejecutar Kit y Orbi
+#### Kit en sí
 
 | Comando | Qué hace |
 | --- | --- |
 | [`/ask-kit`](skills/ask-kit/SKILL.md) | Pregunta qué skill te sirve. |
 | [`/update-kit`](skills/update-kit/SKILL.md) | Actualiza el código fuente dedicado de upstream y vuelve a ejecutar el instalador de la suite. |
-| [`/orbi`](skills/orbi/SKILL.md) | Inspecciona o gestiona de forma explícita los despliegues locales de Orbi. |
-| [`/unblock`](skills/unblock/SKILL.md) | Diagnostica el trabajo bloqueado en GitHub y repara las causas autorizadas sin liberar pausas. |
-
-Para GitHub Issues y el diagnóstico de Orbi, consulta [configuración de la entrega](docs/github-native.md).
 
 ## Comandos de Orbi
 
