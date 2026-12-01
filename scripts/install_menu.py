@@ -1946,10 +1946,11 @@ def payload_digest(path, ancestors=(), *, settings=False):
 
 
 def installed_evidence(paths, identity=None):
-    evidence = {'inputs': {}, 'identity': identity, 'directories': []}
+    evidence = {'inputs': {}, 'identity': identity, 'directories': [], 'existed': False}
     try:
         for path in paths:
             path = Path(path).absolute()
+            evidence['existed'] = evidence['existed'] or path.exists()
             value = payload_digest(path, settings=path == pi_settings_path())
             if path.is_dir():
                 evidence['directories'].append(str(path))
@@ -2566,6 +2567,7 @@ def _install(all_items, chosen, dry_run=False, output=None, mode='install',
                     write_pending_restarts(state_path, remaining)
     output.line('\nSummary:', 'heading')
     for key, outcome, detail in results:
+        label = outcome
         if outcome == 'installed' and not output.verbose:
             # The progress above already printed each detail; the summary is a recap.
             if key == 'services':
@@ -2576,11 +2578,16 @@ def _install(all_items, chosen, dry_run=False, output=None, mode='install',
                 # Keep the first fact (path and version, or plugin ID) and the verified outcome.
                 # Progress already printed the Pi helper command; the recap keeps only the result.
                 first = re.sub(r' \([\w.-]+ (?:update|install) \S+\)$', '', detail.split('; ')[0])
-                detail = f"{first} — {SHORT_OUTCOMES[change]}"
+                # The status column carries the outcome, so the detail does not repeat it.
+                # A first install keeps "installed"; only a replaced payload is "updated".
+                if change == 'unchanged' or observations[key]['before'].get('existed', True):
+                    label = SHORT_OUTCOMES[change]
+                detail = re.sub(r'(?: is current|; current)$', '', first) if change == 'unchanged' else first
         if not output.verbose:
             detail = home_relative(detail)
         # The services row is a restart decision, not an installed component.
-        label = 'checked' if key == 'services' and outcome == 'installed' else outcome
+        if key == 'services' and outcome == 'installed':
+            label = 'checked'
         output.line(f'  {key:<9} {label:<9} {detail}', outcome)
     # Count components only; a failed service decision still counts as a failure.
     counts = {state: sum(outcome == state and (key != 'services' or state == 'failed')
@@ -2621,8 +2628,8 @@ def session_reminder(hosts):
     return f'{start} to use this Kit; sessions already open keep the old skills.'
 
 
-# Default summary wording for an installed item whose change was verified.
-SHORT_OUTCOMES = {'unchanged': 'already current', 'changed': 'updated'}
+# Default summary status for an installed item whose change was verified.
+SHORT_OUTCOMES = {'unchanged': 'current', 'changed': 'updated'}
 
 
 # Routine service notes that need no action; --verbose still prints them.
