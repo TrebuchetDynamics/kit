@@ -7169,6 +7169,39 @@ def render_help(ctx, document, json_mode):
         ctx.out.write('  ' + text + '\n')
 
 
+# Refusals that keep their established error code, message and fix.
+FLAG_REFUSALS = {
+    '--stop': ('invalid_stop_selection', '--stop requires update',
+               'omit --stop or explicitly invoke update --stop'),
+    '--wait': ('invalid_wait_selection', '--wait requires update',
+               'omit --wait or explicitly invoke update --wait'),
+    '--harness': ('invalid_harness_selection', '--harness requires setup or absent start',
+                  'omit the selector to inspect the persisted selection'),
+}
+ACTION_REFUSAL_CODES = {'version': 'invalid_version_selection', 'set': 'invalid_set_selection'}
+
+
+def given_flags(args):
+    """Each optional flag the caller passed, by its command-line spelling."""
+    values = {'--repo-dir': args.repo_dir, '--config': args.config, '--dry-run': args.dry_run,
+              '--verbose': args.verbose, '--work': args.work, '--apply': args.apply, '--stop': args.stop,
+              '--wait': args.wait, '--wait-minutes': args.wait_minutes, '--resume-setup': args.resume_setup,
+              '--harness': args.harness, '--pi-providers': args.pi_providers, '--pi-provider': args.pi_provider,
+              '--pi-model': args.pi_model, '--pi-thinking': args.pi_thinking, '--allow-metered': args.allow_metered}
+    return [flag for flag, value in values.items() if value not in (None, False)]
+
+
+def unsupported_flag(action, flag):
+    if flag in FLAG_REFUSALS:
+        code, message, fix = FLAG_REFUSALS[flag]
+    else:
+        accepted = ' '.join(ACTIONS[action]['applies'])
+        code = ACTION_REFUSAL_CODES.get(action, 'invalid_flag_selection')
+        message = f'{flag} does not apply to {action}'
+        fix = f'omit {flag}; {action} accepts {accepted}; see /orbi help'
+    return ControlError(code, message, fix=fix, exit_code=2)
+
+
 def parse_args(argv):
     parser = argparse.ArgumentParser(
         prog='orbi_control.py', allow_abbrev=False,
@@ -7275,18 +7308,6 @@ def main(argv=None, *, env=None, platform=None, cwd=None, stdout=None, stderr=No
                                        or (args.dry_run and args.apply)):
             raise ControlError('invalid_prune_selection', 'prune is host-scoped and --apply conflicts with --dry-run',
                                fix='use /orbi prune to preview or /orbi prune --apply without selectors', exit_code=2)
-        if args.action == 'version' and args.dry_run:
-            raise ControlError('invalid_version_selection', '--dry-run does not apply to read-only version',
-                               fix='use /orbi version [--repo-dir PATH] [--config PATH] [--json]', exit_code=2)
-        if args.stop and args.action not in ('update', 'help'):
-            raise ControlError('invalid_stop_selection', '--stop requires update',
-                               fix='omit --stop or explicitly invoke update --stop', exit_code=2)
-        if args.wait and args.action not in ('update', 'help'):
-            raise ControlError('invalid_wait_selection', '--wait requires update',
-                               fix='omit --wait or explicitly invoke update --wait', exit_code=2)
-        if args.harness and '--harness' not in ACTIONS[args.action]['applies'] and args.action != 'help':
-            raise ControlError('invalid_harness_selection', '--harness requires setup or absent start',
-                               fix='omit the selector to inspect the persisted selection', exit_code=2)
         selectors = (args.pi_providers, args.pi_provider, args.pi_model, args.pi_thinking)
         if args.action != 'help' and args.resume_setup and (
                 args.action != 'setup' or not args.config or not all(selectors[:3])):
@@ -7311,6 +7332,12 @@ def main(argv=None, *, env=None, platform=None, cwd=None, stdout=None, stderr=No
                                '--allow-metered requires set model or explicit setup/start provider inputs',
                                fix='omit --allow-metered unless selecting a model or bootstrap provider', exit_code=2)
         entry = ACTIONS[args.action]
+        if args.action != 'help':  # help binds nothing and ignores selectors
+            # The specific rules above give a flag that needs a companion its own code;
+            # any other flag outside this action's `applies` is refused here.
+            for flag in given_flags(args):
+                if flag not in entry['applies']:
+                    raise unsupported_flag(args.action, flag)
         if 'all' not in entry['platforms'] and ctx.platform not in entry['platforms']:
             if ctx.platform == 'darwin':
                 raise ControlError(
