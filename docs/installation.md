@@ -160,9 +160,11 @@ each component shows its heading, the host tool's own output, the result and its
 time; commands that change the system (the Orbi CLI install and service restarts)
 are shown too. Use `--verbose` (or `--dry-run`) to also print each step's contract
 and every helper command, all service decisions and completed Orbi deployment steps.
-The default summary recaps each component in one row: its first fact (a path and
-version, a plugin ID with the Kit commit it holds, or how many skills the Pi package
-holds, at which Kit commit and where) and `updated` or `already current`. A commit
+The default summary recaps each component in one row. Its status reads `updated`
+when the installed files changed, `current` when they did not, and `installed` for a
+first install or a component without a change check. Then comes its first fact (a
+path and version, a plugin ID with the Kit commit it holds, or how many skills the Pi
+package holds, at which Kit commit and where). A commit
 that moved shows its earlier value: `at 6aa2981a (was b0cbec1a)`. A failed row keeps its
 full cause. The `services` row reads `checked` and is not counted as a
 component unless it fails. It drops routine notes (skipped units, inputs with no

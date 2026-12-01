@@ -851,7 +851,7 @@ fi'''
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn(reason, result.stdout)
                 self.assertIn('manual migration required', result.stdout)
-                self.assertRegex(result.stdout, r'tx\s+installed')
+                self.assertRegex(result.stdout, r'tx\s+(?:installed|current|updated)')
                 self.assertTrue(all(' list ' in call for call in self.calls('codex')))
                 self.assertNotIn('codex plugin list --json', self.calls('codex'))
                 self.assertEqual((self.home / 'codex-marketplaces.json').read_bytes(), before)
@@ -897,8 +897,8 @@ fi'''
         profile.write_text('# keep my profile\n')
         result = self.install('--no-pull', '--only', 'pi-bolt,pi')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertRegex(result.stdout, r'pi-bolt\s+installed')
-        self.assertRegex(result.stdout, r'pi\s+installed')
+        self.assertRegex(result.stdout, r'pi-bolt\s+(?:installed|current|updated)')
+        self.assertRegex(result.stdout, r'pi\s+(?:installed|current|updated)')
         calls = self.calls()
         self.assertLess(next(i for i, c in enumerate(calls) if c.startswith('pi-bolt-installer')),
                         calls.index(f'pi-bolt install {NEW}'))
@@ -1030,7 +1030,7 @@ fi'''
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = result.stdout.split('\nSummary:', 1)[1]
         row = next(line for line in summary.splitlines() if line.startswith('  pi '))
-        self.assertRegex(row, rf'^  pi\s+installed {shipped} skills in ~/pkg/kit — (updated|already current)$')
+        self.assertRegex(row, rf'^  pi\s+(?:current|updated) +{shipped} skills in ~/pkg/kit$')
         # Progress keeps the helper command that refreshed the package.
         self.assertIn(f'(pi-bolt update {NEW})', result.stdout.split('\nSummary:', 1)[0])
 
@@ -1046,7 +1046,7 @@ fi'''
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         row = next(line for line in result.stdout.split('\nSummary:', 1)[1].splitlines()
                    if line.startswith('  pi '))
-        self.assertRegex(row, rf'^  pi\s+installed \d+ skills at {head} in ~/pkg/kit ')
+        self.assertRegex(row, rf'^  pi\s+(?:installed|current|updated) +\d+ skills at {head} in ~/pkg/kit$')
         self.assertEqual(install_menu.commit_note('b0cbec1a', '6aa2981a'), ' at 6aa2981a (was b0cbec1a)')
         self.assertEqual(install_menu.commit_note('6aa2981a', '6aa2981a'), ' at 6aa2981a')
         self.assertEqual(install_menu.commit_note('6aa2981a', None), '')
@@ -1114,7 +1114,7 @@ fi'''
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         summary = result.stdout.split('\nSummary:', 1)[1]
         self.assertRegex(summary, r'  pi\s+failed .*cannot read ~/\.pi/agent/settings\.json: Expecting value')  # summary writes home as ~
-        self.assertRegex(summary, r'  tx\s+installed ')
+        self.assertRegex(summary, r'  tx\s+(?:installed|current|updated) ')
         self.assertRegex(summary, r'  services\s+checked .*repair and rerun ./install\.sh --only pi')
         self.assertTrue((self.home / '.local/bin/tx').is_file())
         self.assertEqual(settings.read_text(), malformed)
@@ -1122,7 +1122,7 @@ fi'''
         settings.write_text(json.dumps({'packages': [NEW]}))
         repaired = self.install('--only', 'pi')
         self.assertEqual(repaired.returncode, 0, repaired.stdout + repaired.stderr)
-        self.assertRegex(repaired.stdout, r'  pi\s+installed ')
+        self.assertRegex(repaired.stdout, r'  pi\s+(?:installed|current|updated) ')
 
     def test_missing_pi_bolt_preview_skip_and_menu_do_not_execute_or_write(self):
         self.bolt.unlink()
@@ -1174,7 +1174,7 @@ esac
                 self.assertEqual(len(self.calls('pi-bolt-installer')), 2)
                 self.assertEqual(self.calls('systemctl --user try-restart'),
                                  ['systemctl --user try-restart kit-bolt.service'])
-                self.assertIn('— already current', second.stdout)
+                self.assertRegex(second.stdout, r'\n  \S+ +current +\S')
 
     def test_skip_orbi_excludes_its_kit_named_units_from_consumer_restarts(self):
         self.recording_services()
@@ -1506,7 +1506,7 @@ elif [[ "$*" == *show* ]]; then echo 'ExecStart={{ path=/unrelated ; }}'; fi
                 self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
                 self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
                 self.assertEqual(skill.read_text(), 'current')
-                self.assertIn('— already current', second.stdout)
+                self.assertRegex(second.stdout, r'\n  \S+ +current +\S')
                 name = 'Claude Code' if host == 'claude' else 'Codex'
                 self.assertIn(f'Start a new {name} session to use this Kit; sessions already open keep the old skills.',
                               first.stdout)
@@ -1587,7 +1587,7 @@ exit 23
         self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
         summary = again.stdout.split('\nSummary:', 1)[1]
         row = next(line for line in summary.splitlines() if line.startswith('  tx '))
-        self.assertTrue(row.endswith(' is current — already current'), row)
+        self.assertRegex(row, r'^  tx +current +~/\.local/bin/tx$')
         self.assertNotIn('completions kept', summary)  # the progress above already said so
         progress = again.stdout.split('\nSummary:', 1)[0]
         self.assertIn('bash, zsh and fish completions kept; kept your existing .tmux.conf and ~/.tmux helpers',
@@ -1606,14 +1606,14 @@ exit 23
         store = self.home / '.local/share/kit/ladybird'
         first = self.install('--only', 'ladybird')
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
-        self.assertRegex(self.ladybird_row(first), rf'installed .*ladybird: Ladybird {LADYBIRD_VERSION} — updated')
+        self.assertRegex(self.ladybird_row(first), rf'^  ladybird +installed +\S*ladybird: Ladybird {LADYBIRD_VERSION}$')
         self.assertEqual(os.readlink(browser), str(store / LADYBIRD_VERSION / 'usr/bin/Ladybird'))
         self.assertEqual(os.readlink(driver), str(store / LADYBIRD_VERSION / 'usr/bin/WebDriver'))
         self.assertEqual(self.calls('appimage'), ['appimage --appimage-extract'])
 
         again = self.install('--only', 'ladybird')
         self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
-        self.assertTrue(self.ladybird_row(again).endswith('— already current'), self.ladybird_row(again))
+        self.assertRegex(self.ladybird_row(again), r'^  ladybird +current +\S*ladybird: Ladybird [\d.]+$')
         self.assertEqual(len(self.calls('appimage')), 1)  # the index was read; nothing was downloaded
         self.assertEqual(len(self.calls('curl --disable')), 3)
 
@@ -1764,7 +1764,7 @@ esac
         result = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn('system: list-units denied', result.stdout)
-        self.assertRegex(result.stdout, r'pi\s+installed')
+        self.assertRegex(result.stdout, r'pi\s+(?:installed|current|updated)')
         self.assertEqual(self.calls('uv'), [])
         self.assertFalse(any(f'--no-ask-password {verb} ' in call for call in self.calls('systemctl')
                              for verb in ('stop', 'disable', 'cancel', 'start', 'enable')))
@@ -2334,7 +2334,7 @@ Path.stat = stat
         self.assertNotIn('started (', summary)
         self.assertNotIn('orbi.toml', summary)
         self.assertNotIn('verify_scheduling', summary)
-        self.assertRegex(summary, r'(?m)^  orbi\s+installed\s+Orbi fleet completed: 4 started, 3 updated, 1 up to date; '
+        self.assertRegex(summary, r'(?m)^  orbi\s+(?:installed|current|updated)\s+Orbi fleet completed: 4 started, 3 updated, 1 up to date; '
                          r'not checked: backup' + re.escape(DEFAULT_ROOT) + r' \(home unreadable, no running manager, no linger\).*$')
 
     def test_orbi_explicit_verbose_prints_steps_only_before_summary(self):
@@ -2924,7 +2924,7 @@ chmod 755 "$UV_TOOL_BIN_DIR/orbi"
                 result = self.install('--only', 'orbi,tx')
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertRegex(result.stdout, r'orbi\s+failed')
-                self.assertRegex(result.stdout, r'tx\s+installed')
+                self.assertRegex(result.stdout, r'tx\s+(?:installed|current|updated)')
                 self.assertEqual(self.calls('uv'), [])
         (self.bin / 'orbi').unlink()
         result = self.install('--only', 'orbi', env={'ORBI_INSTALL_FAIL': '1'})
@@ -2961,7 +2961,7 @@ chmod 755 "$UV_TOOL_BIN_DIR/orbi"
         self.bolt.unlink()
         result = self.install('--only', 'pi-bolt')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertRegex(result.stdout, r'pi-bolt\s+installed.*1\.4\.0')
+        self.assertRegex(result.stdout, r'pi-bolt\s+(?:installed|current|updated).*1\.4\.0')
         self.assert_pi_bolt_stub()
         curl = self.calls('curl')
         self.assertEqual(len(curl), 1)
@@ -3248,7 +3248,7 @@ ln -s "$root/pi-bolt-linux-x64/pi" "$PIBOLT_BIN_DIR/pi-bolt"'''))
         result = self.install('--only', 'pi-bolt,tx', env={'PI_BOLT_FIXTURE_STAGE': 'install'})
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertRegex(result.stdout, r'pi-bolt\s+failed.*signature verification failed')
-        self.assertRegex(result.stdout, r'tx\s+installed')
+        self.assertRegex(result.stdout, r'tx\s+(?:installed|current|updated)')
         self.assertFalse((self.home / '.local/bin/pi-bolt').exists())
 
     def test_pi_bolt_empty_download_fails_without_running_the_installer(self):
@@ -3323,14 +3323,14 @@ ln -s "$root/pi-bolt-linux-x64/pi" "$PIBOLT_BIN_DIR/pi-bolt"'''))
             self.assertIn(f'{shell} completion written', result.stdout)
         self.assertTrue((self.home / '.tmux.conf').is_file())  # none existed
         self.assertNotIn('hermes', result.stdout)
-        self.assertRegex(result.stdout, r'tx\s+installed')
-        self.assertRegex(result.stdout, r'pi-bolt\s+installed.*1\.4\.0')
+        self.assertRegex(result.stdout, r'tx\s+(?:installed|current|updated)')
+        self.assertRegex(result.stdout, r'pi-bolt\s+(?:installed|current|updated).*1\.4\.0')
         self.assertEqual(len(self.calls('pi-bolt-installer')), 1)
-        self.assertRegex(result.stdout, r'pi\s+installed')
+        self.assertRegex(result.stdout, r'pi\s+(?:installed|current|updated)')
         calls = self.calls()
         self.assertLess(next(i for i, c in enumerate(calls) if c.startswith('pi-bolt-installer')),
                         calls.index(f'pi-bolt install {NEW}'))
-        self.assertRegex(result.stdout, r'orbi\s+installed.*' + re.escape(ORBI_VERSION))
+        self.assertRegex(result.stdout, r'orbi\s+(?:installed|current|updated).*' + re.escape(ORBI_VERSION))
         self.assertEqual(self.calls('uv'), [ORBI_UV])
 
     def test_codex_unsupported_registry_interface_refuses_without_fallback(self):
@@ -3354,7 +3354,7 @@ ln -s "$root/pi-bolt-linux-x64/pi" "$PIBOLT_BIN_DIR/pi-bolt"'''))
         result = self.install('update')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('Kit suite update', result.stdout)
-        self.assertRegex(result.stdout, r'pi-bolt\s+installed.*1\.4\.0')
+        self.assertRegex(result.stdout, r'pi-bolt\s+(?:installed|current|updated).*1\.4\.0')
         self.assertIn(f'pi-bolt install {NEW}', self.calls('pi-bolt '))
         self.assertIn('claude plugin install kit@kit', self.calls('claude'))
         self.assertIn('codex plugin add kit@kit-marketplace', self.calls('codex'))
@@ -3384,7 +3384,7 @@ ln -s "$root/pi-bolt-linux-x64/pi" "$PIBOLT_BIN_DIR/pi-bolt"'''))
         self.assertEqual(self.calls('claude'), ['claude plugin list --json', 'claude plugin marketplace update kit',
                                                'claude plugin install kit@kit', 'claude plugin list --json'])
         self.assertEqual(registry.read_bytes(), before)
-        self.assertRegex(result.stdout, r'claude\s+installed')
+        self.assertRegex(result.stdout, r'claude\s+(?:installed|current|updated)')
 
     def test_an_unrelated_marketplace_failure_still_fails_the_item(self):
         self.claude_host(mutation='''
@@ -3426,7 +3426,7 @@ exit 0
         self.assertTrue((self.home / '.local/bin/tx').is_file())
         # Helper commands are audit detail, printed only with --verbose or --dry-run.
         self.assertNotIn('$ codex plugin add kit@kit-marketplace', result.stdout)
-        self.assertRegex(result.stdout, r'pi-bolt\s+installed.*1\.4\.0')
+        self.assertRegex(result.stdout, r'pi-bolt\s+(?:installed|current|updated).*1\.4\.0')
         self.assertNotIn('hermes', result.stdout)
 
     def test_default_install_enables_the_pi_package_without_extra_flags(self):
@@ -3520,7 +3520,7 @@ exit 0
         self.assertEqual(link_target.read_bytes(), mine)
         self.assertFalse((self.home / completion_paths[1]).exists())
         self.assertNotIn('completions for', result.stdout)
-        self.assertNotRegex(result.stdout, r'installed\s+installed')
+        self.assertNotRegex(result.stdout, r'installed\s+(?:installed|current|updated)')
         self.assertEqual(self.calls('pi-bolt install'), [])
         config = self.home / '.tmux.conf'
         config.unlink()
@@ -3567,7 +3567,7 @@ exit 0
         self.assertEqual(self.calls('pi-bolt install'), [])
         self.assertEqual(self.calls('pi-bolt update'), [f'pi-bolt update {NEW}'])
         self.assertRegex(result.stdout, r'skills missing: .*\borbi\b')
-        self.assertRegex(result.stdout, r'pi\s+installed')
+        self.assertRegex(result.stdout, r'pi\s+(?:installed|current|updated)')
 
     def test_an_ordinary_install_refreshes_a_package_that_ships_every_skill(self):
         # Complete skill folders are not proof of current content: every install
@@ -3622,7 +3622,7 @@ exit 0
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.calls('pi-bolt install'), [])
         self.assertEqual(self.calls('pi-bolt update'), [f'pi-bolt update {NEW}'])
-        self.assertRegex(result.stdout, r'pi\s+installed')
+        self.assertRegex(result.stdout, r'pi\s+(?:installed|current|updated)')
 
     def test_menu_toggles_items_and_needs_a_terminal(self):
         result = self.install('--dry-run', '--menu', stdin='3 5 6\n\n', env={'KIT_INSTALL_UI': 'text'})
@@ -3878,7 +3878,7 @@ fi
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn('registered skills', result.stdout)
         self.assertNotIn('$ codex', result.stdout)
-        self.assertRegex(result.stdout, r'codex\s+installed')
+        self.assertRegex(result.stdout, r'codex\s+(?:installed|current|updated)')
         self.codex_registry(mutation='echo "failure context"; echo "failure cause" >&2; exit 4')
         result = self.install('--only', 'codex', '--quiet')
         self.assertEqual(result.returncode, 1)
@@ -4016,7 +4016,7 @@ fi
 
         result = self.install(*args)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertRegex(result.stdout, r'tx\s+installed')
+        self.assertRegex(result.stdout, r'tx\s+(?:installed|current|updated)')
         self.assertIn(f'(the old one is {backup})', result.stdout.split('\nSummary:', 1)[1])
         self.assertEqual(backup.read_bytes(), old_tx)
         self.assertEqual(command.read_bytes(), (ROOT / 'tmux/tx').read_bytes())
