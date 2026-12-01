@@ -1579,10 +1579,12 @@ exit 23
         summary = again.stdout.split('\nSummary:', 1)[1]
         row = next(line for line in summary.splitlines() if line.startswith('  tx '))
         self.assertTrue(row.endswith(' is current — already current'), row)
-        self.assertNotIn('completion kept', summary)  # the progress above already said so
-        self.assertIn('completion kept', again.stdout.split('\nSummary:', 1)[0])
+        self.assertNotIn('completions kept', summary)  # the progress above already said so
+        progress = again.stdout.split('\nSummary:', 1)[0]
+        self.assertIn('bash, zsh and fish completions kept; kept your existing .tmux.conf and ~/.tmux helpers',
+                      progress)
         verbose = self.install('--only', 'tx', '--verbose').stdout.split('\nSummary:', 1)[1]
-        self.assertIn('completion kept', verbose)
+        self.assertIn('completions kept', verbose)
         self.assertIn('checked; contents unchanged', verbose)
 
     def ladybird_row(self, result):
@@ -3420,8 +3422,8 @@ exit 0
         for shell, relative in zip(('bash', 'zsh', 'fish'), completion_paths):
             path = self.home / relative
             self.assertTrue(path.is_symlink())
-            self.assertIn(f'{shell} completion kept', result.stdout)
             self.assertFalse(path.with_name(path.name + '.bak').exists())
+        self.assertIn('bash, zsh and fish completions kept', result.stdout)
         self.assertEqual(link_target.read_bytes(), mine)
         self.assertFalse((self.home / completion_paths[1]).exists())
         self.assertNotIn('completions for', result.stdout)
@@ -3458,9 +3460,9 @@ exit 0
             self.assertIn(f'{shell} completion replaced', result.stdout)
         again = self.install('--only', 'tx')
         self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+        self.assertIn('bash, zsh and fish completions kept', again.stdout)
         for shell, relative in paths.items():
             path = self.home / relative
-            self.assertIn(f'{shell} completion kept', again.stdout)
             self.assertFalse(path.with_name(path.name + '.bak.2').exists())
 
     def test_an_ordinary_install_refreshes_a_package_missing_a_shipped_skill(self):

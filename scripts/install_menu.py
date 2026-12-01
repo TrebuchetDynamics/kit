@@ -448,17 +448,18 @@ def install_tx():
             staged.unlink(missing_ok=True)
         done.append(f'{target} written{note}')  # the summary row already says "installed"
 
+    kept_shells = []
     for shell, folder, name in (('bash', HOME / '.local/share/bash-completion/completions', 'tx'),
                                 ('zsh', HOME / '.zsh/completions', '_tx'),
                                 ('fish', HOME / '.config/fish/completions', 'tx.fish')):
         dest = folder / name
         if dest.is_symlink() or (dest.exists() and not dest.is_file()):
-            done.append(f'{shell} completion kept')
+            kept_shells.append(shell)
             continue
         text = subprocess.run(['bash', str(target), 'completion', shell],
                               capture_output=True, check=True, timeout=30).stdout
         if dest.is_file() and dest.read_bytes() == text:
-            done.append(f'{shell} completion kept')
+            kept_shells.append(shell)
             continue
         note, status = '', 'written'
         if dest.is_file():
@@ -466,6 +467,11 @@ def install_tx():
         folder.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(text)
         done.append(f'{shell} completion {status}{note}')
+    if kept_shells:
+        # One clause for every unchanged completion instead of one per shell.
+        names = kept_shells[0] if len(kept_shells) == 1 else \
+            ', '.join(kept_shells[:-1]) + ' and ' + kept_shells[-1]
+        done.append(f"{names} completion{'s' if len(kept_shells) > 1 else ''} kept")
     kept = []
     for src, dest in ((ROOT / 'tmux/tmux.conf', HOME / '.tmux.conf'),
                       (ROOT / 'tmux/style.tmux', HOME / '.tmux/style.tmux'),
@@ -487,7 +493,9 @@ def install_tx():
         if dest.suffix == '.sh':
             dest.chmod(0o755)
         done.append(f'installed {dest}')
-    if kept:
+    if len(kept) == 5:
+        done.append('kept your existing .tmux.conf and ~/.tmux helpers')
+    elif kept:
         done.append('kept your existing ' + ', '.join(kept))
     return '; '.join(done)
 
