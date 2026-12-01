@@ -678,9 +678,9 @@ inferred from retained runs. Bare `/orbi status` reports the current repository.
 Add `--work` to count open issues with the repository's queue label or
 `ai-fix-needed`. The helper reads each distinct repository's `.github/orbi.toml`
 once for `dispatch_label`, then makes one bounded `gh issue list` call. The
-queue label defaults to `ai-ready` when the policy or key is absent; the host
-`orbi.toml` never sets it. A failed policy read other than HTTP 404 leaves the
-count unknown and reports the reason. The count does not prove claimability.
+queue label defaults to `ai-ready` when the policy (HTTP 404) or key is absent;
+the host `orbi.toml` never sets it. Other read errors or invalid queue policy
+leave the count unknown and report the reason. The count does not prove claimability.
 A count of `1000+` (`1000` in JSON) is a lower bound.
 A single-repo deployment with active scheduling or workers and zero matching issues
 gets a stop-or-reduce-slots suggestion. Nothing is stopped or reconfigured.
@@ -794,8 +794,9 @@ read only after identity is verified; a missing title stays unknown.
 `queue.state` and `queue.ready` report readiness. `queue.ready` lists `#number title`
 strings for issues with the queue label from the repository's `.github/orbi.toml`
 (`dispatch_label`, default `ai-ready`) and no observed hold, owner or open native
-prerequisite. A failure to read or parse the repository policy leaves readiness
-unknown, not zero. `queue.pending_count` counts all observed open issues, not PRs.
+prerequisite. A missing policy (HTTP 404) or key uses the default; other read
+errors or invalid queue policy leave readiness unknown, not zero.
+`queue.pending_count` counts all observed open issues, not PRs.
 `queue.pending` groups them into `actionable_blocker`, `active_owned`,
 `native_dependency`, `planning_paused`, `epic`, `ready` and `unknown`. Each row
 includes number, title, URL, labels, observed owners, native prerequisites, reason

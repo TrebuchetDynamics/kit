@@ -22,6 +22,7 @@ GitHub are the only state; this helper keeps no local record.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -39,7 +40,7 @@ IN_PROGRESS = 'ai-in-progress'
 NOT_CLAIMABLE = frozenset({
     IN_PROGRESS, 'ai-pr-opened', 'ai-fix-needed', 'ai-merged', 'ai-blocked',
     'ai-awaiting-merge', 'ai-epic', 'ai-release', 'ai-content-only', 'ai-ops-only',
-    'ai-planning',
+    'ai-planning', 'ai-needs-detail', 'ai-paused',
 })
 CLAIM_MARKER = '<!-- kit:orbi-now claimed -->'
 HANDOFF_MARKER = '<!-- kit:orbi-now handed-off -->'
@@ -83,35 +84,70 @@ def gh_json(*args):
     return json.loads(run(['gh', *args]).stdout or 'null')
 
 
+def lifecycle_helper():
+    """orbi_control.py, the `/orbi` lifecycle helper: one deployment search for both."""
+    path = Path(__file__).with_name('orbi_control.py')
+    spec = importlib.util.spec_from_file_location('kit_orbi_now_control', path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    previous, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = previous
+        del sys.modules[spec.name]
+    return module
+
+
+def canonical_checkout(repo):
+    """The main checkout of the current repository when its origin is `repo`, else None."""
+    try:
+        if current_repo().casefold() != repo.casefold():
+            return None
+        listing = run(['git', 'worktree', 'list', '--porcelain']).stdout
+    except NowError:
+        return None
+    return next((Path(line[len('worktree '):]) for line in listing.splitlines()
+                 if line.startswith('worktree ')), None)
+
+
+def find_deployment(repo, path=None):
+    """The deployment `/orbi status` binds for `repo`: --config, the checkout's
+    orbi.toml, installed configs and configs named by installed units."""
+    control = lifecycle_helper()
+    ctx = control.Context(noninteractive=True, stderr=sys.stderr)
+    # Without a local checkout there is no repository-root config to read.
+    checkout = canonical_checkout(repo) or Path(os.devnull)
+    try:
+        deployments = control.load_deployments(ctx, checkout, path, repo_full=repo)
+    except control.ControlError as error:
+        raise NowError(error.message, error.fix or 'fix the config or pass --config PATH') from error
+    matching = [item for item in deployments
+                if any(str(name).casefold() == repo.casefold() for name in item.source_repos)]
+    if path:
+        explicit = Path(path).expanduser().resolve()
+        matching = [item for item in matching if item.config_path == explicit]
+        if not matching:
+            raise NowError(f'{explicit} does not serve {repo}', 'pass the config whose source_repos names it')
+    if len(matching) > 1:
+        raise NowError(f'{len(matching)} Orbi deployments serve {repo}: '
+                       + ', '.join(str(item.config_path) for item in matching),
+                       'pass --config PATH for the one to follow')
+    return matching[0] if matching else None
+
+
 def deployment_config(repo, path=None):
-    """Follow the deployment's base branch and milestone unless repository policy overrides them.
+    """Use the deployment `/orbi status` binds for base branch and milestone defaults.
 
     The queue label comes only from repository policy, never the host config.
     """
-    if path:
-        candidates = [Path(path)]
-    else:
-        home = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share')
-        candidates = []
-        for config in sorted(home.glob('orbi-*/orbi.toml')):
-            try:
-                repos = tomllib.loads(config.read_text()).get('source_repos') or []
-            except (OSError, tomllib.TOMLDecodeError):
-                continue
-            if any(str(name).casefold() == repo.casefold() for name in repos):
-                candidates.append(config)
-        if len(candidates) > 1:
-            raise NowError(f'{len(candidates)} Orbi deployments serve {repo}: '
-                           + ', '.join(map(str, candidates)), 'pass --config PATH for the one to follow')
+    deployment = find_deployment(repo, path)
     data = {}
-    if candidates:
-        try:
-            data = tomllib.loads(candidates[0].read_text())
-        except (OSError, tomllib.TOMLDecodeError) as error:
-            raise NowError(f'cannot read {candidates[0]}: {error}', 'fix the config or pass --config PATH')
+    if deployment:
+        data = dict(deployment.data)
         data.setdefault('base_branch', 'main')  # Orbi's default when the config omits it
     policy = repository_policy(repo, policy_path(data, repo))
-    return {'config': str(candidates[0]) if candidates else None,
+    return {'config': str(deployment.config_path) if deployment else None,
             'base': policy.get('base_branch', data.get('base_branch')),
             'milestone': policy.get('active_milestone', data.get('active_milestone')),
             'label': policy.get('dispatch_label') or READY}
