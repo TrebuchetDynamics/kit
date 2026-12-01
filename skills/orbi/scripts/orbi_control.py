@@ -96,6 +96,7 @@ MAX_INSTANCES = 5
 NODE_FLOOR = (22, 19)
 PROBE_TIMEOUT = 20
 HOST_WORK_LIMIT = 1000  # GitHub search result ceiling
+DEFAULT_DISPATCH_LABEL = 'ai-ready'
 MUTATION_TIMEOUT = 600
 CHECK_TIMEOUT = 300
 START_JOB_TYPES = frozenset({'start', 'restart', 'reload-or-start'})
@@ -1755,7 +1756,36 @@ def github_read(ctx, argv):
         return None
 
 
-def pending_classification(issue):
+def repository_dispatch_label(ctx, repo):
+    path = f'{repo}/.github/orbi.toml'
+    fix = 'check gh auth status, repository access, GitHub API limits and connectivity'
+    try:
+        proc = ctx.run(['gh', 'api', '-H', 'Accept: application/vnd.github.raw+json',
+                        f'repos/{repo}/contents/.github/orbi.toml'], allow_failure=True)
+    except ControlError as exc:
+        raise ControlError('repository_policy_unavailable', f'cannot read {path}: {exc.message}',
+                           fix=exc.fix) from exc
+    except (OSError, UnicodeError) as exc:
+        raise ControlError('repository_policy_unavailable', f'cannot read {path}', fix=fix) from exc
+    if proc.returncode:
+        # gh puts the HTTP status at the end of its error line. Do not echo child output.
+        status = re.search(r'\(HTTP (\d{3})\)\s*$', proc.stderr)
+        if status and status[1] == '404':
+            return DEFAULT_DISPATCH_LABEL
+        detail = f'HTTP {status[1]}' if status else f'gh exit {proc.returncode}'
+        raise ControlError('repository_policy_unavailable', f'cannot read {path} ({detail})', fix=fix)
+    fix = f'fix the repository policy in {path} and rerun status'
+    try:
+        policy = tomllib.loads(proc.stdout)
+    except tomllib.TOMLDecodeError as exc:
+        raise ControlError('repository_policy_invalid', f'{path} is invalid TOML', fix=fix) from exc
+    label = policy.get('dispatch_label', DEFAULT_DISPATCH_LABEL)
+    if not isinstance(label, str) or not label:
+        raise ControlError('repository_policy_invalid', f'{path}: dispatch_label must be a non-empty string', fix=fix)
+    return label
+
+
+def pending_classification(issue, dispatch_label):
     labels = {node['name'] for node in issue['labels']['nodes']}
     owners = [node['login'] for node in issue['assignees']['nodes']]
     deps = [node for node in issue['blockedBy']['nodes'] if node['state'] == 'OPEN']
@@ -1781,8 +1811,8 @@ def pending_classification(issue):
     elif deps:
         group, reason, action = ('native_dependency', 'open native blockedBy prerequisite',
                                 'Follow the linked prerequisites to verified completion; issue ordering is not a dependency.')
-    elif 'ai-ready' in labels and not incomplete:
-        group, reason, action = ('ready', 'ai-ready with no observed ownership, hold or open native prerequisite',
+    elif dispatch_label is not None and dispatch_label in labels and not incomplete:
+        group, reason, action = ('ready', f'{dispatch_label} with no observed ownership, hold or open native prerequisite',
                                 'Ready is not pickup: inspect scheduler/owner evidence and existing pauses; '
                                 'only separately authorized /orbi start may activate scheduling.')
     else:
@@ -1793,6 +1823,11 @@ def pending_classification(issue):
 
 
 def queue_evidence(ctx, repo):
+    policy_failure = None
+    try:
+        dispatch_label = repository_dispatch_label(ctx, repo.full)
+    except ControlError as exc:
+        policy_failure, dispatch_label = exc, None
     issues, gaps, cursor, seen_cursors = {}, [], None, set()
     pages = 0
     listing_complete = False
@@ -1817,7 +1852,7 @@ def queue_evidence(ctx, repo):
                 # Validate the contract before retaining a row as evidence.
                 if not isinstance(issue['number'], int):
                     raise ValueError
-                pending_classification(issue)
+                pending_classification(issue, dispatch_label)
                 issues[issue['number']] = issue
             pages += 1
             if not info['hasNextPage']:
@@ -1833,12 +1868,14 @@ def queue_evidence(ctx, repo):
             break
     if not listing_complete and not gaps:
         gaps.append('issue page limit reached; more open issues may exist')
+    if policy_failure:
+        gaps.append(policy_failure.message)
 
     groups = {name: [] for name in ('actionable_blocker', 'active_owned', 'native_dependency',
                                    'planning_paused', 'epic', 'ready', 'unknown')}
     details_left, pr_cache = QUEUE_DETAIL_LIMIT, {}
     # Prioritize blockers for the bounded detail budget, retaining list order within groups.
-    classified = [pending_classification(issue) for issue in issues.values()]
+    classified = [pending_classification(issue, dispatch_label) for issue in issues.values()]
     classified.sort(key=lambda row: list(groups).index(row[0]))
     for group, item, incomplete in classified:
         groups[group].append(item)
@@ -1928,8 +1965,13 @@ def queue_evidence(ctx, repo):
                               'Restore GitHub auth/read access or inspect the disclosed coverage limits; '
                               'rerun read-only status. Counts are observed lower bounds, not an empty repository.')}
     if issues or listing_complete:
-        result.update(ready=[f"#{item['number']} {item['title']}" for item in groups['ready']],
-                      pending_count=len(issues), pending=groups)
+        if not policy_failure:
+            result['ready'] = [f"#{item['number']} {item['title']}" for item in groups['ready']]
+        result.update(pending_count=len(issues), pending=groups)
+    if policy_failure:
+        result['next_action'] = f'Queue label unknown; {policy_failure.fix}. Status authorizes no writes.'
+        if listing_complete:
+            result['state'] = 'partial'
     if gaps:
         result['reason'] = '; '.join(gaps)
     return result
@@ -4201,6 +4243,8 @@ def render(ctx, document, json_mode, *, verbose=False):
         ctx.out.write('GitHub API budget: ' + '; '.join(parts) + '\n')
         if None in budget.values() or None in document.get('work', {}).values():
             ctx.out.write('For unavailable GitHub data, check gh auth status, repository access and connectivity.\n')
+        for error in document.get('work_errors', {}).values():
+            ctx.out.write(f"Work unknown: {error['message']}. Next: {error['fix']}.\n")
         for suggestion in document.get('suggestions', ()):
             ctx.out.write(suggestion + '\n')
         return
@@ -6613,9 +6657,11 @@ def github_budget(ctx):
 def host_work_count(ctx, repo):
     if not re.fullmatch(r'[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+', repo):
         return None
+    label = repository_dispatch_label(ctx, repo)
     # --label filters are ANDed. The comma in the search qualifier means OR.
+    quoted = label if re.fullmatch(r'[\w-]+', label) else json.dumps(label, ensure_ascii=False)
     issues = github_read(ctx, ['issue', 'list', '--repo', repo, '--state', 'open',
-                               '--search', 'label:ai-ready,ai-fix-needed',
+                               '--search', f'label:{quoted},ai-fix-needed',
                                '--limit', str(HOST_WORK_LIMIT), '--json', 'number'])
     if isinstance(issues, list) and all(isinstance(issue, dict) and
                                         type(issue.get('number')) is int and issue['number'] > 0
@@ -6772,10 +6818,18 @@ def command_status_all(ctx, *, work):
     document, deployments = host_status_snapshot(ctx)
     if work:
         rows = document['rows']
-        repos = sorted({repo for item in deployments.values() for repo in item.get('repos', [])})
         # GitHub repo names are case-insensitive; retain the config spelling in the receipt.
-        repo_counts = {repo: host_work_count(ctx, repo) for repo in sorted({repo.lower() for repo in repos})}
+        repos = sorted({repo for item in deployments.values() for repo in item.get('repos', [])})
+        repo_counts, errors = {}, {}
+        for repo in sorted({repo.lower() for repo in repos}):
+            try:
+                repo_counts[repo] = host_work_count(ctx, repo)
+            except ControlError as exc:
+                repo_counts[repo] = None
+                errors[repo] = {'message': exc.message, 'fix': exc.fix}
         counts = {repo: repo_counts[repo.lower()] for repo in repos}
+        if errors:
+            document['work_errors'] = errors
         scheduled_or_busy = {row['binding']['config'] for row in rows if row['kind'] == 'runner'
                              and (row['scheduler'] in ACTIVE_STATES or any(
                                  timer['state'] in ACTIVE_STATES for timer in row.get('timers', {}).values()))}
@@ -6831,7 +6885,7 @@ def command_help(ctx, args):
         '--dry-run': 'preview without locking, writing, installing or activating',
         '--json': 'print one JSON document',
         '--verbose': 'status all only: print per-unit rows and full coverage details in text',
-        '--work': 'status all only: count open ai-ready or ai-fix-needed issues per repo and suggest where to cut idle capacity',
+        '--work': 'status all only: count open issues with the repository queue label (default ai-ready) or ai-fix-needed per repo and suggest where to cut idle capacity',
         '--stop': 'update only: compatibility opt-out: quiesce, update and leave stopped',
         '--wait': f'update only: wait up to {UPDATE_WAIT_MINUTES} minutes for workers to finish; leave paused on timeout',
         '--wait-minutes': f'update all only: shared drain deadline in minutes (default: {FLEET_UPDATE_WAIT_MINUTES})',
@@ -7226,7 +7280,8 @@ def parse_args(argv):
                         help='show the plan without locking, writing, installing or activating')
     parser.add_argument('--json', action='store_true', help='print one JSON document')
     parser.add_argument('--verbose', action='store_true', help='status all only: show per-unit text and coverage details')
-    parser.add_argument('--work', action='store_true', help='status all only: count open ai-ready or ai-fix-needed issues')
+    parser.add_argument('--work', action='store_true',
+                        help='status all only: count open issues with the repository queue label (default ai-ready) or ai-fix-needed')
     parser.add_argument('--apply', action='store_true', help='prune only: remove verified worktrees and stale unit templates')
     parser.add_argument('--stop', action='store_true',
                         help='update only: compatibility opt-out: quiesce, update and leave stopped')

@@ -48,8 +48,10 @@ elif args[:2] == ['issue', 'comment']:
 elif args[0] == 'api' and '/contents/' in args[-1]:
     path = args[-1].split('/contents/', 1)[1]
     if state.get('policy_error'):
+        save()
         sys.exit('gh: API rate limit exceeded (HTTP 403)')
     if path not in state.get('policies', {}):
+        save()
         sys.exit('gh: Not Found (HTTP 404)')
     print(state['policies'][path])
 elif args[0] == 'api' and '/pulls' in ' '.join(args):
@@ -131,7 +133,7 @@ class HeldLabelTests(unittest.TestCase):
                 labels = {'nodes': [{'name': 'ai-ready'}, {'name': label}], 'pageInfo': {'hasNextPage': False}}
                 held = control.pending_classification({
                     'number': 1, 'title': 't', 'url': 'u', 'labels': labels,
-                    'assignees': empty, 'blockedBy': empty})[0] != 'ready'
+                    'assignees': empty, 'blockedBy': empty}, 'ai-ready')[0] != 'ready'
                 issue = {'state': 'OPEN', 'labels': labels['nodes'], 'body': ''}
                 if held:
                     self.assertIn(label, now.ineligible(issue))
@@ -392,6 +394,26 @@ class OrbiNowTests(unittest.TestCase):
                        '--milestone', 'v2', '--limit', '200', '--json',
                        'number,title,url,state,labels,blockedBy,createdAt,milestone,body'], self.state()['calls'])
 
+    def test_pick_and_claim_ignore_the_host_dispatch_label_without_repository_policy(self):
+        config = Path(self.tmp.name) / 'orbi.toml'
+        config.write_text('source_repos = ["example/demo"]\nbase_branch = "stable"\n'
+                          'active_milestone = "v2"\ndispatch_label = "orbi-queue"\n')
+        state = self.state()
+        state['issues'][0]['milestone'] = {'title': 'v2'}
+        state['issues'][4]['labels'] = [{'name': 'orbi-queue'}, {'name': 'p0'}]
+        state['issues'][4]['milestone'] = {'title': 'v2'}
+        self.write(state)
+        code, doc = self.run_helper('--config', str(config), 'pick')
+        self.assertEqual((code, doc.get('status'), doc.get('issue')), (0, 'ready', 1), doc)
+        self.assertIn(['issue', 'list', '--repo', REPO, '--state', 'open', '--label', 'ai-ready',
+                       '--milestone', 'v2', '--limit', '200', '--json',
+                       'number,title,url,state,labels,blockedBy,createdAt,milestone,body'], self.state()['calls'])
+        self.assertEqual([call[-1] for call in self.state()['calls'] if call[0] == 'api'],
+                         [f'repos/{REPO}/contents/.github/orbi.toml'])
+        code, doc = self.run_helper('--config', str(config), 'claim', '1')
+        self.assertEqual((code, doc.get('status'), doc.get('base')), (0, 'claimed', 'stable'), doc)
+        self.assertEqual(self.labels(1), {'ai-in-progress'})
+
     def test_an_invalid_deployment_config_naming_the_repo_is_refused(self):
         deployment = Path(self.tmp.name) / 'share/orbi-demo'
         deployment.mkdir()
@@ -418,16 +440,18 @@ class OrbiNowTests(unittest.TestCase):
         (checkout / 'orbi.toml').unlink()
         elsewhere = Path(self.tmp.name) / 'elsewhere'
         elsewhere.mkdir()
-        (elsewhere / 'orbi.toml').write_text('source_repos = ["example/demo"]\ndispatch_label = "go"\n')
+        (elsewhere / 'orbi.toml').write_text('source_repos = ["example/demo"]\nactive_milestone = "v3"\n'
+                                            'dispatch_label = "host-queue"\n')
         (Path(self.env['ORBI_UNIT_DIR']) / 'orbi-demo.service').write_text(
             f'[Service]\nEnvironment=ORBI_CONFIG={elsewhere}/orbi.toml\n')
         state = self.state()
         state['calls'] = []
-        state['issues'][0]['labels'].append({'name': 'go'})
+        state['issues'][0]['milestone'] = {'title': 'v3'}
         self.write(state)
         code, doc = self.run_helper('pick')
         self.assertEqual((code, doc['issue']), (0, 1), doc)
-        self.assertTrue(any(call[:2] == ['issue', 'list'] and call[call.index('--label') + 1] == 'go'
+        self.assertTrue(any(call[:2] == ['issue', 'list'] and call[call.index('--label') + 1] == 'ai-ready'
+                            and call[call.index('--milestone') + 1] == 'v3'
                             for call in self.state()['calls']))
 
     def test_pick_without_a_deployment_keeps_the_defaults(self):

@@ -36,6 +36,10 @@ SECRET = 'super-secret-token-value'
 REPO = 'example/kit'
 
 
+def policy_read(repo):
+    return ['api', '-H', 'Accept: application/vnd.github.raw+json', f'repos/{repo}/contents/.github/orbi.toml']
+
+
 def load_helper():
     spec = importlib.util.spec_from_file_location('orbi_control', HELPER)
     module = importlib.util.module_from_spec(spec)
@@ -224,6 +228,8 @@ class Harness:
             {'tool': 'uv', 'argv_contains': [], 'stdout': ''},
             {'tool': 'gh', 'argv_contains': ['auth', 'status'], 'stdout': 'logged in\n'},
             {'tool': 'gh', 'argv_contains': ['issue', 'list'], 'stdout': '[]\n'},
+            {'tool': 'gh', 'argv_contains': ['api', '/contents/.github/orbi.toml'],
+             'stderr': 'gh: Not Found (HTTP 404)', 'exit': 1},
             {'tool': 'gh', 'argv_contains': ['api', 'graphql'],
              'stdout': json.dumps({'data': {'repository': {'issues': {
                  'nodes': [], 'pageInfo': {'hasNextPage': False, 'endCursor': None}}}}})},
@@ -4012,13 +4018,15 @@ class LifecycleSequenceTests(unittest.TestCase):
 
         def run(argv, **_):
             calls.append(argv)
+            if argv[-1] == 'repos/true/2048/contents/.github/orbi.toml':
+                return subprocess.CompletedProcess(argv, 1, '', 'gh: Not Found (HTTP 404)')
             return subprocess.CompletedProcess(argv, 0, json.dumps(page), '')
         ctx = helper.Context(env={})
         repo = helper.Repo(Path('/repo'), 'true/2048', 'true', '2048', None)
         with mock.patch.object(ctx, 'run', side_effect=run):
             evidence = helper.queue_evidence(ctx, repo)
         self.assertEqual(evidence['state'], 'ok', evidence)
-        argv = calls[0]
+        argv = next(call for call in calls if call[:3] == ['gh', 'api', 'graphql'])
         self.assertEqual(argv[argv.index('owner=true') - 1], '-f')
         self.assertEqual(argv[argv.index('name=2048') - 1], '-f')
         self.assertNotIn('-F', argv)
@@ -4714,6 +4722,8 @@ class HostStatusTests(unittest.TestCase):
             calls.append(argv)
             if argv == ['gh', 'api', 'rate_limit']:
                 raise helper.ControlError('command_timeout', SECRET, fix='')
+            if argv[:4] == ['gh', 'api', '-H', 'Accept: application/vnd.github.raw+json']:
+                return subprocess.CompletedProcess(argv, 1, '', 'gh: Not Found (HTTP 404)')
             self.assertEqual(argv[:3], ['gh', 'issue', 'list'])
             for option, value in (('--state', 'open'), ('--json', 'number'),
                                   ('--search', 'label:ai-ready,ai-fix-needed')):
@@ -4735,6 +4745,9 @@ class HostStatusTests(unittest.TestCase):
                     self.assertNotIn(SECRET, str(result) + err)
                     self.assertEqual(sum(call[1:3] == ['api', 'rate_limit'] for call in calls), 1)
                     self.assertEqual(calls[-1], ['gh', 'api', 'rate_limit'])
+                    self.assertCountEqual([call[-1] for call in calls if call[:3] == ['gh', 'api', '-H']],
+                                          [f'repos/owner/{repo}/contents/.github/orbi.toml'
+                                           for repo in ('empty', 'ready', 'denied')])
                     self.assertCountEqual([call[call.index('--repo') + 1] for call in calls
                                            if call[1] == 'issue'],
                                           ['owner/empty', 'owner/ready', 'owner/denied'])
@@ -4771,6 +4784,63 @@ class HostStatusTests(unittest.TestCase):
                 self.assertEqual('no work: consider /orbi stop other/repo-a or set other/repo-a slots 1'
                                  in proc.stdout, not failure)
                 self.assertNotIn(SECRET, proc.stdout + proc.stderr)
+
+    def test_github_work_cli_uses_repository_dispatch_label(self):
+        config = self.h.add_deployment_a()['config']
+        config.write_text(config.read_text() + 'dispatch_label = "host-queue"\n')
+        unit = 'orbi-a@1.service'
+        path = 'repos/other/repo-a/contents/.github/orbi.toml'
+        for policy_text, query in (('dispatch_label = "orbi-queue"\n', 'label:orbi-queue,ai-fix-needed'),
+                                   ('dispatch_label = "orbi queue"\n', 'label:"orbi queue",ai-fix-needed'),
+                                   ('base_branch = "stable"\n', 'label:ai-ready,ai-fix-needed'),
+                                   (None, 'label:ai-ready,ai-fix-needed')):
+            with self.subTest(policy=policy_text):
+                self.h.clear_calls()
+                policy = ({'stdout': policy_text} if policy_text is not None else
+                          {'stderr': 'gh: Not Found (HTTP 404)', 'exit': 1})
+                self.h.rules(*self.lists('--user', [self.unit(unit, 'active')]), *self.lists('--system'),
+                             self.detail('--user', unit, FragmentPath=self.h.unit_dir / 'orbi-a@.service'),
+                             {'tool': 'gh', 'argv_contains': ['api', path], **policy},
+                             {'tool': 'gh', 'argv_contains': ['issue', 'list', 'other/repo-a', query],
+                              'stdout': '[{"number":41}]'})
+                proc = subprocess.run([sys.executable, '-B', str(HELPER), 'status', 'all', '--work'],
+                                      cwd=self.cwd, env=self.h.env, capture_output=True, text=True, timeout=30)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertIn('other/repo-a slots=1/2', proc.stdout)
+                self.assertIn('work=1', proc.stdout)
+                self.assertNotIn('no work:', proc.stdout)
+                calls = [call['argv'] for call in self.h.calls() if call['tool'] == 'gh']
+                self.assertEqual([argv for argv in calls if path in argv],
+                                 [policy_read('other/repo-a')])
+                searches = [argv for argv in calls if argv[:2] == ['issue', 'list']]
+                self.assertEqual([argv[argv.index('--search') + 1] for argv in searches], [query])
+
+    def test_github_work_cli_reports_repository_policy_read_failure(self):
+        self.h.add_deployment_a()
+        unit = 'orbi-a@1.service'
+        self.h.rules(*self.lists('--user', [self.unit(unit, 'active')]), *self.lists('--system'),
+                     self.detail('--user', unit, FragmentPath=self.h.unit_dir / 'orbi-a@.service'),
+                     {'tool': 'gh', 'argv_contains': ['api', 'repos/other/repo-a/contents/.github/orbi.toml'],
+                      'stderr': f'gh: {SECRET} (HTTP 403)', 'exit': 1})
+        for json_mode in (False, True):
+            with self.subTest(json_mode=json_mode):
+                self.h.clear_calls()
+                code, result, err = self.invoke('--work', json_mode=json_mode)
+                self.assertEqual(code, 0, err)
+                if json_mode:
+                    self.assertEqual(result['work'], {'other/repo-a': None})
+                    self.assertEqual(result['suggestions'], [])
+                    failure = result['work_errors']['other/repo-a']
+                    self.assertIn('.github/orbi.toml (HTTP 403)', failure['message'])
+                    self.assertIn('gh auth status', failure['fix'])
+                else:
+                    self.assertIn('work=unknown', result)
+                    self.assertIn('other/repo-a/.github/orbi.toml (HTTP 403)', result)
+                    self.assertIn('gh auth status', result)
+                    self.assertNotIn('no work:', result)
+                self.assertNotIn(SECRET, str(result) + err)
+                self.assertFalse([call for call in self.h.calls() if call['tool'] == 'gh'
+                                  and call['argv'][:2] == ['issue', 'list']])
 
     def test_template_config_specifier_is_only_resolved_for_the_instance(self):
         config = self.h.root / 'worker-17' / 'native.toml'
@@ -5607,7 +5677,8 @@ class RunningStatusTests(unittest.TestCase):
                 if argv[2] == 'diff':
                     self.assertEqual(call['env']['GIT_OPTIONAL_LOCKS'], '0')
             elif tool == 'gh':
-                self.assertIn(argv[:2], (['api', 'graphql'], ['api', '--method'], ['pr', 'view']))
+                if argv != policy_read(REPO):
+                    self.assertIn(argv[:2], (['api', 'graphql'], ['api', '--method'], ['pr', 'view']))
             elif tool in ('pi', 'pi-bolt'):
                 self.assertEqual(argv, ['--version'])
             else:
@@ -5891,7 +5962,7 @@ class PendingStatusTests(unittest.TestCase):
 
     def assert_reads_only(self):
         for call in self.h.calls():
-            if call['tool'] == 'gh':
+            if call['tool'] == 'gh' and call['argv'] != policy_read(REPO):
                 self.assertTrue(call['argv'][:2] in (['api', 'graphql'], ['api', '--method'],
                                                     ['pr', 'view']), call)
             if call['tool'] == 'systemctl':
@@ -5966,7 +6037,7 @@ class PendingStatusTests(unittest.TestCase):
         self.assertEqual(groups['epic'][0]['number'], 28)
         self.assertIn('coordination', groups['epic'][0]['reason'])
         self.assertEqual(snapshot(self.h.home), before)
-        self.assertEqual(len([c for c in self.h.calls() if c['tool'] == 'gh']), 3)
+        self.assertEqual(len([c for c in self.h.calls() if c['tool'] == 'gh']), 4)
         self.assert_reads_only()
 
     def test_idle_ready_mixed_labels_native_dependency_and_unknown(self):
@@ -5992,6 +6063,60 @@ class PendingStatusTests(unittest.TestCase):
         self.assertEqual([i['number'] for i in queue['pending']['unknown']], [5, 7])
         self.assertEqual(queue['state'], 'partial')
         self.assert_reads_only()
+
+    def test_pending_uses_repository_dispatch_label(self):
+        (self.h.repo / 'orbi.toml').write_text(f'source_repos = ["{REPO}"]\n'
+                                              'dispatch_label = "host-queue"\n')
+        path = f'repos/{REPO}/contents/.github/orbi.toml'
+        for platform in ('linux', 'darwin'):
+            for configured, number, label in ((True, 1, 'orbi-queue'), (False, 2, 'ai-ready')):
+                with self.subTest(platform=platform, configured=configured):
+                    self.h.clear_calls()
+                    policy = ({'stdout': 'dispatch_label = "orbi-queue"\n'} if configured else
+                              {'stderr': 'gh: Not Found (HTTP 404)', 'exit': 1})
+                    self.rules([self.issue(1, ['orbi-queue']), self.issue(2, ['ai-ready']),
+                                self.issue(3, ['orbi-queue', 'ai-paused']), self.issue(4, ['host-queue'])],
+                               {'tool': 'gh', 'argv_contains': ['api', path], **policy})
+                    if platform == 'linux':
+                        proc = subprocess.run([sys.executable, '-B', str(HELPER), 'status', '--json'],
+                                              cwd=self.h.repo, env=self.h.env, capture_output=True,
+                                              text=True, timeout=30)
+                        self.assertEqual(proc.returncode, 0, proc.stderr)
+                        doc = json.loads(proc.stdout)
+                    else:
+                        code, doc, err = self.h.run('status', platform=platform)
+                        self.assertEqual(code, 0, err)
+                    queue = doc['queue']
+                    self.assertEqual(queue['ready'], [f'#{number} Issue {number}'])
+                    self.assertEqual([item['number'] for item in queue['pending']['ready']], [number])
+                    self.assertIn(label, queue['pending']['ready'][0]['reason'])
+                    self.assertEqual([item['number'] for item in queue['pending']['unknown']], [3 - number, 4])
+                    self.assertEqual([item['number'] for item in queue['pending']['planning_paused']], [3])
+                    self.assertEqual([c['argv'] for c in self.h.calls() if path in c['argv']],
+                                     [policy_read(REPO)])
+                    self.assert_reads_only()
+
+    def test_pending_reports_repository_policy_failure_without_guessing_ready(self):
+        for policy, reason, repair in (
+                ({'stderr': f'gh: {SECRET} (HTTP 403)', 'exit': 1}, 'HTTP 403', 'gh auth status'),
+                ({'stdout': 'dispatch_label = ['}, 'invalid TOML', 'fix the repository policy'),
+                ({'stdout': 'dispatch_label = 42'}, 'non-empty string', 'fix the repository policy')):
+            with self.subTest(reason=reason):
+                self.rules([self.issue(1, ['ai-ready']), self.issue(2, ['ai-planning'])],
+                           {'tool': 'gh', 'argv_contains': ['api', f'repos/{REPO}/contents/.github/orbi.toml'],
+                            **policy})
+                code, doc, err = self.h.run('status')
+                self.assertEqual(code, 0, err)
+                queue = doc['queue']
+                self.assertEqual(queue['state'], 'partial')
+                self.assertIn('.github/orbi.toml', queue['reason'])
+                self.assertIn(reason, queue['reason'])
+                self.assertIn(repair, queue['next_action'])
+                self.assertNotIn('ready', queue)
+                self.assertEqual(queue['pending_count'], 2)
+                self.assertEqual([item['number'] for item in queue['pending']['unknown']], [1])
+                self.assertEqual([item['number'] for item in queue['pending']['planning_paused']], [2])
+                self.assertNotIn(SECRET, json.dumps(doc) + err)
 
     def test_pagination_filters_closed_and_pr_nodes_and_discloses_failure(self):
         first = self.page([self.issue(1, ['ai-ready']),
@@ -6071,7 +6196,7 @@ class PendingStatusTests(unittest.TestCase):
         self.assertEqual(doc['queue']['coverage']['pages_read'], 3)
         self.assertFalse(doc['queue']['coverage']['complete'])
         self.assertIn('page limit', doc['queue']['reason'])
-        self.assertEqual(len([c for c in self.h.calls() if c['tool'] == 'gh']), 3)
+        self.assertEqual(len([c for c in self.h.calls() if c['tool'] == 'gh']), 4)
 
     def test_bounded_pages_details_and_text_cli(self):
         self.h.rules({'tool': 'gh', 'argv_contains': ['api', 'graphql'],
@@ -6079,7 +6204,7 @@ class PendingStatusTests(unittest.TestCase):
         code, doc, err = self.h.run('status')
         self.assertEqual(code, 0, err)
         self.assertFalse(doc['queue']['coverage']['complete'])
-        self.assertLessEqual(len([c for c in self.h.calls() if c['tool'] == 'gh']), 3)
+        self.assertLessEqual(len([c for c in self.h.calls() if c['tool'] == 'gh']), 4)
         self.rules([self.issue(n, ['ai-blocked']) for n in range(1, 16)],
                    {'tool': 'gh', 'argv_contains': ['comments'], 'exit': 1})
         self.h.clear_calls()
@@ -6091,7 +6216,7 @@ class PendingStatusTests(unittest.TestCase):
         self.assertIn('queue.pending.actionable_blocker=', result.stdout)
         self.assertIn('/unblock', result.stdout)
         self.assertIn('queue.state=partial', result.stdout)
-        self.assertLessEqual(len([c for c in self.h.calls() if c['tool'] == 'gh']), 11)
+        self.assertLessEqual(len([c for c in self.h.calls() if c['tool'] == 'gh']), 12)
         self.assertEqual(snapshot(self.h.home), before)
         self.assert_reads_only()
 

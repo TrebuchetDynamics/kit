@@ -673,11 +673,15 @@ next trigger. One bounded GitHub CLI read reports the invoking account's remaini
 and UTC reset times for GraphQL and core REST. Without `--work` there are no per-repo
 issue lists. `--verbose` lists units and full coverage diagnostics; `--json` keeps the
 structured per-unit inventory. Unknown bindings and unavailable timestamps are not
-inferred from retained runs. Bare/current-repo status is unchanged.
+inferred from retained runs. Bare `/orbi status` reports the current repository.
 
-Add `--work` to count open issues labeled `ai-ready` or `ai-fix-needed` with one
-bounded `gh issue list` invocation per distinct repo. This is a label count, not
-proof an issue can be claimed. A count of `1000+` (`1000` in JSON) is a lower bound.
+Add `--work` to count open issues with the repository's queue label or
+`ai-fix-needed`. The helper reads each distinct repository's `.github/orbi.toml`
+once for `dispatch_label`, then makes one bounded `gh issue list` call. The
+queue label defaults to `ai-ready` when the policy (HTTP 404) or key is absent;
+the host `orbi.toml` never sets it. Other read errors or invalid queue policy
+leave the count unknown and report the reason. The count does not prove claimability.
+A count of `1000+` (`1000` in JSON) is a lower bound.
 A single-repo deployment with active scheduling or workers and zero matching issues
 gets a stop-or-reduce-slots suggestion. Nothing is stopped or reconfigured.
 If GitHub data is unavailable, inventory still prints and the affected values are
@@ -787,10 +791,13 @@ read only after identity is verified; a missing title stays unknown.
 
 ### Pending issues and read coverage
 
-`queue.state` and `queue.ready` remain the ready-queue interface: ready is a list
-of `#number title` strings, now verified against observed holds, ownership and
-open native prerequisites. `queue.pending_count` counts all observed open issues,
-not PRs; `queue.pending` groups them into `actionable_blocker`, `active_owned`,
+`queue.state` and `queue.ready` report readiness. `queue.ready` lists `#number title`
+strings for issues with the queue label from the repository's `.github/orbi.toml`
+(`dispatch_label`, default `ai-ready`) and no observed hold, owner or open native
+prerequisite. A missing policy (HTTP 404) or key uses the default; other read
+errors or invalid queue policy leave readiness unknown, not zero.
+`queue.pending_count` counts all observed open issues, not PRs.
+`queue.pending` groups them into `actionable_blocker`, `active_owned`,
 `native_dependency`, `planning_paused`, `epic`, `ready` and `unknown`. Each row
 includes number, title, URL, labels, observed owners, native prerequisites, reason
 and next action. Ownership labels/assignees are not proof of a running worker.
