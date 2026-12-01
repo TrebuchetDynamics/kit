@@ -21,7 +21,7 @@ class GraphifyContractTests(unittest.TestCase):
                        'graphify extract', '--code-only', 'EXTRACTED', 'INFERRED',
                        'AMBIGUOUS', 'source_location', 'dirty/untracked',
                        'Audit creates no graph', 'accepted intent',
-                       'Dependencies:', 'Ownership:', 'negative/failure',
+                       'native `blockedBy` links', 'Prerequisites:', 'negative/failure',
                        'graphify_unavailable', 'graphify_partial',
                        'No API key is required', 'byte-identical',
                        'not proof of missing behavior', 'do not invent task IDs'):

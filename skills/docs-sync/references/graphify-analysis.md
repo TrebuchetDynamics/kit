@@ -30,7 +30,7 @@ graphify extract /absolute/repo --code-only --out /absolute/authorized-output
 ```
 
 If extraction writes graph.json but no GRAPH_REPORT.md, use the supported
-`graphify cluster-only /absolute/authorized-output --no-label --no-viz` through
+`graphify cluster-only /absolute/authorized-output --no-label --no-viz`
 in the host shell to generate the report locally without external community labeling.
 Placeholder community labels are not semantic documentation analysis.
 

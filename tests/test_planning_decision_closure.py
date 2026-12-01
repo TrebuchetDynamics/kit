@@ -453,7 +453,7 @@ class PlanningDecisionClosureTests(unittest.TestCase):
         for rule in ('answer sources', 'genuinely unresolved or skipped questions',
                      'settled answers stay settled', 'Plan With Me challenge mode',
                      '../shared/PLAN-HANDOFF.md', 'no implementation invitation',
-                     'no repeated approval', 'Outside planning', 'confirmation gate'):
+                     'no repeated approval', 'Alignment alone does not authorize', 'confirmation gate'):
             with self.subTest(rule=rule):
                 self.assertIn(rule, synthesis)
         self.assertNotIn('Should I start implementing', synthesis)
