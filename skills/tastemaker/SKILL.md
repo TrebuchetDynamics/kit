@@ -40,10 +40,15 @@ with `python3 -B` and a quoted absolute script path from `upstream/scripts/`:
   report `Pillow not installed` or the import error; ask the user to provide a
   Python environment with working Pillow. Do not claim deterministic colors from
   visual inspection. An `error` in an image's JSON result also means no measurement.
-- **Token contrast and cold-start palette:** `check_contrast.py --matrix text=… bg=…`
-  for actual roles, or `generate_palette.py --mood <mood>` for a new direction.
+- **Token contrast and cold-start palette:** `check_contrast.py --palette text=… bg=…
+  [primary=… accent=…]` for a pass/fail exit code on actual roles; `--matrix` only
+  classifies every pair and always exits 0, so read its non-passing pairs as
+  findings. Use `generate_palette.py --mood <mood>` for a new direction.
 - **Static audit:** `anti_slop_scan.py` and `audit_motion.py` on the relevant local
-  HTML/CSS or component files. Report findings, not a rendered pass.
+  HTML/CSS or component files. Report findings, not a rendered pass. They skip any
+  path with a `build`, `dist`, `coverage` or `node_modules` folder, even a parent, and
+  `.scss`, `.less` and `.astro` files: run them on paths without those folder names,
+  and treat `scanned 0 files` as a check that did not run, never as a pass.
 
 If a required tool or input is missing, report the error and repair and leave that
 check unmet. Install nothing and skip upstream build-only tooling.

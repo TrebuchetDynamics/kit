@@ -34,7 +34,7 @@ over conflicting upstream instructions:
 | Decisions | Reuse accepted scope and routine local implementation authority. Ask only for genuinely missing product, risk or external-action authority. |
 | Task state | The coordinator reconciles GitHub Issues through supported issue tools. Workers report results without changing owned contracts or preserved legacy `tasks/`. Missing capability means read-only discovery and an exact blocker report. |
 | Limits | Continue within this session by default. Explicit one-improvement, read-only, time, budget and pause/stop limits win. |
-| Delivery | Follow existing local commit and integration authority. Push, deployment and live qualification remain separate and need their corresponding authority. |
+| Delivery | Follow existing local commit and integration authority; an issue claimed through `/orbi now` is delivered by its publish step, and Orbi reviews and merges it. Push, deployment and live qualification remain separate and need their corresponding authority. |
 
 ## Current-session campaign
 
@@ -43,7 +43,7 @@ over conflicting upstream instructions:
    **within this session**; an explicit one-improvement request stops after one.
 2. Rank at most three evidenced candidates by consequence, confidence, reversibility
    and validation cost across applicable lanes. Record coverage and deferred leads
-   in task body notes as described below. Refresh an underexplored lane after at
+   in the receipt, or as an issue comment once a task is chosen (see below). Refresh an underexplored lane after at
    most two accepted slices or investigation-only steps. Urgent security/data-loss
    work may defer this exploration: record the consequence, deferred seam and next
    revisit point at each refresh. This exception does not override scope or limits.
@@ -51,8 +51,10 @@ over conflicting upstream instructions:
 3. Choose one bounded task with acceptance and checks. For new or refined records,
    follow the [GitHub issue contract](../shared/PLAN-HANDOFF.md). Never implement an
    issue Orbi can also take: claim an `ai-ready` issue first through
-   [`/orbi now #N`](../orbi/references/now.md), and keep a new issue you will implement
-   here under `ai-planning`, without `ai-ready`, until its PR exists.
+   [`/orbi now #N`](../orbi/references/now.md) and deliver it through that workflow's
+   steps 3–5. Keep a new issue you will implement here under `ai-planning` until the
+   PR that says `Fixes #N` merges; never add `ai-ready` to it, because Orbi would
+   implement it again from its own branch.
    Reuse accepted decisions and routine local implementation authority. Park genuinely gated work with an exact
    missing decision; continue independent authorized work rather than retrying a hold.
 4. Check [pre-slice capacity](#pre-slice-capacity) before mutation. Establish a
@@ -120,9 +122,10 @@ and the missing evidence. A timed-out check is not a pass.
 ## Progress notes and evidence
 
 A campaign progress receipt is a report, not an engine verification receipt.
-The coordinator saves progress, coverage and deferred leads in the relevant task's
-issue notes through [the GitHub handoff](../shared/PLAN-HANDOFF.md).
-Read the issue and ownership again before updating it. Append the new evidence instead of replaying an older issue body.
+The coordinator saves progress, coverage and deferred leads as a comment on the
+relevant issue through [the GitHub handoff](../shared/PLAN-HANDOFF.md); never edit
+the issue body, which is the worker contract Orbi reads. Read the issue and
+ownership again before commenting.
 Do not create a second backlog. In read-only/no-write mode, report in conversation
 only: do not change task records or write report files.
 

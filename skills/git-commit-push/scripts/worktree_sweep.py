@@ -10,12 +10,14 @@ Every registered worktree is classified before anything is merged:
     unmerged-dirty commits are not on the base branch and the tree has changes
     detached       no branch is checked out, so it is a release or review checkout
     locked         Git holds a worktree lock
+    orbi-delivery  an `orbi-now-N` or `orbi/<owner>-<repo>-issue-N` branch: Orbi reviews and
+                   merges it through its PR, so the sweep never merges it locally
     prunable       stale registration; the prune command is reported, not run
 
 `--apply` merges the `unmerged-clean` ones one at a time with a merge commit, never a
 rebase, a force, a stash or a reset. A conflict aborts that merge and the sweep
 continues with the next worktree. `unmerged-dirty`, `detached`, `locked` and `prunable`
-worktrees are reported and left exactly as they are: this tool never commits, discards
+worktrees (and `orbi-delivery` ones) are reported and left exactly as they are: this tool never commits, discards
 or moves another writer's uncommitted work.
 
 Worktrees are merged oldest commit first, so work that others build on lands early. A
@@ -33,13 +35,16 @@ failed, and 2 for a usage error.
 import argparse
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-CLASSES = ('merged', 'unmerged-clean', 'unmerged-dirty', 'detached', 'locked', 'prunable')
+CLASSES = ('merged', 'unmerged-clean', 'unmerged-dirty', 'detached', 'locked', 'orbi-delivery', 'prunable')
+# Delivery branches Orbi owns: merging one locally would skip its review and merge gate.
+ORBI_DELIVERY = re.compile(r'(refs/heads/)?(orbi-now-\d+|orbi/[^/]+-issue-\d+)')
 
 
 def git(repo, *args, check=True, literal=False):
@@ -102,6 +107,9 @@ def classify(repo, record, base):
         return entry
     if not record.get('branch'):
         entry['state'] = 'detached'
+        return entry
+    if ORBI_DELIVERY.fullmatch(record['branch']):
+        entry['state'] = 'orbi-delivery'
         return entry
     counts = git(path, 'rev-list', '--left-right', '--count', f'{base}...HEAD')
     # --left-right prints commits only in base first, then commits only in HEAD.

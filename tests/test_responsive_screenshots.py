@@ -56,6 +56,7 @@ class FakePage:
             self.events['requestfailed'](SimpleNamespace(**request))
         if self.case.get('error'):
             raise RuntimeError(self.case['error'])
+        return SimpleNamespace(status=self.case.get('status', 200))
 
     def wait_for_selector(self, *args, **kwargs):
         pass
@@ -254,6 +255,15 @@ class CaptureContractTests(unittest.TestCase):
             self.assertIn('captured with diagnostics', stdout)
             self.assertIn('1 console error(s)', stdout)
             self.assertIn('1 failed request(s)', stdout)
+
+    def test_an_http_error_page_is_a_failed_capture(self):
+        url = 'https://example.com/missing'
+        with tempfile.TemporaryDirectory() as folder:
+            code, stdout, stderr, _ = self.run_cli(Path(folder) / 'out', [url], '--sizes', '375x667',
+                                                   cases={(url, 375, 667, 'light'): {'status': 404}})
+        self.assertEqual(code, 1, stdout + stderr)
+        self.assertIn('FAILED', stdout)
+        self.assertIn('HTTP 404', stdout)
 
     def test_cli_exit_limits_and_repair_after_navigation_failure(self):
         url = 'https://example.com/settings'

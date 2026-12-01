@@ -11,9 +11,9 @@ This file owns the Kit-specific gates.
 
 - [ ] Task acceptance is met and the exact checks ran on the changed candidate.
 - [ ] Required review passed; no fabricated approval.
-- [ ] Scope and `touches` were respected; unrelated dirty work was preserved.
-- [ ] Task-store closure or manual close records the real reason and evidence; no
-  false verified claim.
+- [ ] Issue Scope and Exclusions were respected; unrelated dirty work was preserved.
+- [ ] Closure is by the merged PR that says `Fixes #N`, or a manual close that
+  records the real reason and evidence; no false verified claim.
 - [ ] Documentation impact is assessed as `not_needed`, `updated` or `pending`.
 - [ ] Local commit, integration, push and deployment are reported separately.
 - [ ] Live, device or production qualification stays separate and is labelled

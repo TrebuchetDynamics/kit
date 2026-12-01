@@ -33,7 +33,9 @@ with no credentials; do not crawl or copy its content or assets.
   22.12+ with its matching Playwright Chromium. This is a separate runtime, not
   bundled with the references. Do not start the CLI extraction path, which can
   install Chromium on first use. Install and configure nothing.
-- **Measure.** Call `get_design_tokens` with `url` and `sync: true`. Its browser
+- **Measure.** Call `get_design_tokens` with `url` and `sync: true`, for that one
+  page only: pass no crawl or credential parameters (extra paths, sitemaps, cookies,
+  headers or basic auth), and set any page limit the tool offers to one. Its browser
   launch is the read-only availability check. Report a failed launch verbatim;
   the operator can provision matching Chromium separately with `dembrandt
   install-browser chromium` and retry. If the MCP tool is absent, report

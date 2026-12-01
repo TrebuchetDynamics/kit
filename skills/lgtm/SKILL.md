@@ -100,7 +100,9 @@ Clarify only missing intent, authority or input, including ambiguous planning
 choices even when recommendations exist. Continue independent already-authorized
 work while awaiting a necessary answer; silence is not approval.
 
-Use `git-commit-push` when delivery is authorized; generic implementation approval
+Use the delivery skill the checkpoint named (`/push` to `main`, `/git-commit-push` for
+the current branch, per the [shared contract](../shared/COMMON-CONTRACT.md)) when
+delivery is authorized; generic implementation approval
 alone does not add shipping unless the checkpoint recommended or offered it within
 the current workflow and limits. Never infer unrelated backlog work, force-push,
 secret publication or user-data deletion from approval of a different action.

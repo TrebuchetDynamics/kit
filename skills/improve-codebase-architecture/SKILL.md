@@ -83,7 +83,8 @@ before naming anything; a decision an ADR records is not yours to re-open silent
 5. **Route and stop.** In the default route, use the shared handoff above.
    Default publication does not implement findings locally. In no-write mode, deliver
    findings inline and stop. In authorized fix mode, load [verified fixes](references/fixes.md)
-   and implement one bounded candidate within the accepted scope; do not ask again for
+   and implement one bounded candidate within the accepted scope, after the
+   [claim-first rule](../shared/PLAN-HANDOFF.md#fix-a-published-issue-only-after-claiming-it); do not ask again for
    scope already granted. Record other findings as pending, not silently expanded scope
    or automatically published work.
 

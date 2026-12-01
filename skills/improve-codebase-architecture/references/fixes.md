@@ -6,7 +6,8 @@ this reference supplies architecture-specific acceptance, not another executor.
 
 1. **Bound the candidate.** Select the highest-severity source-confirmed finding
    within the granted scope. State the affected interface, callers, intended behavior,
-   exclusions and acceptance check in the existing task contract. Preserve unrelated
+   exclusions and acceptance check in the owning issue's contract (or the receipt when
+   no issue owns it). Preserve unrelated
    dirty work. A cross-scope migration or unresolved ADR conflict stays pending.
 2. **Establish the baseline.** For a bug, run a focused regression check against the
    original code and confirm it fails for the claimed reason. If execution is blocked,

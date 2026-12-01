@@ -26,7 +26,7 @@ lists, validation performance, simpler test cleanup, companion frontends, onboar
 pages, teaching, investor briefs, jurisdiction changes, long interviews and live
 gates, load the matching section of [special cases](references/special-cases.md).
 
-`/plan_with_me` (`/plan-with-me` also works in CLI) starts an interview about the
+`/plan-with-me` (Claude Code: `/kit:plan-with-me`; Codex: `$kit:plan-with-me`) starts an interview about the
 current repository; arguments narrow the topic, including literal input beginning
 with `blockers`. For held work, inspect saved decisions and current issue/PR evidence
 before asking for missing intent

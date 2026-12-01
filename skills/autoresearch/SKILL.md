@@ -135,7 +135,7 @@ accepted scope only, current evidence, same-issue/candidate recovery and a persi
 input-bound receipt. Do not launch a recurring research
 loop or ask again for settled implementation choices.
 
-## Document and schedule through docs-sync
+## Document and order through docs-sync
 
 Apply the [single-pass handoff](../shared/PLAN-HANDOFF.md#one-planning-pass-one-handoff).
 Persist new actionable findings at a bounded checkpoint; unchanged checkpoints
@@ -143,19 +143,20 @@ reuse their existing receipt and do not trigger another documentation pass.
 A new investigation result does not automatically require a docs edit: if the
 existing task and docs already preserve its material reasoning/evidence and scope,
 acceptance, sources and dependencies remain correct, return the decision/evidence to the same execution
-owner without invoking Docs Sync. Keep any needed execution receipt in the
-existing task record. When documentation actually needs a change, load
+owner without invoking Docs Sync. Keep any needed execution receipt as a comment on
+the existing issue. When documentation actually needs a change, load
 `kit:docs-sync` (or the verified sibling SKILL.md) in **narrow Maintain**
 for affected owners; reconcile GitHub Issues; do not start a whole-repository bootstrap implicitly.
 
 1. Supply a compact finding receipt: command/run path, accepted requirement/source,
-   task ID if any, exact observed evidence, scope, baseline/target/units, Verify and
+   issue number if any, exact observed evidence, scope, baseline/target/units, Verify and
    Guard commands with actual results, recommendation, residual gap and dependencies.
    Failed/unrun checks stay failed/unverified; a prediction is not an observed bug.
 2. Update existing spec/ADR/test-plan/runbook owners with supported findings. Reuse
-   matching goals and tasks before creating anything. Compare the existing next
+   matching goals and issues before creating anything. Compare the existing next
    action with current HEAD and original runs first: an integrated candidate needs its
-   successor, a reviewed one needs integration, a running worker needs preservation.
+   successor, a reviewed one needs integration, an Orbi run or claimed `/orbi now`
+   session needs preservation.
    Replace obsolete current-tense advice instead of appending a contradictory frontier;
    keep receipts as history. Preserve live Orbi and PR
    ownership, focus, completed history and unrelated edits. An in-progress cache
@@ -169,7 +170,9 @@ for affected owners; reconcile GitHub Issues; do not start a whole-repository bo
    implementation from publication. Repeated reconciliation preserves identities
    and existing ownership instead of duplicating work.
 5. Scheduling here means backlog ordering, not timers or service activation.
-   Retained authorized fix modes keep their own scope and PR/review gates. This handoff does not
+   Retained authorized fix modes keep their own scope and PR/review gates and follow the
+   [claim-first rule](../shared/PLAN-HANDOFF.md#fix-a-published-issue-only-after-claiming-it): in `fix` mode and `--fix`/`--chain fix` chains, do not publish as `ai-ready` the
+   findings this session will fix. This handoff does not
    activate Orbi. Never start a competing worker or reinstall the removed executor.
 
 `plan`, `probe`, `predict`, `reason`, `scenario`, `learn`, `improve`, `evals` and

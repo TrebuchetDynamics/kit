@@ -26,7 +26,7 @@ not ask for.
 1. **Sharpen the idea.** `/grilling` interviews you in rounds and stops when the
    decision tree is empty. Working in a repository? `/grill-with-docs` also records the
    settled decisions as ADRs and glossary terms. A plan that already exists gets
-   `/grill-me`, the plan-specific branch.
+   `/plan-with-me` in challenge mode (`/grill-me` on Pi), the plan-specific branch.
 2. **Make the plan executable.** `/plan-for-me` investigates and saves goals and tasks
    without an interview; `/plan-with-me` asks only what it cannot find.
 3. **Deliver through GitHub.** Orbi implements ready issues through tests, PRs,

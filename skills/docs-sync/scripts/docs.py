@@ -40,10 +40,12 @@ FIELDS = {'status', 'path', 'reason', 'covers', 'verified_at'}
 COMMIT = re.compile(r'^[0-9a-f]{7,40}$')
 FENCE = re.compile(r'^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?(?:^[ \t]*\1[`~]*[ \t]*$|\Z)', re.M | re.S)
 CODE = re.compile(r'`([^`\n]+)`')
-LINK = re.compile(r'!?\[(?:!\[[^\]\n]*\]\([^)]+\)|[^\]\n]*)\]\(\s*<?([^)\s>]+)>?(?:\s+(?:"[^"\n]*"|\'[^\'\n]*\'))?\s*\)')
+# A destination is <anything but angle brackets> or a plain run with balanced parentheses.
+LINK = re.compile(r'!?\[(?:!\[[^\]\n]*\]\([^)]+\)|[^\]\n]*)\]\(\s*(?:<([^<>\n]*)>|((?:[^()\s]|\([^()\s]*\))+))'
+                  r'(?:\s+(?:"[^"\n]*"|\'[^\'\n]*\'))?\s*\)')
 SCRIPT = re.compile(r'(?:^|\s)(?:python3?|sh|bash|node)\s+(?:-\S+\s+)*([^\s`]+\.(?:py|sh|mjs|js))(?=\s|$)')
 HEADING = re.compile(r'^(?:#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*|(?![ \t]*[-=>*+#|])([^\n]*\S[^\n]*)\n[ \t]{0,3}(?:=+|-+)[ \t]*)$', re.M)
-REFERENCE = re.compile(r'^[ \t]{0,3}\[(?!\^)[^\]\n]+\]:[ \t]*<?([^\s>]+)>?', re.M)
+REFERENCE = re.compile(r'^[ \t]{0,3}\[(?!\^)[^\]\n]+\]:[ \t]*(?:<([^<>\n]*)>|(\S+))', re.M)
 # Preserve escaped characters and complete code spans before masking comments.
 # Delimiter runs must match exactly: a backtick inside `` code `` is literal.
 COMMENT = re.compile(r'\\[^\n]|(?<!`)(?P<ticks>`+)(?!`).*?(?<!`)(?P=ticks)(?!`)|'
@@ -163,7 +165,7 @@ def check_document(repo, role, path):
     prose = COMMENT.sub(lambda match: '' if match.group('comment') is not None else match[0], FENCE.sub('', repo.text(path)))
     spans = CODE.findall(prose)
     linkable = CODE.sub('', prose)
-    for target in LINK.findall(linkable) + REFERENCE.findall(linkable):
+    for target in [angled or plain for angled, plain in LINK.findall(linkable) + REFERENCE.findall(linkable)]:
         if re.match(r'^[a-zA-Z][a-zA-Z0-9+.-]*:', target) or target.startswith('//'):
             continue
         file, _, anchor = target.partition('#')

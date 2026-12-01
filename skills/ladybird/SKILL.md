@@ -43,12 +43,15 @@ run leaves no cookies or history behind.
 - Screenshots are full-page: the height grows with the content. The width is the window
   width unless content overflows horizontally: a PNG wider than `--window-width` means
   horizontal overflow.
-- The result goes to stdout. Console output (`(js log)`), `Unhandled JavaScript
-  exception` and `Failed load of` lines go to stderr. Keep both streams.
+- The result goes to stdout. Console output (`(js log)` and `(js error)` lines),
+  `Unhandled JavaScript exception` and `Failed load of` lines go to stderr. Keep both
+  streams. Stderr markers carry color codes: strip them with
+  `sed 's/\x1b\[[0-9;]*m//g'` before you search.
 - The exit status is `0` even when the page failed to load. Before you trust the
   result, check stderr for `Failed load of` or `DNS lookup failed` (refused connection,
-  DNS) and stdout for an error page: text starting `Can't reach` (missing file) or
-  containing `Error code:` (HTTP error). A screenshot of an error page carries no such
+  DNS) and stdout for an error page: text starting `Can’t reach` (with a curly
+  apostrophe, so match `reach ` rather than the whole phrase), `Load failed:`
+  (refused connection or DNS) or `Error code:` (HTTP error). A screenshot of an error page carries no such
   signal, so run `--headless=text` on the same URL first.
 - `--log-all-js-exceptions` also reports caught exceptions.
 
@@ -72,7 +75,18 @@ curl -s -X DELETE $B; kill $DRIVER
 ```
 
 This is the standard W3C WebDriver protocol, so any WebDriver client can also connect
-to the port. Element actions use the ID returned by `/element`:
+to the port.
+
+- `POST $B/url` returns `{"value":null}` even when the page failed to load. After
+  navigating, read `$B/title` and the page text (`execute/sync` with
+  `return document.body.innerText`), and treat `reach `, `Load failed:` or
+  `Error code:` as a failed load.
+- The window starts at 800×600, and `$B/screenshot` captures only that viewport,
+  unlike the full-page screenshots in section 2. Set and report the size first:
+  `curl -s -H "$H" -X POST $B/window/rect -d '{"width":375,"height":667}'`.
+
+Element actions use the ID that `/element` returns under the key
+`element-6066-11e4-a52e-4f735466cecf`:
 `POST $B/element/ID/click`, `POST $B/element/ID/value` with `{"text":"..."}`, and
 `GET $B/element/ID/text`. A script error comes back as `{"error":"javascript error"}`.
 Fix the script; do not retry it unchanged.

@@ -273,6 +273,17 @@ class DocsManifestTests(unittest.TestCase):
         self.assertIn('broken link docs/missing-ref.md', out)
         self.assertNotIn('zz.md', out)
 
+    def test_angle_bracket_and_parenthesised_destinations(self):
+        (self.repo / 'docs' / 'my guide.md').write_text('# Guide\n')
+        (self.repo / 'docs' / 'a_(b).md').write_text('# B\n')
+        (self.repo / 'CHANGELOG.md').write_text(
+            '# Changelog\n\n[ok](<docs/my guide.md>) [p](docs/a_(b).md)\n\n'
+            '[r]: <docs/my guide.md>\n\n[gone](<docs/no such.md>)\n')
+        out = self.cli('check', expected=1)
+        self.assertIn('broken link docs/no such.md', out)
+        for valid in ('docs/my', 'docs/a_(b', 'my guide.md', 'a_(b).md'):
+            self.assertNotIn(f'broken link {valid}', out)
+
     def test_list_nested_fence_and_badge_link(self):
         (self.repo / 'CHANGELOG.md').write_text(
             '# Changelog\n\n- Example:\n\n  ```md\n  [x](gone.md)\n  ```\n\n'

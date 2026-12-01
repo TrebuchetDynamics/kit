@@ -26,4 +26,5 @@ codebase map script is documented in the shared method; do not activate hooks.
 - Not an audit; use `/ponytail-audit`.
 - Not a deferred-marker list; use `/ponytail-debt`.
 
-**Done when:** the requested guidance or level is stated and applied to the named work.
+**Done when:** the requested guidance or level is stated and, when a task is named,
+applied to that task.

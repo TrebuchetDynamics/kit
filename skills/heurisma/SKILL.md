@@ -35,7 +35,9 @@ which take precedence over it where they differ. Its `<skill-dir>` (and
 - **One study folder.** Levels 1–3 write every file (`report.md`, `report.html`,
   `charts.json`, `appendix/`, `datos/`, `inbox/`) under
   `research/<YYYY-MM-DD>-<slug>/` in the current project, and run the protocol's
-  commands from that folder. A project root stays free of study files. Commit the
+  commands from that folder. A project root stays free of study files. From there,
+  `local_data.py inventory` sees only the study's own data, so pass the project's
+  data folders by path (for example `inventory ../../data`) when they exist. Commit the
   folder only through the repository's normal delivery workflow and authority.
 - **Read-only network, private identity.** Use only the protocol's GET requests to
   the providers it names. Set `HEURISMA_MAILTO` or `HEURISMA_OPENALEX_KEY` only when

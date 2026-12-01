@@ -42,7 +42,10 @@ Upstream names describe capabilities, not tools granted by the protocol:
 - `folder_refactor_scan/state/audit` and Understand graphs are optional. Use native
   tree/reference inspection and the final-response receipt instead; never invent
   tool calls or generate a map just to satisfy a dependency.
-- Neighboring skills are optional handoffs only when available and relevant.
+- Neighboring skills are optional handoffs only when available and relevant. Map
+  upstream names to Kit: `technical-auditor` → `/improve-codebase-architecture`,
+  `wiki-docs` → `/docs-sync`, `candidates-folder-refactor` → read-only native
+  discovery of one folder; `pi-extensions-helper` has no Kit equivalent (skip it).
   `lgtm` accepts the latest recommendation, including recommended answers to a
   question round, and resumes that action; it grants no new scope.
 - pi-subagents examples are not portable API requirements. Use discovered native

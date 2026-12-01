@@ -40,9 +40,9 @@ class WorktreeSweepTests(unittest.TestCase):
         git(self.repo, 'commit', '-q', '-m', 'base')
         self.base = git(self.repo, 'rev-parse', 'HEAD')
 
-    def worktree(self, name, *, commit=None, dirty=False, lock=False):
+    def worktree(self, name, *, commit=None, dirty=False, lock=False, branch=None):
         path = self.repo / '.worktrees' / name
-        git(self.repo, 'worktree', 'add', '-q', '-b', f'delivery/{name}', str(path))
+        git(self.repo, 'worktree', 'add', '-q', '-b', branch or f'delivery/{name}', str(path))
         if commit:
             (path / f'{name}.txt').write_text(f'{name}\n')
             git(path, 'add', '.')
@@ -69,6 +69,19 @@ class WorktreeSweepTests(unittest.TestCase):
             f'with pathlib.Path({str(marker)!r}).open("a") as log:\n'
             '    print(sys.argv[3], file=log)\n')
         return str(helper), marker
+
+    def test_orbi_delivery_branches_are_reported_and_never_merged(self):
+        self.worktree('issue-7', commit='session work', branch='orbi-now-7')
+        self.worktree('issue-8', commit='orbi work', branch='orbi/example-demo-issue-8')
+        self.worktree('plain', commit='finished work')
+        states = {name: entry['state'] for name, entry in self.inventory().items()}
+        self.assertEqual((states['issue-7'], states['issue-8'], states['plain']),
+                         ('orbi-delivery', 'orbi-delivery', 'unmerged-clean'))
+        self.sweep('--apply')
+        merged = git(self.repo, 'log', '--format=%s', 'main')
+        self.assertIn('finished work', merged)
+        self.assertNotIn('session work', merged)
+        self.assertNotIn('orbi work', merged)
 
     def test_remove_without_explicit_safety_helper_refuses_before_merging(self):
         ahead = self.worktree('ahead', commit='pending work')

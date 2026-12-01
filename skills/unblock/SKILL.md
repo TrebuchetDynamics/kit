@@ -40,7 +40,9 @@ or `ai-blocked`:
   dependencies, and the complete batch if publication is in progress. Do not race
   the publishing planner. Unresolved intent or an explicit no-dispatch request holds publication.
 - `ai-blocked` → `ai-ready`: verify the cause was fixed and the same-issue retry
-  is safe. Use the deployment's supported requeue; preserve its recovery evidence.
+  is safe. Requeue as Orbi does: replace `ai-blocked` with `ai-fix-needed` when a
+  delivery PR is open, otherwise with the queue label (`ai-ready`); preserve its
+  recovery evidence.
   If the fix is an owner's local-only commit, use the [candidate handoff](#hand-off-a-local-candidate)
   instead of changing the labels by hand.
 - If both labels apply, require both conditions. For each eligible unowned issue,
@@ -70,7 +72,11 @@ can wait for or a review you can do.
 - **Open questions.** Answer each `ai-planning` question and unresolved worker
   decision now: from accepted decisions and issue history first, then repository
   policy and code, then engineering judgment that prefers the smaller, reversible
-  option, inside accepted scope. Post one issue comment that starts with `Decision:` and gives the choice,
+  option, inside accepted scope. When the inventory shows an Orbi `open_question`,
+  answer it in the form Orbi reads, a trusted comment with
+  `<!-- orbi:answer:v1 {"q":"<id>","action":"accept","value":"<option label>","by":"<login>"} -->`,
+  so Orbi amends the ticket and requeues it; a plain comment is ignored. For Kit's own
+  `ai-planning` questions, post one issue comment that starts with `Decision:` and gives the choice,
   the reason and how to reverse it; update the acceptance if it changes, then
   promote under the `ai-planning` → `ai-ready` rules above.
 - **Owner-only gates.** Only these stay with a person: credentials and secrets,
@@ -148,6 +154,14 @@ stale labels are absent. If the issue reopened or readback fails, report the
 observed state or read error instead of making further label changes.
 
 ### Base-red blocks
+
+Orbi recovers a `waiting` base-red block itself: every tick it rereads the named
+checks on the current base, and when they pass it swaps `ai-blocked` for
+`ai-fix-needed` and merges the base into the PR. It also opens or reuses one
+`ai-ready` + `p0` "CI failure on branch <base>" issue. So for a `waiting` record,
+put the effort on that p0 fix issue (it is the critical path for every block it
+names) and leave the label to Orbi. Use the steps below only for a `stale` record,
+which Orbi stops polling after seven days, or when Orbi is not running.
 
 1. **Compare.** For each open `ai-blocked` worker issue, read the latest trusted
    failure from the verified runner account or a maintainer. Use the fleet

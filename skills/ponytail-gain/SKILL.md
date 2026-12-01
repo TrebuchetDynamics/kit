@@ -17,7 +17,10 @@ and its bundled [benchmark report](../ponytail/upstream/benchmarks/results/2026-
 Attribute figures to the upstream author's benchmark at the
 [pinned revision](../ponytail/UPSTREAM.json), not Kit measurements or independently
 verified results. Do not run benchmarks, contact a provider, read session history
-or invent per-repository savings. Display only; no mode or file changes.
+or invent per-repository savings. Display only; no mode or file changes. Replace the
+card's closing "This repo: /ponytail-debt … / /ponytail-audit …" line with a note that
+both commands publish GitHub issues by default and take `report-only` for an inline
+list, using the host spelling from [ponytail-help](../ponytail-help/SKILL.md).
 ## Boundaries
 
 - Not a benchmark run of this repository.

@@ -44,8 +44,8 @@ gathered and their evidence; open questions; confirmation state; next action.
 
 - Not implementation or delivery.
 - Not durable records; use `/grill-with-docs` when decisions must be written down.
-- To challenge an existing plan and publish issues, use `/grill-me` (Plan With Me
-  challenge mode).
+- To challenge an existing plan and publish issues, use `/plan-with-me` in challenge
+  mode (`/grill-me` on Pi).
 
 **Done when:** the frontier is empty and the owner confirms the shared understanding.
 [Source and hashes](UPSTREAM.json) · [MIT license](upstream/LICENSE).

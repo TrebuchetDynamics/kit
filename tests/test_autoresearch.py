@@ -58,7 +58,7 @@ class AutoresearchInstructionContracts(unittest.TestCase):
         self.assertIn('../shared/PLAN-HANDOFF.md', boundaries)
         self.assertIn('and stop', boundaries)
         self.assertIn('Planning does not implement', self.portable)
-        analysis = self.section('Document and schedule through docs-sync')
+        analysis = self.section('Document and order through docs-sync')
         self.assertIn('do not silently turn recommendations into product-code changes', analysis)
 
     def test_fix_and_chain_inherit_refusal_limits(self):
@@ -68,7 +68,7 @@ class AutoresearchInstructionContracts(unittest.TestCase):
             with self.subTest(limit=limit):
                 self.assertIn(limit, execution)
         self.assertIn('an explicit selector or `--chain fix` adds no authority', execution)
-        analysis = self.section('Document and schedule through docs-sync')
+        analysis = self.section('Document and order through docs-sync')
         for rule in ('Explicit audit/read-only requests write nothing',
                      '`--dry-run` performs no mutations or dispatch',
                      'must not run a mutating Verify command',
@@ -80,7 +80,7 @@ class AutoresearchInstructionContracts(unittest.TestCase):
     def test_coordinator_substep_and_ship_keep_existing_gates(self):
         self.assertIn('An Orbi-owned substep returns to the same coordinator', self.section('Boundaries'))
         self.assertIn('return to the same issue and candidate', ' '.join(self.text.split()))
-        handoff = self.section('Document and schedule through docs-sync')
+        handoff = self.section('Document and order through docs-sync')
         self.assertIn('This handoff does not activate Orbi', handoff)
         self.assertIn('Never start a competing worker or reinstall the removed executor', handoff)
         execution = self.section('Execution, experiments and completion')

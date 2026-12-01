@@ -32,7 +32,7 @@ class ReadmeLinksTests(unittest.TestCase):
         for name, target in incoming:
             with self.subTest(consumer=name):
                 prose = docs.FENCE.sub('', repo.text(PurePosixPath(name)))
-                self.assertIn(target, docs.LINK.findall(docs.CODE.sub('', prose)))
+                self.assertIn(target, [a or b for a, b in docs.LINK.findall(docs.CODE.sub('', prose))])
                 base = (ROOT / name).parent
                 file, _, anchor = target.partition('#')
                 self.assertEqual((base / file).resolve(), ROOT / readme)

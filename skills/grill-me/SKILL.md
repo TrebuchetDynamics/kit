@@ -26,7 +26,6 @@ mechanic from mattpocock/skills' `grilling`.
 - User says "grill me", "interview my plan", "stress test this idea"
 - Before complex work: auth flows, schema changes, migrations, payments
 - A plan has unresolved decisions or seems vague
-- Before `/plan-for-me` breaks the work into issues
 
 Do NOT use for existing code (use `/ponytail-review`) or simple one-off
 tasks.
@@ -86,8 +85,8 @@ Alignment alone does not authorize implementation or delivery.
    of asking the user.
 3. **Accepting "I don't know" as final.** Suggest options, explain
    trade-offs, make a recommendation.
-4. **Writing code during the interrogation.** Alignment only — code after the
-   explicit green light.
+4. **Writing code during the interrogation.** No code; challenge mode ends at the
+   planning handoff.
 5. **Being too agreeable.** Your job is to find problems. If everything looks
    fine, look harder.
 6. **Not adapting to the user's language.** Interview in whatever language

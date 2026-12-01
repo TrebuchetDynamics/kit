@@ -30,6 +30,7 @@ references; reading shared delivery rules does not authorize a sweep.
 | `unmerged-dirty` | commits are not on the base branch, and the tree has changes | report it to its owner; never commit it |
 | `detached` | release or review checkout with no branch | leave it |
 | `locked` | Git holds a worktree lock | leave it |
+| `orbi-delivery` | an `orbi-now-N` or `orbi/<owner>-<repo>-issue-N` branch | leave it: Orbi reviews and merges it through its PR; remove the worktree after that PR merges |
 | `prunable` | the directory is gone but the registration remains | report the exact `git worktree prune` command |
 
 ## Procedure
