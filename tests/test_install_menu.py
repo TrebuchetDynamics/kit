@@ -1982,6 +1982,12 @@ Path.iterdir = iterdir
         return {'PYTHONPATH': str(imports)}
 
     def test_plain_install_updates_and_restarts_the_verified_fleet(self):
+        cache = ROOT / 'skills/orbi/scripts/__pycache__'
+
+        def bytecode_snapshot():
+            return {p.name: (hashlib.sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns)
+                    for p in cache.glob('*.pyc')}
+
         receipt, state, head = self.orbi_fleet_fixture()
         vendor = self.home / '.config/systemd/user/vendor-shell@.service'
         vendor.parent.mkdir(parents=True)
@@ -1991,6 +1997,7 @@ Path.iterdir = iterdir
         state.write_text(json.dumps(states))
         worker = Path(states['--system']['working-extra.service']['FragmentPath'])
         worker.write_text(worker.read_text().replace(' --config ', ' \\\n  --config '))
+        before_bytecode = bytecode_snapshot()
         result = self.install(env={'KIT_INSTALL_REPORT': str(receipt), **self.unreadable_root_fixture()})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = result.stdout.split('Summary:', 1)[1]
@@ -2026,7 +2033,7 @@ Path.iterdir = iterdir
                             for d in ('paused', 'working')))
         self.assertEqual(json.loads(state.read_text())['--user']['paused-worker.timer']['ActiveState'], 'active')
         self.assertEqual(self.calls('uv'), [])
-        self.assertFalse((ROOT / 'skills/orbi/scripts/__pycache__').exists())
+        self.assertEqual(bytecode_snapshot(), before_bytecode, f'Bytecode changed in {cache}')
 
     def test_fleet_refresh_verifies_a_simple_timer_worker_that_exits_at_once(self):
         # Installed workers are Type=simple; a tick with no work ends with exit status 0.

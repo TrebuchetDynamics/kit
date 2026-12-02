@@ -8,6 +8,7 @@ host deployment is touched. The fixture deployment
 preserve.
 """
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -8729,9 +8730,16 @@ class InterfaceAndSkillTests(unittest.TestCase):
                 self.assertRegex(result.stdout, rf'{action} \[(none|staging|scheduler)\]')
 
     def test_default_action_is_status_and_cli_uses_argv(self):
+        cache = HELPER.parent / '__pycache__'
+
+        def bytecode_snapshot():
+            return {p.name: (hashlib.sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns)
+                    for p in cache.glob('*.pyc')}
+
         with tempfile.TemporaryDirectory() as tmp:
             h = Harness(Path(tmp))
             before = snapshot(h.home)
+            before_bytecode = bytecode_snapshot()
             result = subprocess.run(
                 [sys.executable, '-B', str(HELPER), '--repo-dir', str(h.repo), '--json'],
                 env=dict(h.env), capture_output=True, text=True, timeout=60)
@@ -8740,7 +8748,7 @@ class InterfaceAndSkillTests(unittest.TestCase):
             self.assertEqual(document['action'], 'status')
             self.assertEqual(document['deployment']['state'], 'absent')
             self.assertEqual(snapshot(h.home), before)
-            self.assertFalse((HELPER.parent / '__pycache__').exists())
+            self.assertEqual(bytecode_snapshot(), before_bytecode, f'Bytecode changed in {cache}')
 
     def test_public_setup_mapping_is_shared_and_recovery_is_explicit(self):
         skill = (ROOT / 'skills/orbi/SKILL.md').read_text()
