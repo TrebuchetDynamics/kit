@@ -2291,6 +2291,35 @@ def deployment_worktree_usage(ctx, target):
     return worktree_usage(ctx, target.repo_dir / '.worktrees' if target and target.repo_dir else None)
 
 
+def host_load_evidence():
+    try:
+        with open('/proc/loadavg', encoding='ascii') as handle:
+            load = float(handle.read().split()[0])
+        cpus = os.cpu_count()
+        if not cpus:
+            raise ValueError('cpu count unavailable')
+    except (OSError, ValueError, IndexError) as exc:
+        return {'state': 'unknown', 'reason': type(exc).__name__}
+    return {'state': 'high' if load > cpus else 'ok', 'load_1m': load, 'cpus': cpus}
+
+
+def orphaned_claims_evidence(activity, queue):
+    claimed = [item for items in (queue.get('pending') or {}).values() for item in items
+               if 'ai-in-progress' in item.get('labels', [])]
+    slots = (activity or {}).get('slots', {})
+    complete = (queue.get('state') == 'ok' and (activity or {}).get('working', {}).get('state') == 'ok'
+                and not any(slot.get('state') == 'running' and not slot.get('issue') for slot in slots.values()))
+    held = {slot['issue']['number'] for slot in slots.values()
+            if slot.get('state') == 'running' and slot.get('issue')}
+    rows = [{'number': item['number'], 'url': item['url'],
+             'orphan': 'orphaned' if complete else 'unknown',
+             'next_action': (f"Inspect the claim comment: a /orbi now session may hold it. To return it, "
+                             f"run orbi_now.py release {item['number']} or use /unblock. Status changes no labels.")}
+            for item in claimed if item['number'] not in held]
+    return {'state': 'ok' if complete else 'unknown', 'issues': rows,
+            'scope': 'ai-in-progress issues with no observed running local slot'}
+
+
 def status_linux(ctx, repo, explicit_config):
     target = select_target(ctx, repo, explicit_config)
     queue = queue_evidence(ctx, repo)
@@ -2318,6 +2347,8 @@ def status_linux(ctx, repo, explicit_config):
         'queue': queue,
         'doctor': (doctor_evidence(ctx, target) if (harness['state'] == 'verified' or harness['management'] == 'legacy' and harness['state'] == 'unknown')
                    else {'state': 'skipped', 'reason': 'harness unavailable/drifted'}),
+        'orphaned_claims': orphaned_claims_evidence(activity, queue),
+        'host_load': host_load_evidence(),
     }
     return document
 
@@ -4289,6 +4320,16 @@ def render(ctx, document, json_mode, *, verbose=False):
         ctx.out.write(f"Queue: ready={len(queue['ready']) if 'ready' in queue else 'unknown'} "
                       f"pending={queue.get('pending_count', 'unknown')} "
                       f"({queue.get('state', 'unavailable')})\n")
+        orphans = document.get('orphaned_claims')
+        if orphans:
+            count = len(orphans['issues']) if orphans['state'] == 'ok' else 'unknown'
+            ctx.out.write(f"Orphaned claims: {count}\n")
+            for row in orphans['issues']:
+                ctx.out.write(f"  #{row['number']} {row['url']} ({row['orphan']}): {row['next_action']}\n")
+        load = document.get('host_load')
+        if load:
+            ctx.out.write(f"Host load: {load.get('load_1m', 'unknown')}/{load.get('cpus', 'unknown')} cpus "
+                          f"({load['state']})\n")
     for line in flatten(document):
         ctx.out.write(line + '\n')
 

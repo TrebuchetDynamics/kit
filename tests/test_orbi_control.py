@@ -9037,3 +9037,38 @@ class PublicArgumentTests(unittest.TestCase):
             helper.main(['setup', '--json'], env={'HOME': root}, platform='freebsd', cwd=root,
                         stdout=out, stderr=io.StringIO())
         self.assertEqual(json.loads(out.getvalue())['action'], 'setup')
+
+
+class OrphanedClaimAndLoadTests(unittest.TestCase):
+    def queue(self, state='ok'):
+        item = {'number': 155, 'url': 'https://github.com/o/r/issues/155', 'labels': ['ai-in-progress']}
+        held = {'number': 157, 'url': 'https://github.com/o/r/issues/157', 'labels': ['ai-in-progress']}
+        return {'state': state, 'pending': {'active_owned': [item, held]}}
+
+    def activity(self, working='ok'):
+        return {'working': {'state': working},
+                'slots': {'s1': {'state': 'running', 'issue': {'number': 157}}}}
+
+    def test_unheld_claim_is_orphaned_when_evidence_is_complete(self):
+        result = helper.orphaned_claims_evidence(self.activity(), self.queue())
+        self.assertEqual(result['state'], 'ok')
+        self.assertEqual([row['number'] for row in result['issues']], [155])
+        self.assertEqual(result['issues'][0]['orphan'], 'orphaned')
+        self.assertIn('release 155', result['issues'][0]['next_action'])
+
+    def test_incomplete_evidence_reports_unknown_not_orphaned(self):
+        for activity, queue in ((self.activity('unavailable'), self.queue()),
+                                (self.activity(), self.queue('partial'))):
+            result = helper.orphaned_claims_evidence(activity, queue)
+            self.assertEqual(result['state'], 'unknown')
+            self.assertEqual({row['orphan'] for row in result['issues']}, {'unknown'})
+
+    def test_running_slot_without_issue_identity_is_unknown(self):
+        activity = {'working': {'state': 'ok'}, 'slots': {'s1': {'state': 'running'}}}
+        self.assertEqual(helper.orphaned_claims_evidence(activity, self.queue())['state'], 'unknown')
+
+    def test_host_load_reports_state(self):
+        result = helper.host_load_evidence()
+        self.assertIn(result['state'], {'ok', 'high', 'unknown'})
+        if result['state'] != 'unknown':
+            self.assertEqual(result['state'] == 'high', result['load_1m'] > result['cpus'])

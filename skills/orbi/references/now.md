@@ -79,6 +79,19 @@ reached `--max`. While only the current issue's full test suite is still
 running, you may claim and prepare the next issue: hold at most two claims, and
 publish them in claim order.
 
+**Re-check ownership before each heavy step.** Orbi keeps running while the
+session works. Before you start a full test run, repair a PR or rebuild on a new
+base, re-read the issue's labels and open PRs (`gh issue view N --json labels,state`
+and `gh pr list --head <delivery-branch> --state all`). If the issue is closed,
+labelled `ai-merged`, or has an Orbi-opened PR you did not hand off, stop: the work
+is Orbi's. Drop the local change, push nothing and report it. Never repair or
+rebase a PR the session did not publish; Orbi's own review loop repairs it.
+
+**Respect machine load.** Orbi workers share the host. Before a full local suite,
+read `/proc/loadavg`; if the 1-minute load exceeds the CPU count (`nproc`), run only
+the tests the change can affect, and never keep two suite runs going at once. Stop a
+run whose result is no longer needed instead of letting it finish.
+
 `handoff N` does step 5's last part alone, for a PR you opened by hand.
 
 ## Known failures
@@ -89,6 +102,7 @@ publish them in claim order.
 | `cannot force update the branch … used by worktree` in Orbi's failure comment | A local worktree holds the delivery branch. Rename it to `orbi-now-N` or remove the worktree, then put `ai-ready` back. |
 | `PR body is missing the stable run marker` in Orbi's failure comment | The PR body lacks the claim's marker or `Fixes #N`. Run `publish N` again, or add both lines by hand. |
 | `Connection reset by peer` from `claim` | The branch check failed before any write. Retry once. |
+| Orbi merged the issue while the session was still repairing it | The session worked on an issue it had not claimed, or skipped the ownership re-check. Drop the local work, push nothing, and claim only through `claim N`. |
 | A worktree guard refuses a `git commit` | It cannot verify a long inline message. Write the message to a file and use `git commit -F FILE`, one Git command per call. |
 
 ## Receipt
