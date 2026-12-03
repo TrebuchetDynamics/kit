@@ -47,11 +47,12 @@ evidence; the helper never resets, stashes, cleans, forces, repins or deletes it
 
 It fetches only fixed upstream and fast-forwards `main`, then invokes that fetched
 checkout's `bash install.sh update --no-pull` once, including equal-SHA reinstalls.
-`--no-pull` suppresses only the outer installer pull. The receipt reports old,
-helper-selected and final SHA. Installer output
-owns component outcomes; nonzero/partial failure propagates and successful host
-items remain installed, not rolled back. Repair the reported cause and retry only
-compatible selected failures. Reload/reopen the current agent session for discovery;
+`--no-pull` suppresses only the outer installer pull. After the installer finishes,
+the helper repeats the old and helper-selected SHAs alongside the final SHA on one
+line, then reports `installer_exit`. Installer output owns component outcomes;
+nonzero/partial failure propagates and successful host items remain installed,
+not rolled back. Repair the reported cause and retry only compatible selected
+failures. Reload/reopen the current agent session for discovery;
 package refresh does not reload a running agent. The installer can activate Orbi
 when that component is selected; it does not qualify live delivery.
 

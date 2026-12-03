@@ -291,7 +291,7 @@ def update(source, flags):
         finally:
             final = git(source, 'rev-parse', 'HEAD', check=False)
             final_sha = final.stdout.strip() if final.returncode == 0 else 'NOT_CHECKED'
-            print(f'final_sha={final_sha}', flush=True)
+            print(f'old_sha={old} selected_sha={selected} final_sha={final_sha}', flush=True)
             if final.returncode:
                 print('Final source revision NOT_CHECKED: ' + final.stderr.strip(), flush=True)
             elif final_sha != selected:
