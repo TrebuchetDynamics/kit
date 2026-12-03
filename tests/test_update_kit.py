@@ -103,7 +103,8 @@ class UpdateKitTests(unittest.TestCase):
         out = self.success(*flags)
         self.assertTrue((self.source / 'scripts/install_menu.py').is_file())
         self.assertEqual(git(self.source, 'remote', 'get-url', 'origin'), updater.SOURCE)
-        self.assertIn(old, out)
+        self.assertIn(f'old_sha=ABSENT\nselected_sha={old}\n', out)
+        self.assertEqual(out.splitlines()[-2], f'old_sha=ABSENT selected_sha={old} final_sha={old}')
         self.assertIn('check for updates every run', out)
         self.assertIn('restart only proven affected active integrations', out)
         self.assertIn('Selecting Orbi stops, updates and restarts verified local deployments', out)
@@ -111,8 +112,7 @@ class UpdateKitTests(unittest.TestCase):
         new = self.advance()
         out = self.success(*flags)
         self.assertEqual(git(self.source, 'rev-parse', 'HEAD'), new)
-        self.assertIn(old, out)
-        self.assertIn(new, out)
+        self.assertEqual(out.splitlines()[-2], f'old_sha={old} selected_sha={new} final_sha={new}')
         expected = [b'update', b'--no-pull', *(arg.encode() for arg in flags)]
         self.assertEqual(self.argv(), expected * 3)
 
@@ -132,9 +132,10 @@ class UpdateKitTests(unittest.TestCase):
         os.environ['SECONDARY'] = str(self.upstream)
         with patch.object(updater, '_source_url', return_value=str(snapshot)):
             out = self.success()
-        self.assertIn('secondary', out.lower())
-        self.assertIn(selected, out)
-        self.assertIn(final, out)
+        lines = out.splitlines()
+        self.assertEqual(lines[-3], f'old_sha={selected} selected_sha={selected} final_sha={final}')
+        self.assertIn('Secondary source change', lines[-2])
+        self.assertTrue(lines[-1].startswith('installer_exit=0;'), out)
         self.assertEqual(len(self.argv()), 4)
         self.assertEqual((self.home / 'native-installer-argv').read_bytes(), b'update\0--no-pull\0')
 
@@ -143,8 +144,11 @@ class UpdateKitTests(unittest.TestCase):
         code, out = self.invoke('--skip', 'orbi')
         self.assertEqual(code, 7, out)
         self.assertTrue(self.source.exists())
-        self.assertIn('final_sha=', out)
-        self.assertIn('not rolled back', out)
+        selected = git(self.upstream, 'rev-parse', 'HEAD')
+        lines = out.splitlines()
+        self.assertEqual(lines[-2], f'old_sha=ABSENT selected_sha={selected} final_sha={selected}')
+        self.assertTrue(lines[-1].startswith('installer_exit=7;'), out)
+        self.assertIn('not rolled back', lines[-1])
         self.assertEqual(self.argv(), [b'update', b'--no-pull', b'--skip', b'orbi'])
 
     def test_unavailable_final_readback_does_not_claim_a_secondary_change(self):
@@ -162,8 +166,11 @@ class UpdateKitTests(unittest.TestCase):
         with patch.object(updater, 'run', side_effect=unavailable):
             code, out = self.invoke('--skip', 'orbi')
         self.assertEqual(code, 7, out)
-        self.assertIn('final_sha=NOT_CHECKED', out)
-        self.assertIn('fixture readback failed', out)
+        selected = git(self.upstream, 'rev-parse', 'HEAD')
+        lines = out.splitlines()
+        self.assertEqual(lines[-3], f'old_sha=ABSENT selected_sha={selected} final_sha=NOT_CHECKED')
+        self.assertIn('fixture readback failed', lines[-2])
+        self.assertTrue(lines[-1].startswith('installer_exit=7;'), out)
         self.assertNotIn('Secondary source change', out)
 
     def test_preview_has_no_writes_or_probes(self):
@@ -381,14 +388,17 @@ m.run = local_transport
 raise SystemExit(m.main(sys.argv[3:]))
 '''
         command = [sys.executable, '-B', '-c', program, str(HELPER), str(self.upstream)]
-        for flags in (['--skip', 'orbi'], ['--only', 'pi,tx']):
+        selected = git(self.upstream, 'rev-parse', 'HEAD')
+        for flags, old, exit_code in ((['--skip', 'orbi'], 'ABSENT', 0),
+                                      (['--only', 'pi,tx'], selected, 0),
+                                      (['--skip', 'orbi'], selected, 7)):
             result = subprocess.run([*command, *flags], cwd=self.root, capture_output=True,
-                                    text=True, timeout=30, env=dict(os.environ))
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn('pi installed; codex skipped', result.stdout)
-            self.assertIn('selected_sha=', result.stdout)
-            self.assertIn('final_sha=', result.stdout)
-            self.assertIn('installer_exit=0', result.stdout)
+                                    text=True, timeout=30, env=dict(os.environ, INSTALL_EXIT=str(exit_code)))
+            self.assertEqual(result.returncode, exit_code, result.stdout + result.stderr)
+            lines = result.stdout.splitlines()
+            self.assertIn('pi installed; codex skipped', lines[-3])
+            self.assertEqual(lines[-2], f'old_sha={old} selected_sha={selected} final_sha={selected}')
+            self.assertTrue(lines[-1].startswith(f'installer_exit={exit_code};'), result.stdout)
         argv = self.argv()
         result = subprocess.run([*command, '--only', 'hermes'], cwd=self.root,
                                 capture_output=True, text=True, timeout=30, env=dict(os.environ))
