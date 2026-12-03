@@ -54,9 +54,9 @@ paraphrases a routine command; extra reasoning needs a concrete unmet need.
    Explicit `/orbi start`, plain `/orbi update`, and `install.sh` with Orbi selected
    authorize activation; `update all` only restores previously running scheduling.
    Require verified unit and file ownership, a validated release pin and a passing
-   `orbi check`; do not ask for a cutover record or separate approval. Public `setup`
-   has the same authority as `start` because it maps to it. `setup --prepare-only`
-   and dry-run never activate. The helper runs the
+   `orbi check`; do not ask for a cutover record or separate approval.
+   Public `setup` has the same authority as `start` because it maps to it.
+   `setup --prepare-only` and dry-run never activate. The helper runs the
    [deployment-scoped check](references/lifecycle.md#activation-evidence) before
    activation; no separate check or dry-run validation call is needed. See
    [offline examples](references/lifecycle.md#offline-guidance-examples) for refusals.
@@ -119,8 +119,8 @@ For slot attribution or uncertain worker identity, see
 
 Keep configured slots, enabled/active timers, running services and verified working
 issues as separate observations. Preserve unavailable counts, scan limits, health and
-last/next tick evidence. Unavailable counts are unknown, not zero. For Linux inventory
-interpretation, see [scheduler inventory](references/lifecycle.md#interpreting-linux-scheduler-inventory).
+last/next tick evidence. Unavailable counts are unknown, not zero.
+For Linux inventory interpretation, see [scheduler inventory](references/lifecycle.md#interpreting-linux-scheduler-inventory).
 
 Relay `orphaned_claims`: `ai-in-progress` issues that no observed running slot
 holds, each with its next action. A `/orbi now` session claim also shows up here.
