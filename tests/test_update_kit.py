@@ -27,6 +27,20 @@ def git(path, *args):
                           text=True, capture_output=True, timeout=15).stdout.strip()
 
 
+class UpdateKitComponentTests(unittest.TestCase):
+    def test_components_match_installer(self):
+        spec = importlib.util.spec_from_file_location('install_menu', ROOT / 'scripts/install_menu.py')
+        install_menu = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(install_menu)
+        installer_components = set(install_menu.ITEM_KEYS)
+        self.assertEqual(
+            updater.COMPONENTS, installer_components,
+            'Updater components differ from installer: '
+            f'missing={sorted(installer_components - updater.COMPONENTS)}, '
+            f'extra={sorted(updater.COMPONENTS - installer_components)}',
+        )
+
+
 class UpdateKitTests(unittest.TestCase):
     def setUp(self):
         old_umask = os.umask(0o077)
