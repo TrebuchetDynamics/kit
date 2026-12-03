@@ -1378,6 +1378,8 @@ def orbi_item(output=None):
 LADYBIRD_RELEASES = 'https://download.ladybird.org/releases.json'
 LADYBIRD_DOWNLOADS = 'https://download.ladybird.org/'
 LADYBIRD_ARCH = {'x86_64': 'x86_64', 'amd64': 'x86_64', 'aarch64': 'aarch64', 'arm64': 'aarch64'}
+LADYBIRD_LAYOUTS = (('usr/bin/ladybird', 'usr/bin/ladybird-driver'),
+                    ('usr/bin/Ladybird', 'usr/bin/WebDriver'))
 
 
 def ladybird_arch():
@@ -1478,10 +1480,12 @@ def install_ladybird(output=None):
     version, asset = ladybird_release(arch)
     root = ladybird_root()
     release = root / version
-    wanted = {browser: release / 'usr/bin/Ladybird', driver: release / 'usr/bin/WebDriver'}
-    if (before == version and all(path.is_symlink() and Path(os.readlink(path)) == target
-                                  and os.access(target, os.X_OK) for path, target in wanted.items())):
-        return f'{browser}: Ladybird {version}; current (release checked; download skipped)'
+    links = (browser, driver)
+    if before == version and all(link.is_symlink() for link in links):
+        targets = tuple(link.readlink() for link in links)
+        if (any(targets == tuple(release / path for path in layout) for layout in LADYBIRD_LAYOUTS)
+                and all(target.is_file() and os.access(target, os.X_OK) for target in targets)):
+            return f'{browser}: Ladybird {version}; current (release checked; download skipped)'
 
     root.mkdir(parents=True, exist_ok=True)
     # Unpack beside the final folder so the move into place is one rename.
@@ -1499,17 +1503,23 @@ def install_ladybird(output=None):
         # Unpacking needs no FUSE, and gives the WebDriver binary its own command.
         unpack = subprocess.run([str(image), '--appimage-extract'], cwd=directory, stdin=subprocess.DEVNULL,
                                 capture_output=True, text=True, errors='replace', timeout=600)
-        unpacked = Path(directory) / 'squashfs-root'
-        if unpack.returncode or not all(os.access(unpacked / target.relative_to(release), os.X_OK)
-                                        for target in wanted.values()):
+        if unpack.returncode:
             raise OSError(f'{asset["name"]} did not unpack: {failure_summary(unpack.stderr or unpack.stdout)}; '
                           'nothing was replaced')
-        if ladybird_version(unpacked / 'usr/bin/Ladybird') != version:
+        unpacked = Path(directory) / 'squashfs-root'
+        layout = next((layout for layout in LADYBIRD_LAYOUTS
+                       if all((unpacked / path).is_file() and os.access(unpacked / path, os.X_OK)
+                              for path in layout)), None)
+        if layout is None:
+            expected = ' or '.join(' and '.join(pair) for pair in LADYBIRD_LAYOUTS)
+            raise OSError(f'{asset["name"]} unpacked without a complete executable layout: expected {expected}; '
+                          'nothing was replaced')
+        if ladybird_version(unpacked / layout[0]) != version:
             raise OSError(f'the unpacked Ladybird does not report version {version}; nothing was replaced')
         if os.path.lexists(release):
             shutil.rmtree(release)  # an unlinked or broken earlier unpack of this version
         os.rename(unpacked, release)
-    notes = ''.join(replace_link(path, target) for path, target in wanted.items())
+    notes = ''.join(replace_link(link, release / path) for link, path in zip(links, layout))
     if ladybird_version(browser) != version:
         raise OSError(f'{browser} does not report version {version} after linking')
     for old in root.iterdir():
