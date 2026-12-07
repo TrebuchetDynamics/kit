@@ -526,6 +526,13 @@ class PortablePackageTests(unittest.TestCase):
                  'skills/dembrandt/upstream/skills/extract-design/PROTOCOL.md',
                  'skills/dembrandt/upstream/skills/generate-ui-from-brand/PROTOCOL.md',
              )),
+            ('skills/ui-ux-pro-max/UPSTREAM.json', 'nextlevelbuilder/ui-ux-pro-max-skill',
+             '10c940056cce709c05df020b40e7113d62b3a30e', '.claude/skills/ui-ux-pro-max', (
+                 'skills/ui-ux-pro-max/upstream/LICENSE',
+                 'skills/ui-ux-pro-max/upstream/PROTOCOL.md',
+                 'skills/ui-ux-pro-max/upstream/scripts/search.py',
+                 'skills/ui-ux-pro-max/upstream/data/styles.csv',
+             )),
             ('skills/genjutsu/UPSTREAM.json', 'AThevon/genjutsu',
              'a22540b623590505879d6489dd03d7f3072bce05', 'skills', (
                  'skills/genjutsu/upstream/LICENSE',
@@ -646,7 +653,7 @@ class PortablePackageTests(unittest.TestCase):
             'git-commit-push', 'push', 'ui-taste', 'open-3d', 'sakurai', 'forever-components',
             'unslop', 'beautify-github-readme',
             'tastemaker', 'dembrandt', 'genjutsu', 'motion-graphics',
-            'brand-identity', 'styleseed', 'procedural-drawing', 'genart',
+            'brand-identity', 'styleseed', 'ui-ux-pro-max', 'procedural-drawing', 'genart',
             'ponytail', 'ponytail-review', 'ponytail-audit', 'ponytail-debt',
             'ponytail-gain', 'ponytail-help', 'bug-harvest',
             'autonomous-codebase-improver', 'split-folder', 'unused-code',

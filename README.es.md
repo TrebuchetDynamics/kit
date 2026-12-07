@@ -6,7 +6,7 @@
 
 <a id="a-toolset-of-skills-for-coding-agents"></a>
 
-**Kit es un conjunto de 50 skills para agentes de programación.** Funciona en **Pi**,
+**Kit es un conjunto de 51 skills para agentes de programación.** Funciona en **Pi**,
 **Claude Code** y **Codex**. Escribes un comando, como `/plan-with-me`, y el agente
 sigue los pasos y límites de esa skill.
 
@@ -245,6 +245,7 @@ Estas skills hacen su trabajo en la sesión actual. No necesitan un despliegue d
 | [`/dembrandt`](skills/dembrandt/SKILL.md) | Trabaja dentro de un lenguaje de diseño existente o mide de forma explícita los tokens de un sitio. Consulta [flujos de referencia y prerrequisitos](docs/workflows.md#visual-reference-workflows). |
 | [`/forever-components`](skills/forever-components/SKILL.md) | Preselecciona de forma explícita componentes de Forever y adapta las fuentes fijadas seleccionadas a las restricciones de diseño de tu proyecto. |
 | [`/styleseed`](skills/styleseed/SKILL.md) | Crea y mantiene un sistema de diseño del proyecto. Consulta [flujos de diseño y comprobaciones en tiempo de ejecución](docs/workflows.md#brand-identity-and-design-systems). |
+| [`/ui-ux-pro-max`](skills/ui-ux-pro-max/SKILL.md) | Busca en una base de datos de UI/UX sin conexión estilos, paletas, fuentes y guías por stack. Consulta [flujos de referencia visual](docs/workflows.md#visual-reference-workflows). |
 | [`/brand-identity`](skills/brand-identity/SKILL.md) | Compara direcciones de marca y exporta el kit de marca seleccionado. |
 
 #### Movimiento, 3D, arte y juegos
