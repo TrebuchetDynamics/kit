@@ -582,7 +582,7 @@ Local installs refer to this checkout; keep it in place. The extension registers
 
 All 13 `/autoresearch-<protocol>` commands are available. The other commands are
 `/autoresearch`, `/heurisma`, `/100x`, `/impeccable`, `/ui-taste`, `/forever-components`, `/tastemaker`,
-`/dembrandt`, `/genjutsu`, `/motion-graphics`, `/open-3d`, `/brand-identity`, `/styleseed`,
+`/dembrandt`, `/genjutsu`, `/motion-graphics`, `/open-3d`, `/brand-identity`, `/styleseed`, `/ui-ux-pro-max`,
 `/procedural-drawing`, `/genart`, `/unslop`, `/beautify-github-readme`,
 `/lgtm`, `/git-commit-push` (current branch and its upstream) and `/push` (deliver
 to `main`). `/git-commit-push pull` or `merge <branch>` only integrates upstream changes.

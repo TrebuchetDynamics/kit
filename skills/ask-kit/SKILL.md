@@ -78,6 +78,7 @@ not ask for.
 | Build timeline graphics and verify frames by seeking | `/motion-graphics` |
 | Compare brand directions and export the selected identity | `/brand-identity` |
 | Create or maintain project design rules, components and tokens | `/styleseed` |
+| Search a UI/UX database for styles, palettes, fonts and stack guidance | `/ui-ux-pro-max` |
 | Draw an illustration in a CPU-rendered style | `/procedural-drawing` |
 | Create or verify a seeded browser sketch | `/genart` |
 | Sakurai's game-design guidance and Japanese references online (pointer-only) | `/sakurai` |

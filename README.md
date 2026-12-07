@@ -6,7 +6,7 @@
 
 <a id="a-toolset-of-skills-for-coding-agents"></a>
 
-**Kit is a set of 50 skills for coding agents.** It works in **Pi**, **Claude Code**
+**Kit is a set of 51 skills for coding agents.** It works in **Pi**, **Claude Code**
 and **Codex**. You type a command, such as `/plan-with-me`, and the agent follows that
 skill's steps and limits.
 
@@ -250,6 +250,7 @@ These skills do their work in the current session. They need no Orbi deployment.
 | [`/dembrandt`](skills/dembrandt/SKILL.md) | Work within an existing design language or explicitly measure site tokens. See [reference workflows and prerequisites](docs/workflows.md#visual-reference-workflows). |
 | [`/forever-components`](skills/forever-components/SKILL.md) | Explicitly shortlist Forever components and adapt selected pinned sources to your project's design constraints. |
 | [`/styleseed`](skills/styleseed/SKILL.md) | Create and maintain a project design system. See [design workflows and runtime checks](docs/workflows.md#brand-identity-and-design-systems). |
+| [`/ui-ux-pro-max`](skills/ui-ux-pro-max/SKILL.md) | Search an offline UI/UX database for styles, palettes, fonts and stack guidance. See [visual reference workflows](docs/workflows.md#visual-reference-workflows). |
 | [`/brand-identity`](skills/brand-identity/SKILL.md) | Compare brand directions and export the selected brand kit. |
 
 #### Motion, 3D, art and games

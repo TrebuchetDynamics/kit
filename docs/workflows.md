@@ -560,19 +560,21 @@ keeps published issues undispatched.
 | `/tastemaker` | `/tastemaker compositions two hero directions` | Inline briefs, not generated images |
 | [`/dembrandt`](../skills/dembrandt/SKILL.md) | `/dembrandt review this form against DESIGN.md` | Advice from the relevant entries in the [45-topic index](../skills/dembrandt/references/corpus.md) |
 | `/dembrandt` | `/dembrandt extract https://example.com` | Measured tokens from an authorized page, without installing tools or applying exports |
+| [`/ui-ux-pro-max`](../skills/ui-ux-pro-max/SKILL.md) | `/ui-ux-pro-max design system for a fintech dashboard` | Matched style, palette, fonts and stack guidance from the offline database; saved files only on request |
 
 For Forever, use `/kit:forever-components` in Claude Code and
 `$kit:forever-components` in Codex. Search uses the local index and Python 3.9+
 without a network connection. Retrieval needs access to the pinned GitHub source;
 adaptation uses the project's browser checks, not the catalog's accessibility labels.
 
-Use `/kit:tastemaker` and `/kit:dembrandt` in Claude Code, `$kit:tastemaker`
-and `$kit:dembrandt` in Codex, and bare slash commands in Pi. The
+Use `/kit:tastemaker`, `/kit:dembrandt` and `/kit:ui-ux-pro-max` in Claude Code,
+`$kit:tastemaker`, `$kit:dembrandt` and `$kit:ui-ux-pro-max` in Codex, and bare slash commands in Pi. The
 workflows load only after selection; `/ui-taste` remains the unnamed UI default.
 Project branding, tokens, frameworks and motion constraints take precedence.
 
 Reading the references needs no runtime. Tastemaker's local helpers need Python 3;
-image palette extraction also needs Pillow. Dembrandt site extraction needs an
+image palette extraction also needs Pillow. UI/UX Pro Max search needs Python 3
+and no network. Dembrandt site extraction needs an
 already connected Dembrandt MCP server, matching Chromium and the site's loaded
 fonts for typography evidence. Each workflow checks its own prerequisites and
 reports missing ones without installing anything. The linked wrappers identify the
