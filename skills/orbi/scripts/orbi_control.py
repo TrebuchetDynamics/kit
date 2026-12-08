@@ -5051,7 +5051,7 @@ def fleet_managers(ctx):
         fields = row.split(':')
         if len(fields) != 7 or not fields[2].isdecimal() or not Path(fields[5]).is_absolute():
             fleet_refuse('local account inventory is unreadable')
-        name, other_uid, other_home = fields[0], int(fields[2]), Path(fields[5])
+        name, other_uid, other_home, shell = fields[0], int(fields[2]), Path(fields[5]), fields[6]
         if other_uid == uid:
             continue
         if other_uid in known or not re.fullmatch(r'[a-zA-Z0-9_.-]+', name):
@@ -5062,6 +5062,7 @@ def fleet_managers(ctx):
         live = other_uid in active
         evidence = fleet_offline_user_evidence(ctx, manager, live=live)
         if evidence is None:
+            system = other_uid < login_uid_min()
             if not live:
                 if lingering is None:
                     try:
@@ -5069,14 +5070,24 @@ def fleet_managers(ctx):
                     except (OSError, ValueError) as error:
                         fleet_refuse(f'{manager.name}: cannot verify linger state ({type(error).__name__})')
                 if name not in lingering:
-                    not_checked.append((name, other_uid < login_uid_min()))
+                    not_checked.append((name, system, False))
                     continue
+            elif system and other_uid != 0 and shell in NOLOGIN_SHELLS:
+                # A display-manager greeter (sddm, gdm, lightdm) runs a user manager under a
+                # non-login service account whose home is private. Nobody signs in there to
+                # install Orbi, and it cannot be inspected without root: disclose, do not hold.
+                not_checked.append((name, system, True))
+                continue
             fleet_refuse(f'{manager.name}: cannot verify installed definitions (PermissionError)')
         if live or evidence:
             managers.append(manager)
     if active - known:
         fleet_refuse('unidentified local user managers: ' + ', '.join(map(str, sorted(active - known))))
     return tuple(managers), tuple(sorted(not_checked))
+
+
+NOLOGIN_SHELLS = frozenset({'/usr/sbin/nologin', '/sbin/nologin', '/usr/bin/nologin',
+                            '/bin/false', '/usr/bin/false'})
 
 
 def login_uid_min():
@@ -5855,9 +5866,11 @@ def installer_fleet(ctx, *, report_progress=None):
         manager_coverage = fleet_managers(ctx)
         managers, not_checked = manager_coverage
         if not_checked:
-            receipt['not_checked'] = [name for name, _ in not_checked]
-            if system := [name for name, is_system in not_checked if is_system]:
+            receipt['not_checked'] = [name for name, _, _ in not_checked]
+            if system := [name for name, is_system, _ in not_checked if is_system]:
                 receipt['not_checked_system'] = system
+            if running := [name for name, _, live in not_checked if live]:
+                receipt['not_checked_running'] = running
         repaired = []
         try:
             units, targets, jobs = fleet_inventory(ctx, managers, repaired=repaired)

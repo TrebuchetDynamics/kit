@@ -356,6 +356,11 @@ entry for its UID, the linger directory can be listed and has no marker for the
 account, and no readable unit evidence names Orbi. The Orbi receipt records only
 the unchecked account names, and the final Orbi summary line lists them as
 `not checked: <accounts> (home unreadable, no running manager, no linger)`.
+A system account below the login UID range (other than root) whose login shell
+is `nologin` or `false` is also left unchecked while its user manager runs, for
+example the `sddm` or `gdm` login-screen greeter: nobody signs in there to
+install Orbi, and its private home cannot be read without root. The receipt
+lists it under `not_checked_running` too.
 This skip does not fail the refresh. Unverified
 coverage for other accounts, inaccessible managers, ambiguous unit/config/owner
 bindings or missing noninteractive write access hold the entire Orbi fleet

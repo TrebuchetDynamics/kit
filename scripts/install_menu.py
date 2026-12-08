@@ -1285,13 +1285,20 @@ def orbi_fleet_summary(receipt, *, verbose=False):
                                         for label, count in counts.items())
     if names := receipt.get('not_checked'):
         system = receipt.get('not_checked_system', [])
+        running = [name for name in receipt.get('not_checked_running', []) if name in system]
         people = [name for name in names if name not in system]
+        offline = [name for name in system if name not in running]
         # System accounts below the login UID range cannot hold a deployment a user can act on:
         # count them only in verbose output so every default run does not repeat them.
-        listed = people + ([f"{len(system)} system account{'s' if len(system) > 1 else ''}"]
-                           if system and verbose else [])
+        listed = people + ([f"{len(offline)} system account{'s' if len(offline) > 1 else ''}"]
+                           if offline and verbose else [])
         if listed:
-            summary += f"; not checked: {', '.join(listed)} (home unreadable, no running manager, no linger)"
+            listed = [f"{', '.join(listed)} (home unreadable, no running manager, no linger)"]
+        if verbose and running:
+            listed.append(f"{len(running)} running system account{'s' if len(running) > 1 else ''}"
+                          ' (home unreadable, no login shell)')
+        if listed:
+            summary += f"; not checked: {', '.join(listed)}"
     for path in receipt.get('ignored_configs', []):
         summary += f'; ignored {path} ({ignored_config_reason(path, receipt)})'
     return summary
