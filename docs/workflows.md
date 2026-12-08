@@ -129,7 +129,7 @@ keep their handlers; existing owners win collisions.
 | `/genjutsu` | Design motion for an interface's interactions |
 | `/motion-graphics` | Build and verify a seekable timeline |
 | `/brand-identity` | Compare brand directions and export the selected kit |
-| `/styleseed` | Create or maintain a project design system |
+| `/ui-ux-pro-max` | Search the offline UI/UX database for design-system and token work |
 | `/procedural-drawing` | Draw a CPU-rendered illustration from a selected style |
 | `/genart` | Create seeded art and check Canvas 2D output locally |
 | `/beautify-github-readme` | [Audit README reader paths and publish verified issues](../skills/beautify-github-readme/SKILL.md); explicit redesign/hero and audit-only requests keep their scope. Use `no-dispatch` to withhold readiness, or `read-only` for an inline report without writes. |
@@ -521,21 +521,17 @@ Offline link and packaging checks do not qualify model behavior.
 ## Brand identity and design systems
 
 These commands run only when selected. `/impeccable` remains the default for UI
-work that names no design skill. Claude Code exposes `/kit:brand-identity` and
-`/kit:styleseed`; use `$kit:brand-identity` or `$kit:styleseed` on Codex.
+work that names no design skill, and `/ui-ux-pro-max` owns design-system and
+token work. Claude Code exposes `/kit:brand-identity`; use `$kit:brand-identity`
+on Codex.
 
 - [`/brand-identity`](../skills/brand-identity/SKILL.md): start with a brief or
   an approved identity. Compare directions before choosing; the final PDF,
   logo files and tokens come from the chosen set only. The operation-specific
   preflight checks Python, Chromium and local font inputs without installing them.
-- [`/styleseed`](../skills/styleseed/SKILL.md): start with the project design
-  contract, compile effective rules and tokens, and inspect the selected artifact.
-  The 22 workflows are internal to one skill. The bundled compiler uses `--agent pi`
-  on Pi. The preflight verifies the pinned runtime and
-  checks Playwright Chromium and its encoder only if the operation needs them.
 
 Prepare any missing prerequisite explicitly and rerun the reported check. A
-successful preflight or compile does not prove a render or a model outcome.
+successful preflight does not prove a render or a model outcome.
 
 ## UI findings
 
@@ -553,11 +549,7 @@ keeps published issues undispatched.
 | Command | Example | Result |
 | --- | --- | --- |
 | [`/forever-components`](../skills/forever-components/SKILL.md) | `/forever-components Find a lightweight CSS loader and adapt it to our tokens` | Shortlist up to three matches; retrieve selected sources with their provenance and notices |
-| [`/tastemaker`](../skills/tastemaker/SKILL.md) | `/tastemaker study screenshot.png` | Composition and measured palette from a supplied reference |
-| `/tastemaker` | `/tastemaker audit src/page.html` | Ranked findings without edits, issue publication or taste-memory changes |
-| `/tastemaker` | `/tastemaker compositions two hero directions` | Inline briefs, not generated images |
-| [`/dembrandt`](../skills/dembrandt/SKILL.md) | `/dembrandt review this form against DESIGN.md` | Advice from the relevant entries in the [45-topic index](../skills/dembrandt/references/corpus.md) |
-| `/dembrandt` | `/dembrandt extract https://example.com` | Measured tokens from an authorized page, without installing tools or applying exports |
+| [`/impeccable`](../skills/impeccable/SKILL.md) | `/impeccable critique this page against screenshot.png; read-only` | Study of a supplied reference image and UI critique, inline when no writes are allowed |
 | [`/ui-ux-pro-max`](../skills/ui-ux-pro-max/SKILL.md) | `/ui-ux-pro-max design system for a fintech dashboard` | Matched style, palette, fonts and stack guidance from the offline database; saved files only on request |
 
 For Forever, use `/kit:forever-components` in Claude Code and
@@ -565,18 +557,17 @@ For Forever, use `/kit:forever-components` in Claude Code and
 without a network connection. Retrieval needs access to the pinned GitHub source;
 adaptation uses the project's browser checks, not the catalog's accessibility labels.
 
-Use `/kit:tastemaker`, `/kit:dembrandt` and `/kit:ui-ux-pro-max` in Claude Code,
-`$kit:tastemaker`, `$kit:dembrandt` and `$kit:ui-ux-pro-max` in Codex, and bare slash commands in Pi. The
-workflows load only after selection; `/impeccable` remains the unnamed UI default.
+Use `/kit:impeccable` and `/kit:ui-ux-pro-max` in Claude Code,
+`$kit:impeccable` and `$kit:ui-ux-pro-max` in Codex, and bare slash commands in Pi.
+Reference-image study and UI critique go to `/impeccable`, which remains the
+unnamed UI default. Select `/ui-ux-pro-max` for design-system and token work.
 Project branding, tokens, frameworks and motion constraints take precedence.
 
-Reading the references needs no runtime. Tastemaker's local helpers need Python 3;
-image palette extraction also needs Pillow. UI/UX Pro Max search needs Python 3
-and no network. Dembrandt site extraction needs an
-already connected Dembrandt MCP server, matching Chromium and the site's loaded
-fonts for typography evidence. Each workflow checks its own prerequisites and
-reports missing ones without installing anything. The linked wrappers identify the
-commands, repair paths, source pins and MIT notices.
+UI/UX Pro Max search needs Python 3 and no network. Kit no longer measures a
+live site's design tokens, and no skill replaces that workflow. Each
+workflow checks its own prerequisites and reports missing ones without installing
+anything. The linked wrappers identify the commands, repair paths, source pins and
+license notices.
 
 ## Motion workflows
 

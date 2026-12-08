@@ -244,7 +244,6 @@ class PortablePackageTests(unittest.TestCase):
 
         pins = {
             'brand-identity': ('fatihaydost/brand-identity-skill', 'af7ba40fe067b8b4aaeb2af90ed6c8996d014791'),
-            'styleseed': ('bitjaru/styleseed', '78d1e08e6e931e04c737d34ed3cde1dda540faa6'),
         }
         for name, (repo, revision) in pins.items():
             skill = installed / 'skills' / name
@@ -286,75 +285,6 @@ class PortablePackageTests(unittest.TestCase):
         self.assertIn('fontTools', helper.stderr)
         self.assertIn('requirements.txt', helper.stderr)
         self.assertEqual(list(project.iterdir()), [uv], 'capability checks must not install or write')
-
-        style = installed / 'skills/styleseed/upstream/skills/styleseed'
-        workflows = style / 'workflows'
-        self.assertEqual(len(list(workflows.glob('ss-*/WORKFLOW.md'))), 22)
-        missing = run('node', str(style / 'preflight.mjs'), '--browser', str(project / 'missing.mjs'))
-        self.assertEqual(missing.returncode, 1, missing.stdout + missing.stderr)
-        self.assertIn('Playwright', missing.stderr)
-        # If the supplied module exports no Chromium, do not probe a different
-        # browser from the project and report that the requested renderer is ready.
-        import shutil
-        project_browser = project / 'node_modules/playwright'
-        project_browser.mkdir(parents=True)
-        (project_browser / 'index.js').write_text('exports.chromium = { launch: async () => ({ close() {} }) };')
-        wrong_browser = project / 'other.mjs'
-        wrong_browser.write_text('export default {};')
-        wrong = run('node', str(style / 'preflight.mjs'), '--browser', str(wrong_browser))
-        self.assertEqual(wrong.returncode, 1, wrong.stdout + wrong.stderr)
-        self.assertIn('other.mjs: Playwright Chromium launch is not exported', wrong.stderr)
-        wrong_browser.unlink()
-        shutil.rmtree(project_browser.parent)
-        external = run('node', str(workflows / 'ss-reference/scripts/measure-reference.mjs'), '--designlang')
-        self.assertEqual(external.returncode, 1, external.stdout + external.stderr)
-        self.assertIn('Kit does not install Designlang', external.stderr)
-        self.assertEqual(list(project.iterdir()), [uv])
-        resolve = workflows / 'ss-resolve/scripts/resolve-context.mjs'
-        for host, title in [('pi', 'Pi'), ('claude', 'Claude Code')]:
-            with self.subTest(host=host):
-                cmd = ['node', str(resolve), '--agent', host, '--grammar', 'operations-console',
-                       '--adapter', 'product-ui', '--key-color', '#2468AB']
-                compiled = run(*cmd)
-                self.assertEqual(compiled.returncode, 0, compiled.stderr)
-                bundle = (project / '.styleseed/effective-rules.md').read_text()
-                self.assertIn(f'## {title} execution contract', bundle)
-                self.assertIn(f'- Agent: {host}', bundle)
-                manifest = json.loads((project / '.styleseed/manifest.json').read_text())
-                self.assertEqual(manifest['selection']['agent'], host)
-                self.assertEqual(manifest['selection']['paletteGeneration']['keyColor'].lower(), '#2468ab')
-                self.assertIn('--ss-primary:', (project / '.styleseed/palette.css').read_text())
-                checked = run(*cmd, '--check')
-                self.assertEqual(checked.returncode, 0, checked.stderr)
-
-        # The catalog cannot hash itself in the upstream inventory. Its agent mappings
-        # must still be checked against the digest tied to the Kit distribution.
-        catalog = workflows / 'ss-resolve/references/catalog.json'
-        original = catalog.read_bytes()
-        data = json.loads(original)
-        data['agents']['pi'] = 'Replaced execution contract'
-        catalog.write_text(json.dumps(data))
-        for result in (run('node', str(style / 'preflight.mjs')), run(*cmd)):
-            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-            self.assertIn('catalog.json', result.stderr)
-            self.assertIn('Restore', result.stderr)
-        doctor = run('node', str(resolve.with_name('styleseed-doctor.mjs')), '--json')
-        self.assertEqual(doctor.returncode, 1, doctor.stdout + doctor.stderr)
-        installation = json.loads(doctor.stdout)['installation']
-        self.assertEqual(installation['status'], 'invalid')
-        self.assertIn('catalog.json', installation['detail'])
-        self.assertEqual((project / '.styleseed/effective-rules.md').read_text(), bundle)
-        catalog.write_bytes(original)
-
-        # Mutate an otherwise valid shipped workflow. Both preflight and compile
-        # must fail rather than issuing a verified receipt or rewriting the bundle.
-        workflow = workflows / 'ss-setup/WORKFLOW.md'
-        workflow.write_text(workflow.read_text() + '\nChanged after packaging.\n')
-        for result in (run('node', str(style / 'preflight.mjs')), run(*cmd)):
-            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-            self.assertIn('tampered', result.stderr)
-            self.assertIn('Restore', result.stderr)
-        self.assertEqual((project / '.styleseed/effective-rules.md').read_text(), bundle)
 
     def check_forever_discovery(self, installed, foreign):
         import subprocess
@@ -508,24 +438,6 @@ class PortablePackageTests(unittest.TestCase):
                  'skills/genart/upstream/references/verification.md',
                  'skills/genart/scripts/verify_canvas.py', 'skills/genart/examples/seeded.html',
              )),
-            ('skills/tastemaker/UPSTREAM.json', 'codeswithroh/tastemaker',
-             '792a28a820ec4e9159ef8621c21a6c88528bbf2e', 'skills/tastemaker', (
-                 'skills/tastemaker/upstream/LICENSE', 'skills/tastemaker/upstream/ideagram/LICENSE',
-                 'skills/tastemaker/upstream/references/verbs/study.md',
-                 'skills/tastemaker/upstream/references/verbs/audit.md',
-                 'skills/tastemaker/upstream/references/verbs/comps.md',
-                 'skills/tastemaker/upstream/scripts/extract_palette.py',
-                 'skills/tastemaker/upstream/scripts/check_contrast.py',
-                 'skills/tastemaker/upstream/scripts/generate_palette.py',
-                 'skills/tastemaker/upstream/scripts/anti_slop_scan.py',
-                 'skills/tastemaker/upstream/scripts/audit_motion.py',
-             )),
-            ('skills/dembrandt/UPSTREAM.json', 'dembrandt/dembrandt-skills',
-             'cd3ff4b085557fe20f2f247dd853e4be7df583f3', 'directory/skills', (
-                 'skills/dembrandt/upstream/LICENSE', 'skills/dembrandt/upstream/directory/LICENSE',
-                 'skills/dembrandt/upstream/skills/extract-design/PROTOCOL.md',
-                 'skills/dembrandt/upstream/skills/generate-ui-from-brand/PROTOCOL.md',
-             )),
             ('skills/ui-ux-pro-max/UPSTREAM.json', 'nextlevelbuilder/ui-ux-pro-max-skill',
              '10c940056cce709c05df020b40e7113d62b3a30e', '.claude/skills/ui-ux-pro-max', (
                  'skills/ui-ux-pro-max/upstream/LICENSE',
@@ -615,13 +527,6 @@ class PortablePackageTests(unittest.TestCase):
             for relative in re.findall(r'\]\(([^)#\s]+)', canonical.read_text()):
                 self.assertTrue((canonical.parent / relative).is_file(), relative)
 
-        skill = installed / 'skills/dembrandt'
-        index = (skill / 'references/corpus.md').read_text()
-        selected = re.findall(r'\]\(\.\./(upstream/skills/[^/)]+/PROTOCOL\.md)\)', index)
-        self.assertEqual(len(selected), 45)
-        self.assertCountEqual(selected, [p.relative_to(skill).as_posix()
-                                         for p in skill.glob('upstream/skills/*/PROTOCOL.md')])
-
     def check_open_3d(self, installed):
         skill = installed / 'skills/open-3d'
         upstream = skill / 'upstream'
@@ -661,8 +566,8 @@ class PortablePackageTests(unittest.TestCase):
             'autoresearch', '100x', 'impeccable', 'lgtm', 'goal',
             'git-commit-push', 'push', 'open-3d', 'sakurai', 'forever-components',
             'beautify-github-readme',
-            'tastemaker', 'dembrandt', 'genjutsu', 'motion-graphics',
-            'brand-identity', 'styleseed', 'ui-ux-pro-max', 'procedural-drawing', 'genart',
+            'genjutsu', 'motion-graphics',
+            'brand-identity', 'ui-ux-pro-max', 'procedural-drawing', 'genart',
             'ponytail', 'ponytail-review', 'ponytail-audit', 'ponytail-debt',
             'ponytail-gain', 'ponytail-help', 'bug-harvest',
             'autonomous-codebase-improver', 'split-folder', 'unused-code',

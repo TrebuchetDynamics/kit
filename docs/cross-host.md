@@ -6,10 +6,16 @@
 Kit supports Claude Code, Codex and Pi through portable adapters. Kit no longer
 supports Hermes.
 These adapters expose the portable workflows: Plan With Me, Plan For Me, Docs Sync, Orbi, Update Kit,
-Autoresearch, Impeccable, [Tastemaker and Dembrandt](workflows.md#visual-reference-workflows), [Brand Identity and StyleSeed](workflows.md#brand-identity-and-design-systems), Beautify GitHub README,
-LGTM, Git Commit Push, the six bundled Ponytail skills,
+Autoresearch, Impeccable, UI/UX Pro Max, [Brand Identity](workflows.md#brand-identity-and-design-systems),
+Beautify GitHub README, LGTM, Git Commit Push, the six bundled Ponytail skills,
 and Bug Harvest, Autonomous Codebase Improver, Skill Folder Refactor, Unused Code
 and Test Optimizer, plus APK Get.
+
+For [visual reference workflows](workflows.md#visual-reference-workflows), use
+`/impeccable` to study a supplied reference image or critique UI. Use
+`/ui-ux-pro-max` for design systems and tokens. Kit has no replacement for
+measuring a live site's design tokens.
+
 Grill Me is Plan With Me's challenge mode, not a separate skill.
 The pinned engineering protocols are a **reference pack**, not a command or skill
 on any host; retained workflows read them directly when a method gap needs one.
@@ -581,8 +587,8 @@ Local installs refer to this checkout; keep it in place. The extension registers
 ```
 
 All 13 `/autoresearch-<protocol>` commands are available. The other commands are
-`/autoresearch`, `/heurisma`, `/100x`, `/impeccable`, `/forever-components`, `/tastemaker`,
-`/dembrandt`, `/genjutsu`, `/motion-graphics`, `/open-3d`, `/brand-identity`, `/styleseed`, `/ui-ux-pro-max`,
+`/autoresearch`, `/heurisma`, `/100x`, `/impeccable`, `/forever-components`,
+`/genjutsu`, `/motion-graphics`, `/open-3d`, `/brand-identity`, `/ui-ux-pro-max`,
 `/procedural-drawing`, `/genart`, `/beautify-github-readme`,
 `/lgtm`, `/git-commit-push` (current branch and its upstream) and `/push` (deliver
 to `main`). `/git-commit-push pull` or `merge <branch>` only integrates upstream changes.

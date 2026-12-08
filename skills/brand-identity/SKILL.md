@@ -36,7 +36,7 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) and the
 
 ## Boundaries
 
-- Use `/styleseed` for the project's reusable design system and `/impeccable` for UI work that names no design skill.
+- Use `/impeccable` for UI work that names no design skill.
 - A read-only request produces findings, not a generated kit or changes to a site.
 
 [Source and hashes](UPSTREAM.json) · [MIT license](upstream/LICENSE) · [Third-party notices](upstream/THIRD_PARTY_NOTICES.md).
