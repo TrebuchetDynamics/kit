@@ -580,6 +580,15 @@ class PortablePackageTests(unittest.TestCase):
         self.assertEqual(pin['third_party']['license'], 'MIT')
         self.assertEqual(pin['third_party']['source_path'], third_party)
         self.assertIn('Next Level Builder', (genjutsu / 'upstream' / third_party).read_text())
+        # Genjutsu shares /ui-ux-pro-max's single pinned copy; only the licence stays.
+        copy = genjutsu / 'upstream/skills/_jutsu/ui-ux-pro-max'
+        self.assertEqual([p.name for p in copy.rglob('*')], ['LICENSE-upstream.txt'])
+        wrapper = ' '.join((genjutsu / 'SKILL.md').read_text().split())
+        for rule in ('skills/ui-ux-pro-max/upstream/scripts/search.py',
+                     '](../ui-ux-pro-max/SKILL.md)', '](../ui-ux-pro-max/upstream/LICENSE)',
+                     '`load_skill ui-ux-pro-max`', '`$SKILL_BASE/ui-ux-pro-max/...`'):
+            self.assertIn(rule, wrapper)
+        self.assertNotIn('data/*.csv', wrapper)
         for name in ('genjutsu', 'motion-graphics'):
             adapter = installed / 'adapters/skills' / name
             metadata = yaml.safe_load((adapter / 'SKILL.md').read_text().split('---', 2)[1])

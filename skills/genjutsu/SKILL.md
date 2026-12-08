@@ -23,9 +23,13 @@ when the user selects `/genjutsu`.
    `upstream/skills/_jutsu/<module>/` and only its relevant references. Read the
    UI/UX data only for the design question at hand. Resolve paths from this skill;
    skip upstream shell loaders, automation, installs and host-specific tool calls.
-   Kit does not ship two scripts the playbooks run. For `ui-ux-pro-max/scripts/search.py`,
-   read the matching rows of `_jutsu/ui-ux-pro-max/data/*.csv`. For the
-   `design-audit/scripts/audit.py … --group tells` gate, review the work against
+   UI/UX data comes from Kit's [UI/UX Pro Max skill](../ui-ux-pro-max/SKILL.md):
+   upstream `load_skill ui-ux-pro-max`, `../ui-ux-pro-max/SKILL.md` and
+   `$SKILL_BASE/ui-ux-pro-max/...` in the playbooks resolve to that skill. Run its
+   search tool, `skills/ui-ux-pro-max/upstream/scripts/search.py` in the Kit
+   install, with `python3 -B` by absolute path from the project root, as that
+   skill describes; Genjutsu ships no copy of the data. Kit does not ship the
+   `design-audit/scripts/audit.py … --group tells` script: review the work against
    [tells](upstream/skills/_jutsu/tells/PROTOCOL.md) and report that gate as
    "manual, audit script not shipped", never as passed by the script. Omit upstream's
    closing feedback link (it carries host and model details); Kit owns the report.
@@ -39,7 +43,8 @@ when the user selects `/genjutsu`.
    review; do not install a host extension to gain delegation or visual evidence.
 
 [Source pin and hashes](UPSTREAM.json) · [Genjutsu MIT](upstream/LICENSE) ·
-[UI/UX Pro Max MIT](upstream/skills/_jutsu/ui-ux-pro-max/LICENSE-upstream.txt).
+[UI/UX Pro Max MIT](upstream/skills/_jutsu/ui-ux-pro-max/LICENSE-upstream.txt) ·
+[shared UI/UX Pro Max MIT](../ui-ux-pro-max/upstream/LICENSE).
 
 ## Boundaries
 

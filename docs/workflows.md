@@ -591,7 +591,8 @@ Use bare slash commands in Pi, `/kit:genjutsu` and `/kit:motion-graphics`
 in Claude Code, or `$kit:genjutsu` and `$kit:motion-graphics` in Codex.
 The commands load only on selection; `/ui-taste` is still the unnamed UI default.
 Genjutsu uses the current host's capabilities; team workflows need both user scope
-and a delegation tool. A motion brief needs no browser or encoder.
+and a delegation tool. A motion brief needs no browser or encoder. UI/UX data
+questions use the `/ui-ux-pro-max` search tool, which needs Python 3.
 
 For timeline rendering and optional export, see [capture prerequisites and
 commands](../skills/motion-graphics/references/capture.md). Kit does not install
