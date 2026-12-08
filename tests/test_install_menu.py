@@ -242,6 +242,9 @@ if os.environ.get('PI_BOLT_FIXTURE_STAGE') == 'download-empty':
                     'FAKE_KIT_CHECKOUT': str(ROOT),
                     'TMPDIR': str(self.home), 'KIT_INSTALL_NO_PULL': '1',
                     'FAKE_ORBI_TAG': ORBI_TAG, 'FAKE_ORBI_HEAD': ORBI_HEAD}  # never pull the checkout under test
+        # Installer subprocesses must not see the host's running user managers either (a login-screen
+        # greeter such as sddm runs one): every Python child loads this sitecustomize first.
+        self.env['PYTHONPATH'] = str(self.site_imports('host-isolation'))
         # In-process installer tests must also never discover the real host fleet.
         self.environment = patch.dict(os.environ, self.env)
         self.environment.start()
@@ -264,6 +267,30 @@ if os.environ.get('PI_BOLT_FIXTURE_STAGE') == 'download-empty':
         (self.home / 'ladybird-releases.json').write_text(json.dumps({'format': 1, 'releases': [
             {'version': version, 'downloads': downloads},
             {'version': '1.0.0', 'downloads': []}]}))
+
+    def site_imports(self, name, code=''):
+        """A PYTHONPATH folder whose sitecustomize hides the host's /run/user, then runs ``code``.
+
+        It lives outside HOME: preview tests snapshot HOME, and Python caches bytecode beside the module.
+        """
+        if not hasattr(self, 'sites'):
+            sites = tempfile.TemporaryDirectory()
+            self.addCleanup(sites.cleanup)
+            self.sites = Path(sites.name).resolve()
+        imports = self.sites / name
+        imports.mkdir()
+        (imports / 'sitecustomize.py').write_text('''
+from pathlib import Path as _Path
+_host_iterdir = _Path.iterdir
+
+def _isolated_iterdir(path):
+    if path == _Path('/run/user'):
+        return iter(())
+    return _host_iterdir(path)
+
+_Path.iterdir = _isolated_iterdir
+''' + code)
+        return imports
 
     def fake(self, name, body):
         path = self.bin / name
@@ -1199,9 +1226,7 @@ esac
         self.assertEqual(self.calls('systemctl --user try-restart'), [])
 
     def test_unavailable_restarts_are_reported_once_on_darwin(self):
-        imports = self.home / 'imports'
-        imports.mkdir()
-        (imports / 'sitecustomize.py').write_text("import platform\nplatform.system = lambda: 'Darwin'\n")
+        imports = self.site_imports('imports', "import platform\nplatform.system = lambda: 'Darwin'\n")
         env = {'PYTHONPATH': str(imports)}
         args = ('--no-pull', '--only', 'tx')
         state = self.bolt.parent.with_name('bin.kit-install-restarts.json')
@@ -2006,9 +2031,7 @@ else:
         home = self.home / 'private-root-home'
         self.fake('getent', LOGGING + f'echo "root:x:{uid}:{uid}:Root:{home}:/bin/sh"\n'
                   + (f'echo "backup:x:65532:65532:Backup:{home}:/bin/sh"\n' if extra_account else ''))
-        imports = self.home / 'imports'
-        imports.mkdir()
-        (imports / 'sitecustomize.py').write_text(f'''
+        imports = self.site_imports('imports', f'''
 import os
 from pathlib import Path
 original_iterdir = Path.iterdir
@@ -2318,9 +2341,7 @@ Path.iterdir = iterdir
                 env = {'KIT_INSTALL_REPORT': str(receipt)}
                 if scenario == 'wrong-owner':
                     # Exercise the real installer without requiring chown privileges.
-                    imports = self.home / 'foreign-owner-imports'
-                    imports.mkdir()
-                    (imports / 'sitecustomize.py').write_text(f'''
+                    imports = self.site_imports('foreign-owner-imports', f'''
 import os
 from pathlib import Path
 original_stat = Path.stat
@@ -2420,6 +2441,19 @@ Path.stat = stat
         self.assertNotIn('private-root-home', result.stdout + result.stderr + receipt.read_text())
         self.assertEqual(state.read_bytes(), original)
         self.assertEqual(self.calls('orbi'), [])
+
+    def test_orbi_summary_counts_running_system_accounts_only_when_verbose(self):
+        receipt = {'status': 'no_deployments', 'not_checked': ['alice', 'backup', 'sddm'],
+                   'not_checked_system': ['backup', 'sddm'], 'not_checked_running': ['sddm']}
+        reason = '(home unreadable, no running manager, no linger)'
+        self.assertEqual(install_menu.orbi_fleet_summary(receipt),
+                         f'No installed Orbi deployment verified; CLI only; not checked: alice {reason}')
+        self.assertEqual(install_menu.orbi_fleet_summary(receipt, verbose=True),
+                         'No installed Orbi deployment verified; CLI only; not checked: alice, 1 system account '
+                         f'{reason}, 1 running system account (home unreadable, no login shell)')
+        only_greeter = {'status': 'no_deployments', 'not_checked': ['sddm'],
+                        'not_checked_system': ['sddm'], 'not_checked_running': ['sddm']}
+        self.assertNotIn('not checked', install_menu.orbi_fleet_summary(only_greeter))
 
     def test_orbi_cli_only_summary_discloses_unchecked_accounts(self):
         fixture = self.unreadable_root_fixture()

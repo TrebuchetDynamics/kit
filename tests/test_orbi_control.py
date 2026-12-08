@@ -4039,11 +4039,12 @@ class InstallerFleetTests(unittest.TestCase):
         self.h = Harness(Path(root))
 
     @contextlib.contextmanager
-    def other_account(self, *, active=False, linger=(), definitions=PermissionError):
+    def other_account(self, *, active=False, linger=(), definitions=PermissionError, uid=None, shell='/bin/sh'):
         ctx = helper.Context(env=self.h.env, platform='linux')
         home = self.h.root / 'private-other-home'
-        uid = 1001 if os.getuid() != 1001 else 1002
-        passwd = f'other:x:{uid}:{uid}:Other:{home}:/bin/sh\n'
+        if uid is None:
+            uid = 1001 if os.getuid() != 1001 else 1002
+        passwd = f'other:x:{uid}:{uid}:Other:{home}:{shell}\n'
         original_iterdir = Path.iterdir
 
         def iterdir(path):
@@ -4088,7 +4089,7 @@ class InstallerFleetTests(unittest.TestCase):
         with self.other_account() as (ctx, home):
             managers, not_checked = helper.fleet_managers(ctx)
             self.assertEqual([manager.name for manager in managers], ['system', 'user'])
-            self.assertEqual([name for name, _ in not_checked], ['other'])
+            self.assertEqual([name for name, _, _ in not_checked], ['other'])
             with mock.patch.object(helper, 'fleet_inventory', return_value=([], {}, {})):
                 receipt = helper.installer_fleet(ctx)
         self.assertEqual(receipt['status'], 'no_deployments')
@@ -4122,6 +4123,47 @@ class InstallerFleetTests(unittest.TestCase):
                 self.assertNotIn(str(home), json.dumps(receipt))
                 self.assertNotIn(SECRET, json.dumps(receipt))
                 inventory.assert_not_called()
+
+    def test_fleet_discloses_a_running_greeter_account_instead_of_holding(self):
+        # sddm/gdm: a nologin service account below UID_MIN with a live user manager and a private home.
+        uid = 979 if os.getuid() != 979 else 978
+        with self.other_account(active=True, uid=uid, shell='/usr/sbin/nologin') as (ctx, home), \
+                mock.patch.object(helper, 'login_uid_min', return_value=1000):
+            managers, not_checked = helper.fleet_managers(ctx)
+            self.assertEqual([manager.name for manager in managers], ['system', 'user'])
+            self.assertEqual(not_checked, (('other', True, True),))
+            with mock.patch.object(helper, 'fleet_inventory', return_value=([], {}, {})):
+                receipt = helper.installer_fleet(ctx)
+        self.assertEqual(receipt['status'], 'no_deployments')
+        self.assertEqual(receipt['not_checked'], ['other'])
+        self.assertEqual(receipt['not_checked_system'], ['other'])
+        self.assertEqual(receipt['not_checked_running'], ['other'])
+        for private in (str(home), SECRET, 'PermissionError'):
+            self.assertNotIn(private, json.dumps(receipt))
+
+    def test_fleet_still_holds_for_running_accounts_that_can_log_in_or_are_root(self):
+        cases = [{'uid': 979 if os.getuid() != 979 else 978, 'shell': '/bin/bash'},
+                 {'uid': 1001 if os.getuid() != 1001 else 1002, 'shell': '/usr/sbin/nologin'}]
+        if os.getuid():
+            cases.append({'uid': 0, 'shell': '/usr/sbin/nologin'})
+        for options in cases:
+            with self.subTest(options=options), self.other_account(active=True, **options) as (ctx, home), \
+                    mock.patch.object(helper, 'login_uid_min', return_value=1000), \
+                    mock.patch.object(helper, 'fleet_inventory') as inventory:
+                receipt = helper.installer_fleet(ctx)
+                self.assertEqual(receipt['status'], 'held')
+                self.assertEqual(receipt['error']['message'],
+                                 'user:other: cannot verify installed definitions (PermissionError)')
+                self.assertNotIn('not_checked', receipt)
+                inventory.assert_not_called()
+
+    def test_fleet_holds_for_a_lingering_greeter_account(self):
+        uid = 979 if os.getuid() != 979 else 978
+        with self.other_account(linger=('other',), uid=uid, shell='/usr/sbin/nologin') as (ctx, home), \
+                mock.patch.object(helper, 'login_uid_min', return_value=1000):
+            receipt = helper.installer_fleet(ctx)
+        self.assertEqual(receipt['status'], 'held')
+        self.assertNotIn('not_checked', receipt)
 
     def test_fleet_holds_when_linger_directory_cannot_be_listed(self):
         for error in (PermissionError, FileNotFoundError):
