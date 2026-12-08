@@ -584,7 +584,7 @@ class PortablePackageTests(unittest.TestCase):
         copy = genjutsu / 'upstream/skills/_jutsu/ui-ux-pro-max'
         self.assertEqual([p.name for p in copy.rglob('*')], ['LICENSE-upstream.txt'])
         wrapper = ' '.join((genjutsu / 'SKILL.md').read_text().split())
-        for rule in ('skills/ui-ux-pro-max/upstream/scripts/search.py',
+        for rule in ('`python3 -B "<kit>/skills/ui-ux-pro-max/upstream/scripts/search.py"`',
                      '](../ui-ux-pro-max/SKILL.md)', '](../ui-ux-pro-max/upstream/LICENSE)',
                      '`load_skill ui-ux-pro-max`', '`$SKILL_BASE/ui-ux-pro-max/...`'):
             self.assertIn(rule, wrapper)
@@ -659,8 +659,8 @@ class PortablePackageTests(unittest.TestCase):
         names = {p.parent.name for p in folder.glob('*/SKILL.md')}
         self.assertEqual(names, {'plan-with-me', 'unblock', 'plan-for-me', 'docs-sync', 'orbi', 'update-kit',
             'autoresearch', '100x', 'impeccable', 'lgtm', 'goal',
-            'git-commit-push', 'push', 'ui-taste', 'open-3d', 'sakurai', 'forever-components',
-            'unslop', 'beautify-github-readme',
+            'git-commit-push', 'push', 'open-3d', 'sakurai', 'forever-components',
+            'beautify-github-readme',
             'tastemaker', 'dembrandt', 'genjutsu', 'motion-graphics',
             'brand-identity', 'styleseed', 'ui-ux-pro-max', 'procedural-drawing', 'genart',
             'ponytail', 'ponytail-review', 'ponytail-audit', 'ponytail-debt',

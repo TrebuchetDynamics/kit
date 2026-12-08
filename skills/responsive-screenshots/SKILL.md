@@ -25,7 +25,7 @@ schemes when the surface supports a dark theme, and one scheme otherwise.
 
 Say plainly what a capture cannot show: interaction states, animation, data-driven
 variants, authenticated pages and anything behind a login. For a design judgement use
-`/ui-taste` or `/impeccable`; this workflow only records what rendered.
+`/impeccable`; this workflow only records what rendered.
 
 ## Capture
 
@@ -85,7 +85,7 @@ need no interaction or snapshot; keep this capture-only scope.
 
 ## UI review handoff
 
-After verification, return a concise inline handoff for `/ui-taste` or `/impeccable`.
+After verification, return a concise inline handoff for `/impeccable`.
 Use `report.md` and `captures.json` as the evidence sources, not a new artifact.
 Keep one entry per relevant route/state, requested viewport and color scheme:
 
@@ -132,7 +132,7 @@ Do not upload captures or raw reports.
 
 ## Boundaries
 
-- Not a design review; use `/ui-taste` for UI playbooks and `/impeccable` for design work.
+- Not a design review; use `/impeccable` for design review and design work.
 - Not README artwork or README capture checks; use `/beautify-github-readme`.
 - Not a visual-regression baseline service: it captures and reports, and stores no
   reference set.

@@ -107,7 +107,7 @@ only that a render happened.
 - Ladybird is an alpha engine, so some sites render wrong. When a result looks broken,
   say so and compare with another browser before you report a site defect.
 - Breakpoint matrices with overflow checks belong to `/responsive-screenshots`. Design
-  judgement belongs to `/ui-taste` or `/impeccable`.
+  judgement belongs to `/impeccable`.
 
 **Done when:** the report names the mode, URL and window size, and every claim rests on
 quoted output or an inspected screenshot, with stderr errors listed or stated as none.

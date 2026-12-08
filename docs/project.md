@@ -18,7 +18,7 @@ Status: Accepted
 - Plan For Me investigates, chooses supported approaches and records executable
   GitHub Issues. An explicit objective keeps planning focused; a bare or vague request
   starts evidence-based discovery without inventing product direction.
-- Unslop audits a user-facing flow and publishes accepted UI changes as GitHub Issues for Orbi; it does not implement the redesign.
+- Impeccable is the default UI skill. A bare invocation audits a user-facing flow and publishes accepted UI changes as GitHub Issues for Orbi; it does not implement the redesign.
 - Docs Sync maintains source-backed documents and GitHub issue handoffs.
 - Planning stops after publication. Retained authorized fix/apply and recovery modes
   preserve their own scope, ownership, checks, independent review and PR gates.
@@ -278,25 +278,6 @@ preservation, receipt timeouts/shell-status enforcement, nested worktree coordin
 status argument handling, executable modes, malformed facts and leftover skill
 folders. Keep owner repair distinct from routine engineering repair.
 
-## Vendored UI Taste skill
-
-Status: Accepted
-
-Vendor only `ui-taste`, using immutable upstream revision
-`afd703a14a5db5f2fe6c2860badbe811058aa9e5` as source of record and per-file hashes in
-`UPSTREAM.json`. Keep licensed upstream bytes, LICENSE/NOTICE and attribution intact
-behind the toolset-owned adapter; upstream `SKILL.md` becomes `PROTOCOL.md` so it is
-not independently registered. Preserve Apache-2.0 and incorporated attributions;
-[dependencies](dependencies.md) owns the inventory. Refresh through documented
-`git show <revision>:skills/ui-taste/<file>` plus hash verification, not runtime fetch.
-
-Do not add the other Uizze skills, rewrite upstream text, run `npx` on install/update,
-configure Uizze MCP, require an account or imply author endorsement. The optional
-paid tools remain optional. Expose portable explicit invocation and Pi `/ui_taste`;
-current menu priority may advertise UI Taste, README design, Impeccable, LGTM and
-Git Commit Push. Engineering stays a reference pack. The adapter/routing safety
-rules below supersede an unadapted upstream entrypoint.
-
 ## README design skill (2026-10-15)
 
 Status: Accepted
@@ -336,13 +317,11 @@ images, root-relative assets and angle-bracket paths with spaces, reusing upstre
 SVG checks rather than modifying vendored bytes. Skill descriptions put meaningful
 triggers first so host truncation does not hide their purpose.
 
-Load one design skill per task, chosen by the user. An unnamed UI request uses UI
-Taste; Impeccable owns its named commands, design-context setup and detector.
-Scheduled/cron use only the read-only audit playbook unless scope authorizes
-UI edits. Paid Uizze tools may be used only if already exposed by the host; never
-configure MCP, request credentials or send private code in a query. Windows is not
-a documented target; line-ending conversion must not be treated as passing vendored
-hash integrity.
+Load the design skill the user names, one per task. An unnamed UI request uses Impeccable.
+Impeccable owns its named commands, design-context setup and detector. Scheduled or
+unattended work audits without writes unless its accepted scope authorizes UI edits
+or issue publication. Windows is not a documented target; line-ending conversion
+must not be treated as passing vendored hash integrity.
 
 ## Claude Code package (2026-10-15)
 

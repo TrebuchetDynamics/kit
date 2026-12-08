@@ -29,7 +29,7 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
 ## Boundaries
 
 - For NumPy/Pillow illustrated scenes, use `/procedural-drawing`. For unnamed
-  UI work, use `/ui-taste`.
+  UI work, use `/impeccable`.
 - Local checks do not qualify external publishing, browser parity or devices.
 
 **Done when:** the comparison result or the specific unmet check is reported.

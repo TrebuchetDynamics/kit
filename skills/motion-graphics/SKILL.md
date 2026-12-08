@@ -29,7 +29,7 @@ capture procedure only when the user selects `/motion-graphics`.
 
 ## Boundaries
 
-- `/genjutsu` designs motion for an application's interactions; `/ui-taste` remains
+- `/genjutsu` designs motion for an application's interactions; `/impeccable` remains
   the default for unnamed UI work.
 - A brief is not permission to build. Use `/plan-for-me` for an authorized planning
   handoff; do not run upstream setup, publish media, or install a runtime from this skill.

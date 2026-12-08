@@ -51,7 +51,7 @@ with no credentials; do not crawl or copy its content or assets.
 
 ## Boundaries
 
-- `/ui-taste` stays the default for unnamed UI work.
+- `/impeccable` stays the default for unnamed UI work.
 - `/tastemaker` studies compositions or grades UI against its own audit gates.
 - Corpus consultation needs no browser, fonts, Python or Node.js. Neither consultation
   nor extraction authorizes copying a site, configuring MCP or applying an export.

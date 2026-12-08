@@ -84,7 +84,7 @@ Kit's limits below override the pinned upstream text.
 
 - Use `/plan-with-me` for interactive planning or `/plan-for-me` to plan and queue
   GitHub delivery through Orbi. Use `/plan-with-me` in challenge mode (`/grill-me` on Pi) to challenge a plan.
-- Use `/unslop` for Kit's audit. The upstream `unslop-text` companion runs only
+- Use `/impeccable` for Kit's UI audit. The upstream `unslop-text` companion runs only
   through `100x text` within this workflow.
 - Use `/ponytail-review` to review an existing change and `/lgtm` to continue an
   already approved action, not to start a new prototype.

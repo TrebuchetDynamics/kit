@@ -57,7 +57,7 @@ check unmet. Install nothing and skip upstream build-only tooling.
 
 ## Boundaries
 
-- `/ui-taste` remains the default for unnamed UI work and owns separately requested
+- `/impeccable` remains the default for unnamed UI work and owns separately requested
   design changes. Tastemaker's three modes are reference-only.
 - `/dembrandt` applies an existing design language or measures site tokens on request.
 

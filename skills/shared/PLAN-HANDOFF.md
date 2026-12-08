@@ -115,7 +115,7 @@ Reuse the originating skill's output, not its execution permissions:
 | State-machine analysis | Trigger, unsafe transition, invariant, source and a transition regression check | Hypotheses versus confirmed failures; unresolved product rules |
 | Grilling, Grill Me or Grill With Docs | Accepted answers, constraints, trade-offs and settled decisions | Skipped questions, ambiguous replies and unaccepted recommendations |
 | Bug Harvest | Reproducer, impact, current failure evidence and regression expectation | Already-fixed bugs and passing checks versus remaining defects or unrun checks |
-| UI Taste, Impeccable or screenshot review | Affected screen/state, observed defect, accepted design direction and visual/interaction acceptance | Aesthetic suggestions versus accepted changes; proposed captures versus inspected renders |
+| Impeccable or screenshot review | Affected screen/state, observed defect, accepted design direction and visual/interaction acceptance | Aesthetic suggestions versus accepted changes; proposed captures versus inspected renders |
 
 These are examples, not a required skill chain. Load another method only for a
 specific evidence gap. Planning does not rerun a repair or UI-edit workflow.

@@ -1,6 +1,7 @@
 """Every bundled skill is available offline, including Impeccable's support tree."""
 import hashlib
 import json
+import re
 from pathlib import Path
 import unittest
 
@@ -40,7 +41,7 @@ class CompleteBundleTests(unittest.TestCase):
     def test_shared_keyboard_finding_contract_reuses_issue_across_skills(self):
         # Instruction coverage, not a simulation or proof of model publication.
         path = ROOT / 'skills/shared/UI-FINDINGS.md'
-        self.assertTrue(path.is_file(), 'the two workflows need one evidence contract')
+        self.assertTrue(path.is_file(), 'the shared evidence contract must ship')
         guidance = ' '.join(path.read_text().split())
         for rule in ('route, state, viewport and source', 'observed', 'inferred',
                      'repeatable check', 'sanitized', 'freshness',
@@ -48,12 +49,29 @@ class CompleteBundleTests(unittest.TestCase):
                      'regardless of which skill found it', 'report its verified link',
                      '/checkout', 'Tab', 'Enter', 'validation error',
                      'single-invocation-specialist-handoff', 'ai-planning',
-                     'blockedBy', 'ai-ready', 'last', 'stop after publication'):
+                     'blockedBy', 'ai-ready', 'last', 'stop after publication',
+                     'unaccepted visual preferences', 'do not publish',
+                     'missing input and resume condition', 'continue independent eligible outcomes',
+                     'inspection is not permission to attach', 'private capture',
+                     'read-only', 'dry-run', 'no-write', 'no-dispatch', 'ownership',
+                     'no writes', 'inline', 'without selection, confirmation or a second command',
+                     'UNSAVED', 'UNKNOWN', 'stable key'):
             self.assertIn(rule, guidance)
-        # Both public entries must resolve to this same contract.
-        for name in ('impeccable', 'ui-taste'):
-            skill = (ROOT / f'skills/{name}/SKILL.md').read_text()
-            self.assertIn('../shared/UI-FINDINGS.md', skill, name)
+
+    def test_shared_findings_state_review_order_and_direction_brief(self):
+        text = (ROOT / 'skills/shared/UI-FINDINGS.md').read_text()
+        guidance = ' '.join(text.split())
+        self.assertIn('spacing → color → icons → copy → type → layout → details → visuals → motion',
+                      guidance)
+        for rule in ('Skip passes that add nothing', 'user-visible outcome',
+                     'product and audience', 'character', 'place or material',
+                     'content to emphasize', 'signature detail',
+                     'Damir Sokolovsky (@heydamir)', '/tree/620163eedb3529d9cd23a3994ed8d287d06f760d',
+                     '[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)'):
+            self.assertIn(rule, guidance)
+        for link in re.findall(r'\]\(([^)#\s]+)(?:#[^)]*)?\)', text):
+            if '://' not in link:
+                self.assertTrue((ROOT / "skills/shared" / link).is_file(), link)
 
 if __name__ == '__main__':
     unittest.main()
