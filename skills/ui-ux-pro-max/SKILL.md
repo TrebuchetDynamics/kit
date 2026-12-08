@@ -40,9 +40,7 @@ Do not run the upstream installer (`npx ui-ux-pro-max-cli`) or install packages.
 ## Boundaries
 
 - `/impeccable` stays the default for unnamed UI work; use one design skill per task.
-- `/styleseed` compiles and maintains a project design system and its rules.
-- `/dembrandt` applies an existing design language or measures a site's tokens.
-- `/tastemaker` studies references and audits UI against its own gates.
+- `/impeccable` studies reference images and audits UI.
 - `/genjutsu` owns interaction motion briefs.
 
 **Done when:** the answer names the searches run and the matches used (or states

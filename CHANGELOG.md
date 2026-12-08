@@ -8,6 +8,10 @@ Source commits, installation and live qualification are distinct; removing histo
 
 ## Unreleased
 
+- **`/tastemaker`, `/styleseed` and `/dembrandt` are removed.** Reference-image
+  study and UI critique go to `/impeccable`; design-system and token work goes to
+  `/ui-ux-pro-max`. Measuring a live site's design tokens (`/dembrandt extract`)
+  has no replacement. Kit has 46 skills and Pi registers 59 commands.
 - **`/impeccable` is the default UI skill; `/ui-taste` and `/unslop` are removed.**
   UI work that names no design skill now uses `/impeccable`, and a bare
   `/impeccable` publishes UI findings as GitHub issues, which was `/unslop`'s job.

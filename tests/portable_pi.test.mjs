@@ -7,7 +7,7 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
   const messages = [];
   register({registerCommand: (name, handler) => commands.set(name, handler),
     sendUserMessage: (...args) => messages.push(args)});
-  assert.equal(commands.size, 62);
+  assert.equal(commands.size, 59);
   assert.equal(messages.length, 0, 'registration does not activate any workflow');
   assert.equal(commands.has('orbi'), true);
   assert.equal(commands.has('push'), true);
@@ -59,7 +59,7 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
   await commands.get('sakurai').handler(raw, {isIdle: () => true});
   await assertWorkflow('sakurai');
   assert.equal(messages.at(-1)[0].endsWith(raw), true);
-  for (const name of ['brand-identity', 'styleseed', 'ui-ux-pro-max', 'procedural-drawing', 'genart',
+  for (const name of ['brand-identity', 'ui-ux-pro-max', 'procedural-drawing', 'genart',
     'genjutsu', 'motion-graphics', 'open-3d', 'forever-components']) {
     await commands.get(name).handler(raw, {isIdle: () => false});
     await assertWorkflow(name);
@@ -127,7 +127,6 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
   for (const [name, skill] of Object.entries({
     'plan-with-me': 'plan-with-me', 'plan-for-me': 'plan-for-me', 'docs-sync': 'docs-sync',
     orbi: 'orbi', 'update-kit': 'update-kit', autoresearch: 'autoresearch',
-    tastemaker: 'tastemaker', dembrandt: 'dembrandt',
     'procedural-drawing': 'procedural-drawing', genart: 'genart',
     'beautify-github-readme': 'beautify-github-readme', 'grill-me': 'plan-with-me',
     lgtm: 'lgtm', goal: 'goal', unblock: 'unblock',
@@ -475,7 +474,7 @@ test('installed archive resolves portable references and commands without checko
         if (!match[1].includes('://')) await stat(fileURLToPath(new URL(match[1], pathToFileURL(path))));
       }
     }
-    assert.equal(skillCount, 49);
+    assert.equal(skillCount, 46);
     const sakurai = join(installed, 'skills/sakurai');
     assert.deepEqual((await readdir(sakurai)).sort(), ['SKILL.md', 'UPSTREAM.json']);
     assert.equal(await readFile(join(sakurai, 'SKILL.md'), 'utf8'),
@@ -559,7 +558,7 @@ test('installed archive resolves portable references and commands without checko
     const {default: installedRegister} = await import(pathToFileURL(join(installed, 'adapters/pi.mjs')));
     installedRegister({registerCommand: (name, handler) => commands.set(name, handler),
       sendUserMessage: (...args) => messages.push(args)});
-    assert.equal(commands.size, 62);
+    assert.equal(commands.size, 59);
     const packagedSkills = archive.files.flatMap(({path}) => {
       const name = /^adapters\/skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1];
       return name && name !== 'state-machine' ? [name] : [];
@@ -578,8 +577,7 @@ test('installed archive resolves portable references and commands without checko
       assert.deepEqual(messages.at(-1)[1], {deliverAs: 'followUp'});
     }
     for (const [name, args] of [
-      ['tastemaker', 'audit ./page.html; read-only\n$(literal)'],
-      ['dembrandt', 'extract http://127.0.0.1:8000; read-only'],
+      ['ui-ux-pro-max', 'design system for a fintech dashboard; read-only\n$(literal)'],
       ['genjutsu', 'specify menu enter and exit motion; read-only'],
       ['motion-graphics', 'capture ./motion.html at 0.37s and 1.28s'],
     ]) {
