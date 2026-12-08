@@ -6,7 +6,7 @@
 
 <a id="a-toolset-of-skills-for-coding-agents"></a>
 
-**Kit is a set of 51 skills for coding agents.** It works in **Pi**, **Claude Code**
+**Kit is a set of 49 skills for coding agents.** It works in **Pi**, **Claude Code**
 and **Codex**. You type a command, such as `/plan-with-me`, and the agent follows that
 skill's steps and limits.
 
@@ -195,8 +195,7 @@ keep the scope each skill describes.
 | [`/improve-codebase-architecture`](skills/improve-codebase-architecture/SKILL.md) | Expose waste and bugs; verify explicitly requested fixes. |
 | [`/ponytail-audit`](skills/ponytail-audit/SKILL.md) | Audit a repository or folder. |
 | [`/ponytail-debt`](skills/ponytail-debt/SKILL.md) | Check revisit triggers and publish eligible shortcut-debt issues; explicit no-write reports only. |
-| [`/ui-taste`](skills/ui-taste/SKILL.md), [`/impeccable`](skills/impeccable/SKILL.md) | [Publish actionable UI findings](docs/workflows.md#ui-findings); explicit design/edit requests keep their playbooks. `/ui-taste` is the default for unnamed UI work. |
-| [`/unslop`](skills/unslop/SKILL.md) | Audit generic UI patterns and publish scoped GitHub issues. Try `/unslop review the checkout flow on mobile`. |
+| [`/impeccable`](skills/impeccable/SKILL.md) | [Publish actionable UI findings](docs/workflows.md#ui-findings) as scoped GitHub issues; explicit design/edit requests keep their playbooks. The default for unnamed UI work. Try `/impeccable review the checkout flow on mobile`. |
 | [`/beautify-github-readme`](skills/beautify-github-readme/SKILL.md) | Audit reader paths and publish verified issues; explicit redesign/hero and audit-only requests keep their scope. |
 
 ### Skills that work in your session (no Orbi needed)

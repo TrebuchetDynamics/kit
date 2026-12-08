@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BANNED_OPENERS = ('use when', 'use to', 'use for', 'use if', 'use after', 'use before')
 # Graphify's own skill comes from the official Graphify CLI, so Kit ships the adapter only.
 ADAPTER_ONLY = {'graphify'}
-PILOT = ('orbi', 'update-kit', 'unslop', 'plan-for-me', 'ponytail-review',
+PILOT = ('orbi', 'update-kit', 'plan-for-me', 'ponytail-review',
          'git-commit-push', 'push', 'unblock', 'docs-sync', 'plan-with-me')
 
 
@@ -132,18 +132,24 @@ class SkillStandardTests(unittest.TestCase):
                         route.write_text(original)
 
     def test_visual_owners_cover_findings_and_explicit_edit_verification(self):
-        for name in ('ui-taste', 'impeccable', 'unslop',
+        for name in ('impeccable',
                      'responsive-screenshots', 'beautify-github-readme'):
             with self.subTest(skill=name):
                 text = (ROOT / f'skills/{name}/SKILL.md').read_text()
                 self.assertIn('../shared/COMMON-CONTRACT.md#' + GUI_ANCHOR, text)
         findings = (ROOT / 'skills/shared/UI-FINDINGS.md').read_text()
         self.assertIn('COMMON-CONTRACT.md#' + GUI_ANCHOR, findings)
-        for name, section in (('ui-taste', '## Toolset rules'),
+        for name, section in (('impeccable', '## Default route'),
                               ('beautify-github-readme', '## Toolset rules'),
                               ('impeccable', '## Verification')):
             text = (ROOT / f'skills/{name}/SKILL.md').read_text().split(section, 1)[1]
             self.assertIn('../shared/COMMON-CONTRACT.md#' + GUI_ANCHOR, text)
+        impeccable = (ROOT / 'skills/impeccable/SKILL.md').read_text()
+        default = ' '.join(impeccable.split('## Default route\n', 1)[1].split('\n## ', 1)[0].split())
+        self.assertIn("`/impeccable` is Kit's default skill for UI work that names no design skill", default)
+        for name in ('app-derived-artwork', 'browser-validation', 'flutter-validation'):
+            self.assertIn(f'](references/{name}.md)', impeccable)
+            self.assertTrue((ROOT / f'skills/impeccable/references/{name}.md').is_file(), name)
 
     def test_planning_fast_forward_exception_is_narrow_and_source_bound(self):
         text = ' '.join((ROOT / 'skills/shared/COMMON-CONTRACT.md').read_text().split())

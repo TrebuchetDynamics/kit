@@ -7,7 +7,7 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
   const messages = [];
   register({registerCommand: (name, handler) => commands.set(name, handler),
     sendUserMessage: (...args) => messages.push(args)});
-  assert.equal(commands.size, 64);
+  assert.equal(commands.size, 62);
   assert.equal(messages.length, 0, 'registration does not activate any workflow');
   assert.equal(commands.has('orbi'), true);
   assert.equal(commands.has('push'), true);
@@ -59,9 +59,6 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
   await commands.get('sakurai').handler(raw, {isIdle: () => true});
   await assertWorkflow('sakurai');
   assert.equal(messages.at(-1)[0].endsWith(raw), true);
-  await commands.get('ui-taste').handler(raw, {isIdle: () => true});
-  await assertWorkflow('ui-taste');
-  assert.equal(messages.at(-1)[0].endsWith(raw), true);
   for (const name of ['brand-identity', 'styleseed', 'ui-ux-pro-max', 'procedural-drawing', 'genart',
     'genjutsu', 'motion-graphics', 'open-3d', 'forever-components']) {
     await commands.get(name).handler(raw, {isIdle: () => false});
@@ -99,7 +96,7 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
   assert.deepEqual(messages[0][1], {deliverAs: 'followUp'});
   // The actual shared boundary is loaded, not just command registration/skill metadata.
   const boundary = await readFile(new URL('../skills/shared/RESEARCH-PLAN.md', import.meta.url), 'utf8');
-  for (const name of ['plan-with-me', 'plan-for-me', 'unslop', 'grill-me', 'autoresearch-plan']) {
+  for (const name of ['plan-with-me', 'plan-for-me', 'grill-me', 'autoresearch-plan']) {
     await commands.get(name).handler(raw, {isIdle: () => true});
     assert.equal(messages.at(-1)[0].includes(boundary), true, name);
     assert.equal(messages.at(-1)[0].endsWith(raw), true, name);
@@ -124,7 +121,7 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
   for (const [name, skill] of Object.entries({
     'plan-with-me': 'plan-with-me', 'plan-for-me': 'plan-for-me', 'docs-sync': 'docs-sync',
     orbi: 'orbi', 'update-kit': 'update-kit', autoresearch: 'autoresearch',
-    impeccable: 'impeccable', 'ui-taste': 'ui-taste', unslop: 'unslop',
+    impeccable: 'impeccable',
     tastemaker: 'tastemaker', dembrandt: 'dembrandt',
     'procedural-drawing': 'procedural-drawing', genart: 'genart',
     'beautify-github-readme': 'beautify-github-readme', 'grill-me': 'plan-with-me',
@@ -187,7 +184,7 @@ test('planning messages disclose interview detail only through the interactive o
   // These are message bytes, NOT model latency or the total bytes read later.
   for (const [name, baseline] of Object.entries({
     'plan-for-me': 18423, 'plan-with-me': 18430, 'grill-me': 18456,
-    unslop: 17783, 'autoresearch-plan': 19350, autoresearch: 19328,
+    'autoresearch-plan': 19350, autoresearch: 19328,
   })) {
     const args = name === 'autoresearch' ? `plan ${raw}` : raw;
     for (const idle of [true, false]) {
@@ -356,8 +353,7 @@ test('npm package excludes local bytecode and keeps portable support files', asy
       `skills/agents-md-generator/upstream/scripts/detect-agent-context${ext}`),
     'adapters/skills/agents-md-generator/SKILL.md', 'adapters/skills/agents-md-generator/agents/openai.yaml',
     'skills/shared/AGENT-INSTRUCTIONS.md',
-    'skills/shared/COMMUNICATION.md', 'skills/unslop/SKILL.md',
-    'adapters/skills/unslop/SKILL.md', 'adapters/skills/unslop/agents/openai.yaml',
+    'skills/shared/COMMUNICATION.md',
     'skills/orbi/SKILL.md', 'skills/orbi/references/lifecycle.md',
     'skills/orbi/scripts/orbi_control.py',
     'skills/update-kit/SKILL.md', 'skills/update-kit/scripts/update_kit.py',
@@ -473,7 +469,7 @@ test('installed archive resolves portable references and commands without checko
         if (!match[1].includes('://')) await stat(fileURLToPath(new URL(match[1], pathToFileURL(path))));
       }
     }
-    assert.equal(skillCount, 51);
+    assert.equal(skillCount, 49);
     const sakurai = join(installed, 'skills/sakurai');
     assert.deepEqual((await readdir(sakurai)).sort(), ['SKILL.md', 'UPSTREAM.json']);
     assert.equal(await readFile(join(sakurai, 'SKILL.md'), 'utf8'),
@@ -557,7 +553,7 @@ test('installed archive resolves portable references and commands without checko
     const {default: installedRegister} = await import(pathToFileURL(join(installed, 'adapters/pi.mjs')));
     installedRegister({registerCommand: (name, handler) => commands.set(name, handler),
       sendUserMessage: (...args) => messages.push(args)});
-    assert.equal(commands.size, 64);
+    assert.equal(commands.size, 62);
     assert.equal(commands.has('100x'), true);
     assert.equal(commands.has('orbi'), true);
     assert.equal(commands.has('apk-get'), true);
@@ -636,7 +632,7 @@ test('removed skills are neither commands nor discoverable resources; blockers i
   register({registerCommand: (name, handler) => commands.set(name, handler),
     sendUserMessage: (...args) => messages.push(args)});
   const {existsSync} = await import('node:fs');
-  for (const name of ['work', 'pending', 'blockers']) {
+  for (const name of ['work', 'pending', 'blockers', 'ui-taste', 'unslop']) {
     assert.equal(commands.has(name), false, name);
     for (const root of ['skills', 'adapters/skills'])
       assert.equal(existsSync(new URL(`../${root}/${name}/`, import.meta.url)), false, `${root}/${name}`);

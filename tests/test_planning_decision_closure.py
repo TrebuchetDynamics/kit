@@ -192,7 +192,7 @@ class PlanningDecisionClosureTests(unittest.TestCase):
                 ('State-machine analysis', 'unsafe transition', 'Hypotheses versus confirmed failures'),
                 ('Grilling, Grill Me or Grill With Docs', 'Accepted answers', 'Skipped questions'),
                 ('Bug Harvest', 'Reproducer', 'Already-fixed bugs'),
-                ('UI Taste, Impeccable or screenshot review', 'Affected screen/state', 'inspected renders')):
+                ('Impeccable or screenshot review', 'Affected screen/state', 'inspected renders')):
             with self.subTest(source=source):
                 rows = [line for line in (ROOT / 'skills/shared/PLAN-HANDOFF.md').read_text().splitlines()
                         if line.startswith(f'| {source} |')]

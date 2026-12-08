@@ -7,7 +7,6 @@ const workflows = {
   'plan-with-me': ['plan-with-me', 'Ask questions and plan together'],
   'plan-for-me': ['plan-for-me', 'Investigate, decide and save the plan'],
   '100x': ['100x', 'Build a prototype with checks and review in one session'],
-  unslop: ['unslop', 'Turn a UI design audit into GitHub issues for Orbi'],
   'docs-sync': ['docs-sync', 'Maintain documentation and GitHub issue handoffs'],
   orbi: ['orbi', 'Run Orbi deployments or deliver ready issues now'],
   'update-kit': ['update-kit', 'Refresh upstream Kit and reinstall the suite'],
@@ -34,7 +33,6 @@ const workflows = {
   'ponytail-gain': ['ponytail-gain', 'Show upstream Ponytail benchmark results'],
   'ponytail-help': ['ponytail-help', 'Explain bundled Ponytail commands'],
   impeccable: ['impeccable', 'Improve interface design'],
-  'ui-taste': ['ui-taste', 'Improve UI taste with Uizze playbooks'],
   'forever-components': ['forever-components', 'Find and adapt selected Forever components.'],
   'procedural-drawing': ['procedural-drawing', 'Draw CPU-rendered illustrations from scene code'],
   genart: ['genart', 'Create and verify seeded generative art'],
@@ -72,7 +70,7 @@ export default function register(pi) {
         const target = skill;
         const file = new URL(`${target}/SKILL.md`, skillsRoot);
         const body = await readFile(file, 'utf8');
-        const planning = ['plan-for-me', 'plan-with-me', 'unslop'].includes(target)
+        const planning = ['plan-for-me', 'plan-with-me'].includes(target)
           || (target === 'autoresearch' && (protocol === 'plan' || (!protocol && first === 'plan')));
         const contract = new URL('../skills/shared/RESEARCH-PLAN.md', import.meta.url);
         const boundary = planning

@@ -6,7 +6,7 @@
 
 <a id="a-toolset-of-skills-for-coding-agents"></a>
 
-**Kit es un conjunto de 51 skills para agentes de programación.** Funciona en **Pi**,
+**Kit es un conjunto de 49 skills para agentes de programación.** Funciona en **Pi**,
 **Claude Code** y **Codex**. Escribes un comando, como `/plan-with-me`, y el agente
 sigue los pasos y límites de esa skill.
 
@@ -190,8 +190,7 @@ corrección o sin escritura mantienen el alcance que describe cada skill.
 | [`/improve-codebase-architecture`](skills/improve-codebase-architecture/SKILL.md) | Expone desperdicio y bugs; verifica las correcciones pedidas explícitamente. |
 | [`/ponytail-audit`](skills/ponytail-audit/SKILL.md) | Audita un repositorio o una carpeta. |
 | [`/ponytail-debt`](skills/ponytail-debt/SKILL.md) | Comprueba los disparadores de revisión y publica los issues elegibles de deuda por atajos; con no-write explícito, solo reporta. |
-| [`/ui-taste`](skills/ui-taste/SKILL.md), [`/impeccable`](skills/impeccable/SKILL.md) | [Publican hallazgos de UI accionables](docs/workflows.md#ui-findings); las solicitudes explícitas de diseño/edición mantienen sus playbooks. `/ui-taste` es la opción por defecto para trabajo de UI sin nombre. |
-| [`/unslop`](skills/unslop/SKILL.md) | Audita patrones de UI genéricos y publica issues de GitHub con alcance definido. Prueba `/unslop review the checkout flow on mobile`. |
+| [`/impeccable`](skills/impeccable/SKILL.md) | [Publica hallazgos de UI accionables](docs/workflows.md#ui-findings) como issues de GitHub con alcance definido; las solicitudes explícitas de diseño/edición mantienen sus playbooks. Es la opción por defecto para trabajo de UI sin nombre. Prueba `/impeccable review the checkout flow on mobile`. |
 | [`/beautify-github-readme`](skills/beautify-github-readme/SKILL.md) | Audita las rutas de lectura y publica issues verificados; las solicitudes explícitas de rediseño/hero y de solo auditoría mantienen su alcance. |
 
 ### Skills que trabajan en tu sesión (sin Orbi)

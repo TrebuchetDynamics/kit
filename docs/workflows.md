@@ -124,9 +124,7 @@ keep their handlers; existing owners win collisions.
 | `/autoresearch` | Route a research goal or run a bounded metric loop |
 | `/heurisma` | Research a question with the scientific method and write a working-paper report |
 | `/100x <brief>` | [Build a prototype in this session](../skills/100x/SKILL.md); requires 100x CLI 0.1.1 on PATH. Kit does not install it. |
-| `/impeccable` | Publish actionable UI findings; explicit requests design or refine |
-| `/unslop` | [Audit the UI and publish fixes as GitHub issues](../skills/unslop/SKILL.md) for Orbi; an existing deployment can pick up ready issues. Use `no-dispatch` to save without readiness, or `read-only` to preview. |
-| `/ui-taste` | Publish actionable UI findings; explicit requests use Uizze's build/polish playbooks |
+| `/impeccable` | Default UI skill. A bare run [audits the UI and publishes fixes as GitHub issues](../skills/shared/UI-FINDINGS.md) for Orbi; explicit requests design or refine. Use `no-dispatch` to save without readiness, or `read-only` to preview. |
 | `/forever-components` | Search the Forever index and retrieve only selected pinned components |
 | `/genjutsu` | Design motion for an interface's interactions |
 | `/motion-graphics` | Build and verify a seekable timeline |
@@ -522,7 +520,7 @@ Offline link and packaging checks do not qualify model behavior.
 
 ## Brand identity and design systems
 
-These commands run only when selected. `/ui-taste` remains the default for UI
+These commands run only when selected. `/impeccable` remains the default for UI
 work that names no design skill. Claude Code exposes `/kit:brand-identity` and
 `/kit:styleseed`; use `$kit:brand-identity` or `$kit:styleseed` on Codex.
 
@@ -541,9 +539,9 @@ successful preflight or compile does not prove a render or a model outcome.
 
 ## UI findings
 
-Bare `/impeccable` and `/ui-taste` invocations analyze the current flow and publish
+Bare `/impeccable` invocations analyze the current flow and publish
 supported, uncovered outcomes through the [shared UI handoff](../skills/shared/UI-FINDINGS.md),
-then stop. They reuse existing issues across both skills, with screen/state evidence
+then stop. They reuse existing issues whichever review found them, with screen/state evidence
 and repeatable acceptance; unaccepted visual preferences stay held. Captures are not
 attached by default. Explicit design/edit requests retain their playbooks and delivery
 gates. Read-only/dry-run/no-write returns inline findings without saving; unattended
@@ -569,7 +567,7 @@ adaptation uses the project's browser checks, not the catalog's accessibility la
 
 Use `/kit:tastemaker`, `/kit:dembrandt` and `/kit:ui-ux-pro-max` in Claude Code,
 `$kit:tastemaker`, `$kit:dembrandt` and `$kit:ui-ux-pro-max` in Codex, and bare slash commands in Pi. The
-workflows load only after selection; `/ui-taste` remains the unnamed UI default.
+workflows load only after selection; `/impeccable` remains the unnamed UI default.
 Project branding, tokens, frameworks and motion constraints take precedence.
 
 Reading the references needs no runtime. Tastemaker's local helpers need Python 3;
@@ -589,7 +587,7 @@ commands, repair paths, source pins and MIT notices.
 
 Use bare slash commands in Pi, `/kit:genjutsu` and `/kit:motion-graphics`
 in Claude Code, or `$kit:genjutsu` and `$kit:motion-graphics` in Codex.
-The commands load only on selection; `/ui-taste` is still the unnamed UI default.
+The commands load only on selection; `/impeccable` is still the unnamed UI default.
 Genjutsu uses the current host's capabilities; team workflows need both user scope
 and a delegation tool. A motion brief needs no browser or encoder.
 
@@ -625,7 +623,7 @@ failed, `2` a usage refusal or horizontal overflow under `--fail-on-overflow`.
 
 The workflow installs nothing, refuses URLs with embedded credentials, keeps captures
 out of Git unless the request publishes them, and leaves design judgement to
-`/ui-taste` or `/impeccable`. A capture file proves a render happened, not that a layout
+`/impeccable`. A capture file proves a render happened, not that a layout
 is correct.
 
 ```text

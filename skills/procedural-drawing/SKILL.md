@@ -35,7 +35,7 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
 
 ## Boundaries
 
-- For seeded browser sketches, use `/genart`. For unnamed UI work, use `/ui-taste`.
+- For seeded browser sketches, use `/genart`. For unnamed UI work, use `/impeccable`.
 
 **Done when:** the scene and artifact have a same-environment repeatability result,
 or the missing prerequisite or failed comparison is reported.

@@ -43,7 +43,7 @@ when the user selects `/genjutsu`.
 
 ## Boundaries
 
-- `/ui-taste` remains the default for unnamed UI work; `/motion-graphics` builds
+- `/impeccable` remains the default for unnamed UI work; `/motion-graphics` builds
   seekable timeline artifacts rather than app interactions.
 - If the request is planning, stop at the brief or the authorized `/plan-for-me`
   GitHub Issue handoff. Do not let an upstream build stage start implementation.

@@ -1,9 +1,23 @@
 # UI findings handoff
 
-Impeccable and UI Taste use this reference for their default findings route, not
-for an explicit design/edit request. It uses [Unslop's](../unslop/SKILL.md)
-screen evidence and repeatable acceptance rules without invoking that skill or
-changing its behavior.
+Impeccable uses this reference for its default findings route, not for an
+explicit design/edit request. Any skill that publishes UI findings uses the same
+contract.
+
+The review order and direction brief below are adapted from
+[unslop by Damir Sokolovsky (@heydamir)](https://github.com/heydamir/unslop/tree/620163eedb3529d9cd23a3994ed8d287d06f760d),
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Kit
+publishes the design passes as issues instead of applying the redesign.
+
+**Review order.** Review spacing → color → icons → copy → type → layout →
+details → visuals → motion. Skip passes that add nothing. Group findings by
+user-visible outcome, not one issue per pass.
+
+**Direction brief.** A broad redesign needs an accepted direction: the product
+and audience, the intended character, a concrete place or material it evokes,
+the content to emphasize, and one signature detail. Reuse an accepted brief. If
+a new brand or product choice needs its owner, show the direction and hold
+dependent work for that decision.
 
 1. **Scope and mode.** Use the named screen or flow, otherwise the relevant
    conversation findings, otherwise the main user-facing flow in the target repo.
@@ -71,6 +85,6 @@ cannot reach the action, record the actual focus sequence and failing state.
 The bounded outcome restores keyboard completion while preserving validation;
 acceptance repeats those steps and verifies visible focus and keyboard activation
 without losing the error message. Name the fixture and regression command.
-If Impeccable publishes this failure first, UI Taste reports that issue's verified
-link instead of opening another (and vice versa), even if their critiques use
-different wording. An unaccepted suggestion to recolor that action stays held.
+If another review or skill publishes this failure first, the next review reports
+that issue's verified link instead of opening another, even if their critiques
+use different wording. An unaccepted suggestion to recolor that action stays held.

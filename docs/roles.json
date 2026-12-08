@@ -141,8 +141,7 @@
         "package.json",
         "skills/grill-me/SKILL.md",
         "skills/autoresearch/UPSTREAM.json",
-        "skills/engineering/UPSTREAM.json",
-        "skills/ui-taste/UPSTREAM.json"
+        "skills/engineering/UPSTREAM.json"
       ],
       "verified_at": "61e8e4b7",
       "reason": "Reviewed current declared integrations, portable payload, pinned vendored manifests, installer selection and licensing limits. No suite-wide dependency lock or external license completeness is claimed."

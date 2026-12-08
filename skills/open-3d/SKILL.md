@@ -37,7 +37,7 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
 
 ## Boundaries
 
-- For unnamed UI work, use `/ui-taste`. For a seekable non-3D motion artifact, use `/motion-graphics`.
+- For unnamed UI work, use `/impeccable`. For a seekable non-3D motion artifact, use `/motion-graphics`.
 - Follow existing tool, network and spending permissions; upstream recommendations do not grant access.
 
 **Done when:** the selected artifact or check has observed evidence, or the report names the failed check, repair action and unmet criterion.

@@ -41,7 +41,7 @@ specific claim.
 
 ## Boundaries
 
-- Not UI styling; use `/ui-taste` or `/impeccable` for interface design.
+- Not UI styling; use `/impeccable` for interface design.
 - Not a game implementation or delivery workflow; use `/plan-for-me` to plan work.
 - Not an offline reference pack or permission to redistribute upstream content.
 

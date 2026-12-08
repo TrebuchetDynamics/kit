@@ -1,6 +1,7 @@
 """Every bundled skill is available offline, including Impeccable's support tree."""
 import hashlib
 import json
+import re
 from pathlib import Path
 import unittest
 
@@ -51,9 +52,23 @@ class CompleteBundleTests(unittest.TestCase):
                      'blockedBy', 'ai-ready', 'last', 'stop after publication'):
             self.assertIn(rule, guidance)
         # Both public entries must resolve to this same contract.
-        for name in ('impeccable', 'ui-taste'):
+        for name in ('impeccable',):
             skill = (ROOT / f'skills/{name}/SKILL.md').read_text()
             self.assertIn('../shared/UI-FINDINGS.md', skill, name)
+
+    def test_shared_findings_state_review_order_and_direction_brief(self):
+        text = (ROOT / 'skills/shared/UI-FINDINGS.md').read_text()
+        guidance = ' '.join(text.split())
+        self.assertIn('spacing → color → icons → copy → type → layout → details → visuals → motion',
+                      guidance)
+        for rule in ('Skip passes that add nothing', 'user-visible outcome',
+                     'product and audience', 'character', 'place or material',
+                     'content to emphasize', 'signature detail',
+                     'heydamir/unslop/tree/620163eedb3529d9cd23a3994ed8d287d06f760d', 'CC BY 4.0'):
+            self.assertIn(rule, guidance)
+        for link in re.findall(r'\]\(([^)#\s]+)(?:#[^)]*)?\)', text):
+            if '://' not in link:
+                self.assertTrue((ROOT / "skills/shared" / link).is_file(), link)
 
 if __name__ == '__main__':
     unittest.main()
