@@ -559,9 +559,8 @@ adaptation uses the project's browser checks, not the catalog's accessibility la
 
 Use `/kit:impeccable` and `/kit:ui-ux-pro-max` in Claude Code,
 `$kit:impeccable` and `$kit:ui-ux-pro-max` in Codex, and bare slash commands in Pi.
-Reference-image study and UI critique go to `/impeccable`; design-system and token
-work goes to `/ui-ux-pro-max`. The workflows load only after selection;
-`/impeccable` remains the unnamed UI default.
+Reference-image study and UI critique go to `/impeccable`, which remains the
+unnamed UI default. Select `/ui-ux-pro-max` for design-system and token work.
 Project branding, tokens, frameworks and motion constraints take precedence.
 
 UI/UX Pro Max search needs Python 3 and no network. Kit no longer measures a

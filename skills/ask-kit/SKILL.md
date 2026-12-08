@@ -70,10 +70,11 @@ not ask for.
 | Unnamed UI work: interface design, polish, frontend audit or UI audit published as GitHub issues for Orbi | `/impeccable` |
 | Explicit request to find or adapt a component from the Forever catalog | `/forever-components` |
 | Procedural browser 3D, exploded views, scroll films or scene capture | `/open-3d` |
-| Study a visual reference or critique UI without edits | `/impeccable` |
+| Study a supplied reference image or critique UI | `/impeccable` (add `read-only` for inline findings without writes) |
 | Design motion for interactions in an interface | `/genjutsu` |
 | Build timeline graphics and verify frames by seeking | `/motion-graphics` |
 | Compare brand directions and export the selected identity | `/brand-identity` |
+| Measure a live site's design tokens | No Kit skill replaces this workflow. |
 | Design-system or token work: search a UI/UX database for styles, palettes, fonts and stack guidance | `/ui-ux-pro-max` |
 | Draw an illustration in a CPU-rendered style | `/procedural-drawing` |
 | Create or verify a seeded browser sketch | `/genart` |

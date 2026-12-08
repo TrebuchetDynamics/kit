@@ -6,10 +6,16 @@
 Kit supports Claude Code, Codex and Pi through portable adapters. Kit no longer
 supports Hermes.
 These adapters expose the portable workflows: Plan With Me, Plan For Me, Docs Sync, Orbi, Update Kit,
-Autoresearch, Impeccable, [UI/UX Pro Max](workflows.md#visual-reference-workflows) for design systems and tokens, [Brand Identity](workflows.md#brand-identity-and-design-systems), Beautify GitHub README,
-LGTM, Git Commit Push, the six bundled Ponytail skills,
+Autoresearch, Impeccable, UI/UX Pro Max, [Brand Identity](workflows.md#brand-identity-and-design-systems),
+Beautify GitHub README, LGTM, Git Commit Push, the six bundled Ponytail skills,
 and Bug Harvest, Autonomous Codebase Improver, Skill Folder Refactor, Unused Code
 and Test Optimizer, plus APK Get.
+
+For [visual reference workflows](workflows.md#visual-reference-workflows), use
+`/impeccable` to study a supplied reference image or critique UI. Use
+`/ui-ux-pro-max` for design systems and tokens. Kit has no replacement for
+measuring a live site's design tokens.
+
 Grill Me is Plan With Me's challenge mode, not a separate skill.
 The pinned engineering protocols are a **reference pack**, not a command or skill
 on any host; retained workflows read them directly when a method gap needs one.
