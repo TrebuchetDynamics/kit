@@ -1,8 +1,7 @@
 # UI findings handoff
 
 Impeccable uses this reference for its default findings route, not for an
-explicit design/edit request. Any skill that publishes UI findings uses the same
-contract.
+explicit design/edit request.
 
 The review order and direction brief below are adapted from
 [unslop by Damir Sokolovsky (@heydamir)](https://github.com/heydamir/unslop/tree/620163eedb3529d9cd23a3994ed8d287d06f760d),

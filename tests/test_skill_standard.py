@@ -132,18 +132,17 @@ class SkillStandardTests(unittest.TestCase):
                         route.write_text(original)
 
     def test_visual_owners_cover_findings_and_explicit_edit_verification(self):
-        for name in ('impeccable',
-                     'responsive-screenshots', 'beautify-github-readme'):
+        for name in ('impeccable', 'responsive-screenshots', 'beautify-github-readme'):
             with self.subTest(skill=name):
                 text = (ROOT / f'skills/{name}/SKILL.md').read_text()
                 self.assertIn('../shared/COMMON-CONTRACT.md#' + GUI_ANCHOR, text)
         findings = (ROOT / 'skills/shared/UI-FINDINGS.md').read_text()
         self.assertIn('COMMON-CONTRACT.md#' + GUI_ANCHOR, findings)
-        for name, section in (('impeccable', '## Default route'),
-                              ('beautify-github-readme', '## Toolset rules'),
+        for name, section in (('beautify-github-readme', '## Toolset rules'),
                               ('impeccable', '## Verification')):
-            text = (ROOT / f'skills/{name}/SKILL.md').read_text().split(section, 1)[1]
-            self.assertIn('../shared/COMMON-CONTRACT.md#' + GUI_ANCHOR, text)
+            text = (ROOT / f'skills/{name}/SKILL.md').read_text()
+            body = text.split(section + '\n', 1)[1].split('\n## ', 1)[0]
+            self.assertIn('../shared/COMMON-CONTRACT.md#' + GUI_ANCHOR, body)
         impeccable = (ROOT / 'skills/impeccable/SKILL.md').read_text()
         default = ' '.join(impeccable.split('## Default route\n', 1)[1].split('\n## ', 1)[0].split())
         self.assertIn("`/impeccable` is Kit's default skill for UI work that names no design skill", default)

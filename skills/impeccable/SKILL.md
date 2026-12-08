@@ -37,13 +37,14 @@ accessibility and accepted behavior; simplicity does not mean generic design.
   the same critique steps as default findings. Scheduled, cron or unattended runs audit only unless their accepted
   task scope explicitly authorizes the requested writes. The shared handoff keeps
   no-dispatch and live-owner restrictions.
+
 ## Default route
 
 `/impeccable` is Kit's default skill for UI work that names no design skill: build,
 polish, audit and audit-to-issues. Use the design skill the user names instead
 when there is one; do not load two design skills for the same task. Bare
-invocations and audits publish findings through the shared UI findings handoff
-above; explicit work follows the rules below.
+invocations and audits use the findings mode above. Explicit work follows its
+playbook and the Kit rules below.
 
 ## Kit rules
 

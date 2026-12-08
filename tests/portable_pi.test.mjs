@@ -104,6 +104,12 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
   await commands.get('autoresearch').handler(`plan ${raw}`, {isIdle: () => true});
   assert.equal(messages.at(-1)[0].includes(boundary), true);
   assert.equal(messages.at(-1)[0].endsWith(`plan ${raw}`), true);
+  for (const args of ['', `audit the checkout flow\n${raw}`]) {
+    await commands.get('impeccable').handler(args, {isIdle: () => true});
+    await assertWorkflow('impeccable');
+    assert.doesNotMatch(messages.at(-1)[0], /Planning contract\./);
+    assert.equal(messages.at(-1)[0].endsWith(`User request (preserve scope and restrictions):\n${args}`), true);
+  }
   await commands.get('grill-me').handler(raw, {isIdle: () => false});
   await assertWorkflow('plan-with-me');
   assert.match(messages.at(-1)[0], /Selected mode: challenge/);
@@ -121,7 +127,6 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
   for (const [name, skill] of Object.entries({
     'plan-with-me': 'plan-with-me', 'plan-for-me': 'plan-for-me', 'docs-sync': 'docs-sync',
     orbi: 'orbi', 'update-kit': 'update-kit', autoresearch: 'autoresearch',
-    impeccable: 'impeccable',
     tastemaker: 'tastemaker', dembrandt: 'dembrandt',
     'procedural-drawing': 'procedural-drawing', genart: 'genart',
     'beautify-github-readme': 'beautify-github-readme', 'grill-me': 'plan-with-me',
@@ -461,8 +466,9 @@ test('installed archive resolves portable references and commands without checko
       }
     };
     await walk(join(installed, 'adapters/skills'));
-    // Follow moved interview links from the released payload, not the checkout.
-    for (const relative of ['skills/shared/RESEARCH-PLAN.md', 'skills/plan-with-me/SKILL.md']) {
+    // Follow moved interview and UI references from the package, not the checkout.
+    for (const relative of ['skills/shared/RESEARCH-PLAN.md', 'skills/plan-with-me/SKILL.md',
+      'skills/impeccable/SKILL.md', 'skills/impeccable/references/browser-validation.md']) {
       const path = join(installed, relative);
       const text = await readFile(path, 'utf8');
       for (const match of text.matchAll(/\[[^\]]*\]\(([^)#]+)(?:#[^)]*)?\)/g)) {
@@ -554,6 +560,14 @@ test('installed archive resolves portable references and commands without checko
     installedRegister({registerCommand: (name, handler) => commands.set(name, handler),
       sendUserMessage: (...args) => messages.push(args)});
     assert.equal(commands.size, 62);
+    const packagedSkills = archive.files.flatMap(({path}) => {
+      const name = /^adapters\/skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1];
+      return name && name !== 'state-machine' ? [name] : [];
+    });
+    const research = JSON.parse(await readFile(join(installed, 'skills/autoresearch/UPSTREAM.json'))).commands;
+    // State Machine uses native /skill: discovery; Grill Me is a Pi command alias.
+    assert.deepEqual([...commands.keys()].sort(),
+      [...packagedSkills, 'grill-me', ...research.map(name => `autoresearch-${name}`)].sort());
     assert.equal(commands.has('100x'), true);
     assert.equal(commands.has('orbi'), true);
     assert.equal(commands.has('apk-get'), true);
@@ -632,7 +646,7 @@ test('removed skills are neither commands nor discoverable resources; blockers i
   register({registerCommand: (name, handler) => commands.set(name, handler),
     sendUserMessage: (...args) => messages.push(args)});
   const {existsSync} = await import('node:fs');
-  for (const name of ['work', 'pending', 'blockers', 'ui-taste', 'unslop']) {
+  for (const name of ['work', 'pending', 'blockers']) {
     assert.equal(commands.has(name), false, name);
     for (const root of ['skills', 'adapters/skills'])
       assert.equal(existsSync(new URL(`../${root}/${name}/`, import.meta.url)), false, `${root}/${name}`);

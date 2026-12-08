@@ -317,13 +317,11 @@ images, root-relative assets and angle-bracket paths with spaces, reusing upstre
 SVG checks rather than modifying vendored bytes. Skill descriptions put meaningful
 triggers first so host truncation does not hide their purpose.
 
-Load one design skill per task, chosen by the user. An unnamed UI request uses UI
-Taste; Impeccable owns its named commands, design-context setup and detector.
-Scheduled/cron use only the read-only audit playbook unless scope authorizes
-UI edits. Paid Uizze tools may be used only if already exposed by the host; never
-configure MCP, request credentials or send private code in a query. Windows is not
-a documented target; line-ending conversion must not be treated as passing vendored
-hash integrity.
+Load the design skill the user names, one per task. An unnamed UI request uses Impeccable.
+Impeccable owns its named commands, design-context setup and detector. Scheduled or
+unattended work audits without writes unless its accepted scope authorizes UI edits
+or issue publication. Windows is not a documented target; line-ending conversion
+must not be treated as passing vendored hash integrity.
 
 ## Claude Code package (2026-10-15)
 
