@@ -183,7 +183,6 @@ Report the mode used, files changed, what was deliberately left plain, the check
 run and any claim you could not verify.
 ## Boundaries
 
-- Not product UI design or review; use `/ui-taste` (or `/impeccable` when named).
-- Not application UI review; use `/ui-taste`.
+- Not product or application UI design or review; use `/impeccable`.
 
 **Done when:** a default reader audit reports verified issue links and covered/held findings (or zero eligible outcomes), an explicit audit-only run reports inline without writes, or requested README/asset edits are complete. Distinguish checks run, verified light/dark rendering and unverified claims; publication never implies implementation.

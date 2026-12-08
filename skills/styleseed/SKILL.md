@@ -32,7 +32,7 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) and the
 
 ## Boundaries
 
-- Use `/brand-identity` for brand directions and assets; `/ui-taste` remains the default for unnamed UI work.
+- Use `/brand-identity` for brand directions and assets; `/impeccable` remains the default for unnamed UI work.
 - Review and status requests do not authorize design changes, recompilation or refresh.
 
 [Source and hashes](UPSTREAM.json) · [MIT license](upstream/LICENSE) · [Third-party information](upstream/THIRD_PARTY.md).

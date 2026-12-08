@@ -39,6 +39,10 @@ class ProjectStatusTests(unittest.TestCase):
         self.assertIn("operating-policy question without another user permission round", authority)
         self.assertIn("caller scope and saved stop/batch limits control", authority)
 
+    def test_unnamed_ui_work_routes_to_impeccable(self):
+        review = section(PROJECT_TEXT, "New skill review (2026-10-15)")
+        self.assertIn("An unnamed UI request uses Impeccable.", " ".join(review.split()))
+
     def test_current_spec_does_not_retain_task_context_measurements(self):
         context = section(PROJECT_TEXT, "Faster ready-task startup")
         self.assertIn('id="task-context-simplification"', context)

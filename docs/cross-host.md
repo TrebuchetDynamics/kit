@@ -6,7 +6,7 @@
 Kit supports Claude Code, Codex and Pi through portable adapters. Kit no longer
 supports Hermes.
 These adapters expose the portable workflows: Plan With Me, Plan For Me, Docs Sync, Orbi, Update Kit,
-Autoresearch, Impeccable, UI Taste, [Tastemaker and Dembrandt](workflows.md#visual-reference-workflows), [Brand Identity and StyleSeed](workflows.md#brand-identity-and-design-systems), Beautify GitHub README,
+Autoresearch, Impeccable, [Tastemaker and Dembrandt](workflows.md#visual-reference-workflows), [Brand Identity and StyleSeed](workflows.md#brand-identity-and-design-systems), Beautify GitHub README,
 LGTM, Git Commit Push, the six bundled Ponytail skills,
 and Bug Harvest, Autonomous Codebase Improver, Skill Folder Refactor, Unused Code
 and Test Optimizer, plus APK Get.
@@ -231,11 +231,11 @@ scope, GitHub issue authority, review gates and delivery limits. The current ups
 is `writing-for-agents`; upstream retired `writing-great-skills` without an alias.
 See [workflow and evidence requirements](workflows.md#writing-for-agents).
 
-## Unslop
+## UI audits
 
-Use `/unslop audit the checkout flow` in Pi, `/kit:unslop` in Claude Code,
-or `$kit:unslop` in Codex. The [same workflow](../skills/unslop/SKILL.md) publishes
-UI improvements as GitHub issues for Orbi. Add `read-only` for an inline preview.
+Use `/impeccable audit the checkout flow` in Pi, `/kit:impeccable` in Claude Code,
+or `$kit:impeccable` in Codex. A bare run uses the [shared UI findings handoff](../skills/shared/UI-FINDINGS.md)
+to publish UI improvements as GitHub issues for Orbi. Add `read-only` for an inline preview.
 
 ## Responsive screenshots
 
@@ -253,7 +253,7 @@ a file as evidence of a render, not of a correct layout.
 | Pi | `/responsive-screenshots https://localhost:3000; 375, 768, 1440` |
 
 See [workflow requirements](workflows.md#responsive-screenshots). Design review stays
-with `/ui-taste` and `/impeccable`.
+with `/impeccable`.
 
 ## Ask Kit
 
@@ -581,9 +581,9 @@ Local installs refer to this checkout; keep it in place. The extension registers
 ```
 
 All 13 `/autoresearch-<protocol>` commands are available. The other commands are
-`/autoresearch`, `/heurisma`, `/100x`, `/impeccable`, `/ui-taste`, `/forever-components`, `/tastemaker`,
+`/autoresearch`, `/heurisma`, `/100x`, `/impeccable`, `/forever-components`, `/tastemaker`,
 `/dembrandt`, `/genjutsu`, `/motion-graphics`, `/open-3d`, `/brand-identity`, `/styleseed`, `/ui-ux-pro-max`,
-`/procedural-drawing`, `/genart`, `/unslop`, `/beautify-github-readme`,
+`/procedural-drawing`, `/genart`, `/beautify-github-readme`,
 `/lgtm`, `/git-commit-push` (current branch and its upstream) and `/push` (deliver
 to `main`). `/git-commit-push pull` or `merge <branch>` only integrates upstream changes.
 The engineering pack is a reference, not a command; no

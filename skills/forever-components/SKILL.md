@@ -58,7 +58,7 @@ Start only when the user explicitly selects Forever.
 
 ## Boundaries
 
-- For general interface design rather than catalog reuse, use `/ui-taste`.
+- For general interface design rather than catalog reuse, use `/impeccable`.
 - Respect no-write scope: return the shortlist without staging sources or changing
   the project. Upstream styling and examples do not override project requirements.
 

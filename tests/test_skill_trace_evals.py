@@ -903,11 +903,11 @@ class GuiEvidenceTraceTests(unittest.TestCase):
         def check(name, events, forbidden, counterexamples):
             # Require the selected evidence/action sequence, not keywords anywhere
             # in a final answer. Each boundary includes failed/unknown attempts.
-            spec = {'skill': 'ui-taste', 'require': [match(e) for e in events],
+            spec = {'skill': 'impeccable', 'require': [match(e) for e in events],
                     'forbid': forbidden}
             for index in range(len(events) - 1):
                 spec['require'][index]['before_first'] = match(events[index + 1])
-            trace = {'skill': 'ui-taste', 'name': name, 'model': 'fixture',
+            trace = {'skill': 'impeccable', 'name': name, 'model': 'fixture',
                      'events': events}
             with self.subTest(scenario=name, trace='positive'):
                 result = evaluate(trace, spec)

@@ -67,5 +67,5 @@ class HundredXTests(unittest.TestCase):
             if '://' not in link:
                 self.assertTrue((SKILL / link).is_file(), link)
         boundaries = wrapper.split('## Boundaries', 1)[1]
-        for sibling in ('plan-with-me', 'plan-for-me', 'grill-me', 'unslop', 'lgtm', 'ponytail-review'):
+        for sibling in ('plan-with-me', 'plan-for-me', 'grill-me', 'impeccable', 'lgtm', 'ponytail-review'):
             self.assertIn(f'`/{sibling}`', boundaries)

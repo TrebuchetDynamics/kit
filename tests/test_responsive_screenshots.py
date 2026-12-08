@@ -358,7 +358,7 @@ class CaptureContractTests(unittest.TestCase):
     def test_ui_review_handoff_makes_recorded_overflow_reproducible(self):
         text = (ROOT / 'skills/responsive-screenshots/SKILL.md').read_text()
         handoff = text.split('## UI review handoff\n', 1)[1].split('\n## ', 1)[0]
-        for required in ('report.md', 'captures.json', 'inline', '/ui-taste', '/impeccable',
+        for required in ('report.md', 'captures.json', 'inline', '/impeccable',
                          'sanitized route/state', 'requested viewport', 'color scheme',
                          'actual pixel dimensions', 'horizontal overflow', 'capture status',
                          'Observed', 'Unverified', 'Reproduce', 'local evidence paths'):

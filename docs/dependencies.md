@@ -31,7 +31,6 @@ default and fail on explicit selection. See [Pi-Bolt installation](installation.
 | Autoresearch 2.2.2 | Vendored revision and file hashes in [UPSTREAM.json](../skills/autoresearch/UPSTREAM.json) | Reviewed updates require refreshing the pinned subtree and tests. |
 | 100x 0.1.1 | [Pinned protocol, modes and hashes](../skills/100x/UPSTREAM.json); [MIT license](../skills/100x/upstream/LICENSE) and [pstack notice](../skills/100x/upstream/NOTICE.md) retained | `/100x` needs the matching CLI on PATH. Kit bundles neither the CLI nor its installer. |
 | Forever AI Components | MIT, [pin and hashes](../skills/forever-components/UPSTREAM.json) | Discovery index, facets, agent instructions and upstream notices are bundled; selected HTML is fetched from the pin. Retrieval keeps the [license](../skills/forever-components/upstream/LICENSE) and [notice](../skills/forever-components/upstream/NOTICE.md) with the source. |
-| UI Taste 0.2.0 (Uizze) | Vendored from a pinned Uizze commit, [pin and hashes](../skills/ui-taste/UPSTREAM.json) | Plain Markdown playbooks copied unchanged under `upstream/`; the toolset adapter sets host rules; works offline. Its optional paid Uizze MCP is never configured by Toolset. |
 | Impeccable 4.8.0 | Vendored official package, [pin and hashes](../skills/impeccable/UPSTREAM.json) | All references and scripts ship with the plugin; Apache-2.0 license and notices retained. |
 | Beautify GitHub README | Vendored revision and file hashes in [UPSTREAM.json](../skills/beautify-github-readme/UPSTREAM.json) | Upstream skill byte-exact under `upstream/`; the toolset adapter sets host rules and adds a README audit that reuses the upstream SVG checks; MIT license retained. |
 | Heurisma | Vendored revision and file hashes in [UPSTREAM.json](../skills/heurisma/UPSTREAM.json) | Upstream skill byte-exact under `upstream/` (standard-library Python 3.9+); the toolset adapter sets a study folder, privacy and host gates. Optional Lean 4 proofs need an installed `lake`; MIT license retained. |
@@ -67,8 +66,7 @@ and copyright notices.
 
 - Vendored Ponytail retains its [MIT license and attribution](../skills/ponytail/upstream/LICENSE); pinned protocol bytes are unchanged behind local adapters, and its optional map helper is renamed `.cjs` for Kit's ESM package with a documented bounded-read safety fix.
 - Vendored Impeccable retains its [Apache-2.0 license](../skills/impeccable/LICENSE) and [notices](../skills/impeccable/NOTICE.md). Its official files are copied unchanged, with upstream SKILL.md stored as PROTOCOL.md behind the local Ponytail-aware adapter, and supplemental [modern-screenshot](../skills/impeccable/licenses/modern-screenshot-MIT.txt) and [platform-design-skills](../skills/impeccable/licenses/platform-design-skills-MIT.txt) MIT notices.
-- [Kit's Unslop workflow](../skills/unslop/SKILL.md) adapts [unslop by Damir Sokolovsky](https://github.com/heydamir/unslop/tree/620163eedb3529d9cd23a3994ed8d287d06f760d) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Kit publishes design work as issues instead of applying UI edits. No upstream tool is installed.
-- Vendored UI Taste retains its [Apache-2.0 license](../skills/ui-taste/upstream/LICENSE), [notice](../skills/ui-taste/upstream/NOTICE) (Impeccable 4.4.0 by Paul Bakaus and ehmo's MIT platform-design-skills) and Uizze's [modifications notice](../skills/ui-taste/upstream/MODIFICATIONS.md). Its SKILL.md is stored as PROTOCOL.md so only the toolset adapter registers; it is otherwise an unmodified copy, not an endorsement by Uizze or the Impeccable author.
+- [Kit's UI findings handoff](../skills/shared/UI-FINDINGS.md) adapts a design review order and direction brief under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the handoff itself carries the attribution. Kit publishes design work as issues instead of applying UI edits. No upstream tool is installed.
 - [Genjutsu](../skills/genjutsu/UPSTREAM.json) retains its [MIT license](../skills/genjutsu/upstream/LICENSE) and the bundled UI/UX Pro Max [MIT license](../skills/genjutsu/upstream/skills/_jutsu/ui-ux-pro-max/LICENSE-upstream.txt). [Motion Graphics Skills](../skills/motion-graphics/UPSTREAM.json) retains its [MIT license](../skills/motion-graphics/upstream/LICENSE). Pinned reference bytes remain unchanged with `SKILL.md` stored as `PROTOCOL.md`. Kit does not install upstream automation; the [timeline capture procedure](../skills/motion-graphics/references/capture.md) lists the local runtime needs.
 - Vendored Addy agent-skills retains its [MIT license and attribution](../skills/engineering/upstream/LICENSE). Two defensive examples have documented paraphrases with original/adapted hashes; other pinned protocol bytes are preserved. SKILL.md filenames become PROTOCOL.md to avoid duplicate host discovery.
 - Vendored Autoresearch retains its [MIT license and attribution](../skills/autoresearch/upstream/LICENSE).
@@ -183,18 +181,3 @@ writes upstream bytes unchanged: it reverts the two paraphrased defensive exampl
 `upstream_sha256` records. Re-apply both paraphrases and their hashes, then review
 the diff before committing; `test_engineering_vendor.py` does not catch their loss. Review newly introduced links and dependencies,
 run the full offline checks, then ship with the bundle. Installation ships that reviewed snapshot; it never fetches Addy latest.
-
-## Refresh the vendored UI Taste skill
-
-UI Taste is distributed from `https://uizze.sh` (`npx skills add https://uizze.sh
---skill ui-taste`) and is not on Uizze's `main` branch; the vendored copy comes from
-the GitHub mirror commit recorded in [UPSTREAM.json](../skills/ui-taste/UPSTREAM.json).
-To move to a newer reviewed commit, clone `https://github.com/uizze/uizze` in a
-scratch directory and, for each path from
-`git ls-tree -r --name-only REVISION skills/ui-taste`, write
-`git show REVISION:PATH` byte-for-byte under `skills/ui-taste/upstream/`, storing
-`SKILL.md` as `PROTOCOL.md`. Compare it with the current `uizze.sh` copy, review the
-diff and the toolset adapter's rules against it, then update the revision,
-`domain_check` and every hash under `files` in UPSTREAM.json and run
-`python3 -m unittest discover -s tests -p test_ui_taste_bundle.py` and the full
-offline checks. Never fetch it during install, setup or update.
