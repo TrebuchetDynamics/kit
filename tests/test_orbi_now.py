@@ -68,6 +68,10 @@ elif args[0] == 'api' and '/pulls' in ' '.join(args):
     else:
         number = int(args[args.index('-X') + 2].rsplit('/', 1)[1])
         next(p for p in state['prs'] if p['number'] == number)['body'] = fields['body']
+elif args[:2] == ['pr', 'list']:
+    print(json.dumps([p for p in state['prs'] if p.get('state', 'OPEN') == 'OPEN']))
+elif args[:2] == ['pr', 'view']:
+    print(json.dumps(next(p for p in state['prs'] if p['number'] == int(args[2]))))
 elif args[:2] == ['repo', 'view']:
     print(json.dumps({'defaultBranchRef': {'name': 'main'}}))
 else:
@@ -96,6 +100,8 @@ elif args[0] == 'fetch':
     pass
 elif args[:2] == ['rev-list', '--count']:
     print(state.get('ahead', '2'))
+elif args[:2] == ['merge-base', '--is-ancestor']:
+    sys.exit(0 if state.get('contains', True) else 1)
 else:
     sys.exit(f'unexpected git {args}')
 '''
@@ -139,7 +145,7 @@ class HeldLabelTests(unittest.TestCase):
                     self.assertIn(label, now.ineligible(issue))
 
 
-class OrbiNowTests(unittest.TestCase):
+class OrbiNowHarness(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
@@ -192,6 +198,8 @@ class OrbiNowTests(unittest.TestCase):
     def writes(self):
         return [c for c in self.state()['calls'] if c[:2] in (['issue', 'edit'], ['issue', 'comment'])]
 
+
+class OrbiNowTests(OrbiNowHarness):
     def test_pick_follows_orbi_order_and_skips_held_work(self):
         code, doc = self.run_helper('pick')
         self.assertEqual((code, doc['status'], doc['issue']), (0, 'ready', 5))  # p0 first
@@ -526,6 +534,135 @@ class OrbiNowTests(unittest.TestCase):
         self.assertEqual(self.labels(1), {'ai-ready'})
         comment = next(i for i in self.state()['issues'] if i['number'] == 1)['comments'][-1]['body']
         self.assertIn('Orbi continues from that branch', comment)
+
+    def test_pick_reports_the_unblock_and_repair_passes_when_the_queue_is_empty(self):
+        state = self.state()
+        state['issues'] = []
+        self.write(state)
+        code, doc = self.run_helper('pick')
+        self.assertEqual((code, doc['status']), (0, 'empty'))
+        self.assertIn('unblock pass', doc['next_action'])
+        self.assertIn('pick-pr', doc['next_action'])
+
+
+RED = [{'name': 'tests', 'conclusion': 'FAILURE'}]
+GREEN = [{'name': 'tests', 'conclusion': 'SUCCESS'}]
+
+
+def delivery_pr(number, issue_number, checks=GREEN, mergeable='MERGEABLE', created='2026-01-01T00:00:00Z',
+                head=None):
+    return {'number': number, 'title': f'PR {number}', 'url': f'https://github.com/{REPO}/pull/{number}',
+            'state': 'OPEN', 'isDraft': False, 'headRefName': head or BRANCH.format(issue_number),
+            'mergeable': mergeable, 'statusCheckRollup': checks, 'createdAt': created, 'body': ''}
+
+
+class OrbiNowRepairTests(OrbiNowHarness):
+    """`pick-pr`, `claim-pr`, `publish-pr` and `release-pr`: repair a stalled Orbi PR."""
+
+    def setUp(self):
+        super().setUp()
+        base_red = ('<!-- orbi:failure:v1 {} -->\n<!-- orbi:base-ci-red:v1 '
+                    '{"schema":1,"state":"waiting","base_branch":"main"} -->')
+        self.write({'issues': [
+            issue(11, ['ai-pr-opened'], '2026-01-01T00:00:00Z'),
+            issue(12, ['ai-pr-opened'], '2026-01-01T00:00:00Z'),
+            issue(13, ['ai-fix-needed'], '2026-01-01T00:00:00Z'),
+            issue(14, ['ai-blocked'], '2026-01-01T00:00:00Z'),
+            issue(15, ['ai-awaiting-merge', 'ai-fix-needed'], '2026-01-01T00:00:00Z'),
+            issue(16, ['ai-blocked'], '2026-01-01T00:00:00Z',
+                  comments=[{'body': base_red, 'createdAt': '2026-01-02T00:00:00Z'}]),
+            issue(17, ['ai-fix-needed', 'ai-in-progress'], '2026-01-01T00:00:00Z'),
+        ], 'prs': [
+            delivery_pr(21, 11),                  # Orbi reviews it, nothing red
+            delivery_pr(22, 12, checks=RED),      # red checks
+            delivery_pr(23, 13, mergeable='CONFLICTING', created='2026-01-02T00:00:00Z'),
+            delivery_pr(24, 14, created='2026-01-03T00:00:00Z'),
+            delivery_pr(25, 15),
+            delivery_pr(26, 16),
+            delivery_pr(27, 17),
+            delivery_pr(28, 13, head='feature/by-hand'),  # not an Orbi delivery branch
+        ], 'branches': [], 'calls': [], 'head': 'orbi-now-14'})
+
+    def test_pick_pr_takes_blocked_then_fix_needed_then_red_prs_and_says_why_it_skips(self):
+        code, doc = self.run_helper('pick-pr')
+        self.assertEqual((code, doc['status'], doc['pr'], doc['issue']), (0, 'ready', 24, 14))
+        skipped = {s['pr']: s['reason'] for s in doc['skipped']}
+        self.assertIn('nothing is red', skipped[21])
+        self.assertIn('ai-awaiting-merge', skipped[25])
+        self.assertIn('red base', skipped[26])
+        self.assertIn('ai-in-progress', skipped[27])
+        self.assertNotIn(28, skipped)
+        code, doc = self.run_helper('pick-pr', '--skip', '24')
+        self.assertEqual((doc['pr'], doc['reason']), (23, 'ai-fix-needed; merge conflict'))
+        code, doc = self.run_helper('pick-pr', '--skip', '24,23')
+        self.assertEqual((doc['pr'], doc['reason']), (22, 'ai-pr-opened; failing tests'))
+        self.assertEqual(self.writes(), [])
+
+    def test_claim_pr_holds_the_issue_from_every_orbi_scan_and_records_its_labels(self):
+        code, doc = self.run_helper('claim-pr', f'https://github.com/{REPO}/pull/23/files')
+        self.assertEqual((code, doc['status'], doc['issue'], doc['prior_labels']),
+                         (0, 'claimed', 13, ['ai-fix-needed']), doc)
+        self.assertEqual(self.labels(13), {'ai-in-progress', 'ai-blocked'})
+        self.assertIn('orbi-now-13', doc['next_action'])
+        comment = next(i for i in self.state()['issues'] if i['number'] == 13)['comments'][-1]['body']
+        self.assertIn('<!-- kit:orbi-now pr-claimed -->', comment)
+        self.assertIn('prior-labels=ai-fix-needed', comment)
+
+    def test_claim_pr_refuses_held_green_or_foreign_prs_without_writes(self):
+        for pr, text in (('21', 'nothing is red'), ('25', 'ai-awaiting-merge'), ('26', 'red base'),
+                         ('27', 'ai-in-progress'), ('28', 'not on an Orbi delivery branch')):
+            with self.subTest(pr=pr):
+                code, doc = self.run_helper('claim-pr', pr)
+                self.assertEqual((code, doc['status']), (2, 'refused'))
+                self.assertIn(text, doc['error'])
+        self.assertEqual(self.writes(), [])
+        code, doc = self.run_helper('claim-pr', '--named', '21')  # the user named it
+        self.assertEqual((code, doc['status']), (0, 'claimed'), doc)
+
+    def test_publish_pr_fast_forwards_the_pr_branch_and_hands_it_back_for_review(self):
+        self.run_helper('claim-pr', '24')
+        note = Path(self.tmp.name) / 'note.md'
+        note.write_text('Fixed the failing test.')
+        state = self.state()
+        state['contains'] = False
+        self.write(state)
+        code, doc = self.run_helper('publish-pr', '14', '--body-file', str(note))
+        self.assertEqual((code, doc['status']), (2, 'refused'))
+        self.assertIn('does not contain', doc['error'])
+        self.assertNotIn('pushed', self.state())
+        state = self.state()
+        state['contains'] = True
+        self.write(state)
+        code, doc = self.run_helper('publish-pr', '14', '--body-file', str(note))
+        self.assertEqual((code, doc['status']), (0, 'handed_off'), doc)
+        self.assertEqual(self.state()['pushed'], [f'HEAD:refs/heads/{BRANCH.format(14)}'])
+        self.assertEqual(self.labels(14), {'ai-fix-needed'})
+        comment = next(i for i in self.state()['issues'] if i['number'] == 14)['comments'][-1]['body']
+        self.assertIn('pr-handed-off', comment)
+        self.assertIn('Fixed the failing test.', comment)
+
+    def test_release_pr_restores_the_labels_the_pr_had(self):
+        self.run_helper('claim-pr', '24')
+        self.run_helper('claim-pr', '22')
+        for number, labels in ((14, {'ai-blocked'}), (12, {'ai-pr-opened'})):
+            code, doc = self.run_helper('release-pr', str(number))
+            self.assertEqual((code, doc['status']), (0, 'released'), doc)
+            self.assertEqual(self.labels(number), labels)
+
+    def test_issue_and_pr_claims_are_not_interchangeable(self):
+        self.run_helper('claim-pr', '24')
+        for action in ('handoff', 'release'):
+            code, doc = self.run_helper(action, '14')
+            self.assertEqual((code, doc['status']), (2, 'refused'))
+        self.assertEqual(self.labels(14), {'ai-in-progress', 'ai-blocked'})
+        self.run_helper('release-pr', '14')
+        state = self.state()
+        state['issues'].append(issue(30, ['ai-ready'], '2026-01-01T00:00:00Z'))
+        self.write(state)
+        self.run_helper('claim', '30')
+        code, doc = self.run_helper('release-pr', '30')
+        self.assertEqual((code, doc['status']), (2, 'refused'))
+        self.assertIn('no `/orbi now` PR claim', doc['error'])
 
 
 if __name__ == '__main__':

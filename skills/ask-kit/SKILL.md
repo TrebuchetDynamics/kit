@@ -56,6 +56,7 @@ not ask for.
 | A runner is stalled or waiting and needs autonomous repair | `/unblock` |
 | One repository's Orbi deployment needs setup, start, update, status, stop or help | `/orbi` |
 | Deliver ready issues from this session, the way Orbi would | `/orbi now` |
+| Fix a stalled Orbi PR (red checks, conflict, `ai-fix-needed`) from this session | `/orbi now fix #P` |
 | Explicitly refresh upstream Kit source and rerun the suite installer | `/update-kit` |
 | Docs or task records drifted | `/docs-sync` |
 | A question needs measured evidence | `/autoresearch` |

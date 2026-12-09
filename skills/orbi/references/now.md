@@ -9,6 +9,12 @@ fixes and merge under the normal gates. The session never reviews or merges its
 own PR, and it implements one issue at a time (at most two claims, see below), so
 Orbi stays free to take the others.
 
+When no issue is ready, the session does not stop. It runs an
+[unblock pass](#unblock-pass) to make held work ready, and a
+[repair pass](#repair-pass) that fixes stalled Orbi PRs (red checks, merge
+conflicts, `ai-fix-needed` or `ai-blocked`) and hands each one back to Orbi's
+review loop.
+
 The [helper](../scripts/orbi_now.py) does the GitHub steps the same way every
 time. It uses Orbi's own labels and branch name, so Orbi does not start a second
 implementation:
@@ -22,13 +28,15 @@ implementation:
 
 | Public skill arguments | Meaning |
 | --- | --- |
-| `now` | Work through the ready queue in Orbi's order (`p0`, then `bug`, then the rest, oldest first) until no issue can be claimed. |
-| `now --max N` | Stop after N issues are handed off or released. |
+| `now` | Work through the ready queue in Orbi's order (`p0`, then `bug`, then the rest, oldest first). When it is empty, run the unblock pass and the repair pass, then pick again, until none of the three has work. |
+| `now --max N` | Stop after N issues or PRs are handed off or released. |
 | `now #N` | Do only issue N. |
-| `now --dry-run` | Run only `pick` and show the next issue; change nothing. |
+| `now fix #P` or `now fix <PR link>` | Repair only PR P (the [repair pass](#repair-pass) for one PR). |
+| `now --no-repair` | Work only the ready queue, as before: no unblock or repair pass. |
+| `now --dry-run` | Run only `pick` and `pick-pr` and show what comes next; change nothing. |
 
-A read-only, no-write or no-push restriction allows only `pick`. The user can
-stop the loop at any time; finish or release the current issue first.
+A read-only, no-write or no-push restriction allows only `pick` and `pick-pr`. The
+user can stop the loop at any time; finish or release the current issue or PR first.
 
 ## Steps
 
@@ -45,7 +53,8 @@ Repeat steps 1–6 for one issue at a time. Keep a list of the issues this run
 released and pass it to `pick --skip`.
 
 1. **Pick.** Without `#N`, run `pick --skip <released>`. If the status is
-   `empty`, the loop is done: go to the receipt.
+   `empty`, run the [unblock pass](#unblock-pass) and the
+   [repair pass](#repair-pass); with `--no-repair`, go to the receipt.
 2. **Claim.** Run `claim N`. On `refused` or `conflict`, note `error` (or
    `next_action`), add N to the skip list and go back to step 1; with `#N`, the run
    ends there: report it. A `conflict` issue is Orbi's: never release or hand it
@@ -84,8 +93,9 @@ session works. Before you start a full test run, repair a PR or rebuild on a new
 base, re-read the issue's labels and open PRs (`gh issue view N --json labels,state`
 and `gh pr list --head <delivery-branch> --state all`). If the issue is closed,
 labelled `ai-merged`, or has an Orbi-opened PR you did not hand off, stop: the work
-is Orbi's. Drop the local change, push nothing and report it. Never repair or
-rebase a PR the session did not publish; Orbi's own review loop repairs it.
+is Orbi's. Drop the local change, push nothing and report it. Repair a PR the
+session did not publish only after `claim-pr` holds it (see the
+[repair pass](#repair-pass)), and never rebase or force-push it.
 
 **Respect machine load.** Orbi workers share the host. Before a full local suite,
 read `/proc/loadavg`; if the 1-minute load exceeds the CPU count (`nproc`), run only
@@ -93,6 +103,59 @@ the tests the change can affect, and never keep two suite runs going at once. St
 run whose result is no longer needed instead of letting it finish.
 
 `handoff N` does step 5's last part alone, for a PR you opened by hand.
+
+### Unblock pass
+
+Run it once each time `pick` comes back `empty`. Follow [`/unblock`](../../unblock/SKILL.md)
+for this repository only, with its act-by-default rules: answer `ai-planning` and
+Orbi questions, finish or requeue the open blocker issues, triage untriaged
+issues and requeue `ai-blocked` work whose cause is fixed. Two limits apply here:
+
+- An `ai-blocked` issue whose fix is a change to its open PR goes to the repair
+  pass; do not requeue it by hand.
+- Owner-only gates stay with the owner: collect them for the receipt and keep
+  going.
+
+Then run `pick` again. If the pass made an issue ready, go back to step 2.
+
+### Repair pass
+
+Run it after the unblock pass, or for one PR with `now fix #P`. Repeat for one PR
+at a time and keep a list of PRs this run released, for `pick-pr --skip`.
+
+1. **Pick.** Run `pick-pr --skip <released PRs>`. It returns the oldest open PR
+   on an Orbi delivery branch whose issue Orbi stopped: `ai-blocked` first, then
+   `ai-fix-needed`, then `ai-pr-opened` with failing checks or a merge conflict.
+   It skips PRs that Orbi is still reviewing with nothing red, `ai-awaiting-merge`,
+   human review, `ai-in-progress`, a worker start in the last 30 minutes, and a
+   block on a red base that Orbi re-checks itself (fix the base issue instead).
+   If it returns `empty`, the pass is done.
+2. **Claim.** Run `claim-pr P` (add `--named` when the user named the PR, so a
+   review finding on a green PR can be fixed). The claim adds `ai-in-progress`
+   and `ai-blocked` and records the issue's earlier labels: every Orbi scan
+   (ready, restart and opened-PR resume) skips `ai-blocked`, so no worker takes
+   the PR while the session works. On `refused` or `conflict`, add P to the skip
+   list and go back to step 1.
+3. **Repair.** Create a worktree on a local branch `orbi-now-N` (N is the issue)
+   from the PR head: `git fetch origin <branch> && git switch -C orbi-now-N origin/<branch>`.
+   Read the failing checks' logs, the conflict, or the latest review and failure
+   comments, and fix the cause inside the issue's Scope. Resolve a conflict with
+   `git merge origin/<base>`, not a rebase. Each fix of behavior gets a test that
+   goes red before and green after; then run the failing checks and the affected
+   tests locally. On a cause outside the PR, such as a red base, credentials or
+   an owner decision, release it (step 5).
+4. **Publish.** Commit, write a short repair note (cause, change, each check with
+   its result) to a file, then run `publish-pr N --body-file FILE` from the
+   worktree. It pushes only a fast-forward of the PR head, with hooks on, then
+   replaces `ai-in-progress` and `ai-blocked` with `ai-fix-needed` and posts the
+   note. Orbi's review loop then reviews and merges the PR. Done when its status
+   is `handed_off`.
+5. **Release.** To stop without a repair, run `release-pr N`: it puts the
+   issue's earlier labels back. Add P to the skip list.
+
+After step 4 or 5, go back to step 1 unless the run was `now fix #P` or reached
+`--max`. When the repair pass is empty, run `pick` once more; the loop stops when
+`pick`, the unblock pass and `pick-pr` all find no work.
 
 ## Known failures
 
@@ -107,11 +170,13 @@ run whose result is no longer needed instead of letting it finish.
 
 ## Receipt
 
-Report one row per issue: the issue, PR link, checks with results, and the
-helper's final status (`handed_off`, `released`, `conflict` or `refused`), then why the loop
-stopped: empty queue, `--max` reached, or the user stopped it. A handoff is not
-a delivery. An issue is done when Orbi merges its PR; `/orbi status` shows the
-pickup.
+Report one row per issue or repaired PR: the issue, PR link, what was done
+(delivered, repaired, or unblocked and why), checks with results, and the
+helper's final status (`handed_off`, `released`, `conflict` or `refused`). Then
+list the owner-only gates the unblock pass found, each with its exact action,
+and say why the loop stopped: no ready issue, unblock work or stalled PR left,
+`--max` reached, or the user stopped it. A handoff is not a delivery. An issue
+is done when Orbi merges its PR; `/orbi status` shows the pickup.
 
 After Orbi merges a handed-off PR, remove that issue's worktree and its local
 `orbi-now-N` branch (`git worktree remove PATH`, then `git branch -D orbi-now-N`);
@@ -120,18 +185,25 @@ merged state, not the branch. Never merge `orbi-now-N` into the base yourself.
 
 If the session stops between claim and handoff, the issue stays
 `ai-in-progress` with the claim comment. Run `release N`, or replace
-`ai-in-progress` with `ai-ready` by hand, to give it back to Orbi.
+`ai-in-progress` with `ai-ready` by hand, to give it back to Orbi. A PR claim
+left open keeps `ai-in-progress` and `ai-blocked`: run `release-pr N`, or put
+back the labels its claim comment names.
 
 ## Boundaries
 
 - One writer per issue: claim only an unowned `ai-ready` issue with no open
   native blocker, no delivery branch and no hold label (`ai-blocked`, `ai-epic`,
   `ai-planning` and the other delivery states).
-- The session writes only its delivery: the `orbi-now-N` branch, its push to the
-  delivery branch, and one PR per issue. Orbi reviews, approves and merges it.
+- One writer per PR: repair only a PR that `claim-pr` holds for this session,
+  push only fast-forwards to its branch, and never review, approve or merge it.
+- The session writes only its delivery and repairs: the `orbi-now-N` branch, its
+  push to the delivery branch, one PR per issue, and the label and comment
+  changes the helper and the unblock pass make. Orbi reviews, approves and
+  merges every PR.
 - Scheduling, units and deployments stay as they are: `now` is not `start` or
   `update`. Release, content-only and ops tasks stay with Orbi.
 
-**Done when:** the loop stopped for a stated reason (empty queue, `--max`, the
-user, or one `#N`) and every issue this run claimed is `handed_off`, `released`
-or `conflict` (left to Orbi), with its PR link and checks in the receipt.
+**Done when:** the loop stopped for a stated reason (no work left in the queue,
+the unblock pass or the repair pass, `--max`, the user, or one `#N` or `fix #P`)
+and every issue or PR this run claimed is `handed_off`, `released` or `conflict`
+(left to Orbi), with its PR link and checks in the receipt.

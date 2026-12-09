@@ -280,7 +280,7 @@ Usa `/orbi` en Pi, `/kit:orbi` en Claude Code o `$kit:orbi` en Codex.
 | `/orbi setup` | Prepara un despliegue para este repositorio y lo inicia. |
 | `/orbi update` | Actualiza el despliegue a la versión más reciente de Orbi y lo inicia. |
 | `/orbi stop` | Detiene la planificación y los workers en ejecución. |
-| `/orbi now` | Esta sesión trabaja los issues listos uno por uno y entrega cada PR a Orbi para la revisión y el merge. `--max N` pone un límite; `#N` hace un solo issue. |
+| `/orbi now` | Esta sesión trabaja los issues listos uno por uno y entrega cada PR a Orbi para la revisión y el merge. Si no hay ninguno listo, desbloquea los issues retenidos y repara los PR de Orbi atascados. `--max N` pone un límite; `#N` hace un solo issue; `fix #P` repara un solo PR. |
 | `/orbi help` | Lista cada acción y sus límites. No cambia nada. |
 
 Cada acción, opción y camino de recuperación está en

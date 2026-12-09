@@ -285,7 +285,7 @@ Use `/orbi` in Pi, `/kit:orbi` in Claude Code or `$kit:orbi` in Codex.
 | `/orbi setup` | Prepares a deployment for this repository and starts it. |
 | `/orbi update` | Updates the deployment to the newest Orbi release and starts it. |
 | `/orbi stop` | Stops scheduling and running workers. |
-| `/orbi now` | This session works through the ready issues one by one, and hands each PR to Orbi for review and merge. `--max N` sets a limit; `#N` does one issue. |
+| `/orbi now` | This session works through the ready issues one by one, and hands each PR to Orbi for review and merge. When none is ready, it unblocks held issues and repairs stalled Orbi PRs. `--max N` sets a limit; `#N` does one issue; `fix #P` repairs one PR. |
 | `/orbi help` | Lists every action and its limits. Changes nothing. |
 
 Every action, flag and recovery path is in [using Orbi](docs/github-native.md#using-orbi)

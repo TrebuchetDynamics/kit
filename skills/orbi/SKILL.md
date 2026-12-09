@@ -10,7 +10,7 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
 [shared communication rules](../shared/COMMUNICATION.md) within this workflow's
 scope. The [GitHub-native contract](../../docs/github-native.md) owns delivery gates.
 
-**Route first.** `/orbi now [#N] [--max N]` is session delivery: follow
+**Route first.** `/orbi now [#N | fix #P] [--max N]` is session delivery: follow
 [now.md](references/now.md) and skip the rest of this file. Every other action is a
 lifecycle action run through `scripts/orbi_control.py`.
 

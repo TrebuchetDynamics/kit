@@ -8,6 +8,16 @@ Source commits, installation and live qualification are distinct; removing histo
 
 ## Unreleased
 
+- **`/orbi now` keeps working when no issue is ready.** It runs an unblock pass
+  (the `/unblock` rules for the current repository), then a repair pass that
+  fixes stalled Orbi PRs: `ai-blocked`, `ai-fix-needed`, or `ai-pr-opened` with
+  red checks or a merge conflict. The new helper actions `pick-pr`, `claim-pr`,
+  `publish-pr` and `release-pr` hold the PR's issue with `ai-blocked` and
+  `ai-in-progress` while the session works, push only fast-forwards, and hand
+  the PR back with `ai-fix-needed` so Orbi reviews and merges it.
+  `/orbi now fix #P` repairs one named PR; `--no-repair` keeps the old
+  queue-only loop.
+
 - **`/tastemaker`, `/styleseed` and `/dembrandt` are removed.** Reference-image
   study and UI critique go to `/impeccable`; design-system and token work goes to
   `/ui-ux-pro-max`. Measuring a live site's design tokens (`/dembrandt extract`)
