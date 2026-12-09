@@ -2735,6 +2735,59 @@ Path.stat = stat
         self.assertEqual(state.read_bytes(), original)
         self.assertEqual(self.calls('orbi sync-engine-source'), [])
 
+    def add_insights_units(self, slug='working', manager='--system', command='insights', service_type='oneshot',
+                           timer_active=True):
+        """Orbi 0.7.87's weekly `orbi insights` oneshot and its timer, as the engine renders them."""
+        state = self.home / 'fleet.json'
+        states = json.loads(state.read_text())
+        deploy, bootstrap = self.home / slug, self.home / '.local/bin/orbi'
+        config = deploy / 'orbi.toml'
+        service, timer = f'{slug}-insights@1.service', f'{slug}-insights@1.timer'
+        fragment = deploy / 'units' / service
+        fragment.write_text(f'[Service]\nType={service_type}\nWorkingDirectory={deploy}\n'
+                            f'Environment="ORBI_CONFIG={config}"\nExecStart={bootstrap} {command}\n')
+        timer_fragment = deploy / 'units' / timer
+        timer_fragment.write_text(f'[Timer]\nUnit={service}\n[Install]\nWantedBy=timers.target\n')
+        for path in (fragment, timer_fragment):
+            path.chmod(0o644)
+        base = dict(LoadState='loaded', NeedDaemonReload='no', DynamicUser='no', Result='success',
+                    ExecMainStatus='0', ExecMainStartTimestampMonotonic='1', ConditionResult='yes',
+                    CanStart='yes', CanStop='yes', KillMode='control-group', SendSIGKILL='yes',
+                    User=str(os.getuid()) if manager == '--system' else '')
+        states[manager][service] = dict(base, Id=service, Names=service, FragmentPath=str(fragment),
+            WorkingDirectory=str(deploy), ActiveState='inactive', SubState='dead', Type=service_type,
+            Environment=f'ORBI_CONFIG={config}',
+            ExecStart=f'{{ path={bootstrap} ; argv[]={bootstrap} {command} ; }}',
+            Unit='', Triggers='', TriggeredBy=timer, UnitFileState='static')
+        states[manager][timer] = dict(base, Id=timer, Names=timer, FragmentPath=str(timer_fragment),
+            WorkingDirectory='', ActiveState='active' if timer_active else 'inactive',
+            SubState='waiting' if timer_active else 'dead', Type='', ExecStart='', Unit=service,
+            Triggers=service, TriggeredBy='', UnitFileState='enabled' if timer_active else 'disabled')
+        state.write_text(json.dumps(states))
+        return service, timer
+
+    def test_orbi_updates_a_deployment_with_the_engine_insights_timer(self):
+        self.orbi_fleet_fixture()
+        _, timer = self.add_insights_units()
+        result = self.install('--only', 'orbi')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn('command is unverified', result.stdout)
+        calls = self.calls()
+        self.assertIn(f'systemctl --system --no-ask-password stop {timer}', calls)
+        self.assertIn(f'systemctl --system --no-ask-password start {timer}', calls)
+
+    def test_orbi_still_holds_for_other_orbi_subcommands_or_a_non_oneshot_insights_unit(self):
+        for command, service_type in (('setup', 'oneshot'), ('insights --dry-run', 'oneshot'),
+                                      ('insights', 'simple')):
+            with self.subTest(command=command, service_type=service_type):
+                self.orbi_fleet_fixture()
+                service, _ = self.add_insights_units(command=command, service_type=service_type)
+                original = (self.home / 'fleet.json').read_bytes()
+                result = self.install('--only', 'orbi')
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f'{service}: effective worker/exporter command is unverified', result.stdout)
+                self.assertEqual((self.home / 'fleet.json').read_bytes(), original)
+
     def test_orbi_holds_for_an_unparsable_candidate_without_leaking_its_contents(self):
         receipt, state, _ = self.orbi_fleet_fixture()
         original = state.read_bytes()

@@ -5287,6 +5287,10 @@ FLEET_CANDIDATE_PROPS = ('ExecStart', 'ExecStartPre', 'Environment', 'Environmen
                          'UnsetEnvironment', 'WorkingDirectory', 'FragmentPath', 'DropInPaths')
 
 
+# The one Orbi subcommand an engine-rendered unit runs on a timer (Orbi 0.7.87+).
+FLEET_SCHEDULED_SUBCOMMAND = ('insights',)
+
+
 def fleet_candidate(values):
     """Only units the manager reports with Orbi evidence get strict fragment checks."""
     return any('orbi' in values.get(prop, '').lower() for prop in FLEET_CANDIDATE_PROPS)
@@ -5307,7 +5311,11 @@ def fleet_service(ctx, manager, name, values, fragments):
                 and Path(argv[1]) == cwd / '3rd/monitoring/prometheus/orbi-exporter.py')
     if not (exporter or command['orbi'] or any(item['orbi'] or item['referenced'] for _, item in fragments)):
         return None  # A similar basename without Orbi evidence is not ownership.
-    if (not (command['runner'] or exporter) or any(
+    # Orbi's own weekly `orbi insights` oneshot (engine template orbi-insights@.service):
+    # not a worker, but the fleet stops and restores its timer like a worker's.
+    insights = (command['orbi'] and argv[1:] == list(FLEET_SCHEDULED_SUBCOMMAND)
+                and values.get('Type') == 'oneshot')
+    if (not (command['runner'] or exporter or insights) or any(
             re.search(r'^\s*ExecStart\s*=\s*[-:@]*[+!]', systemd_logical_lines(bounded_text(path)), re.M)
             for path, _ in fragments)):
         fleet_refuse(f'{label}: effective worker/exporter command is unverified; refusing Orbi subcommands')

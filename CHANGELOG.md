@@ -8,6 +8,13 @@ Source commits, installation and live qualification are distinct; removing histo
 
 ## Unreleased
 
+- **The installer's Orbi refresh accepts Orbi's weekly insights unit.** Orbi
+  0.7.87 adds an `orbi insights` oneshot service and timer to each deployment.
+  The fleet check refused it as an unverified worker command and held every
+  deployment. It now accepts exactly the engine-rendered `orbi insights` oneshot,
+  stops and restores its timer with the deployment, and still refuses any other
+  Orbi subcommand.
+
 - **`/orbi now` keeps working when no issue is ready.** It runs an unblock pass
   (the `/unblock` rules for the current repository), then a repair pass that
   fixes stalled Orbi PRs: `ai-blocked`, `ai-fix-needed`, or `ai-pr-opened` with
