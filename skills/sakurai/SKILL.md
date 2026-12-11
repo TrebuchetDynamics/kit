@@ -1,6 +1,6 @@
 ---
 name: sakurai
-description: "Find Sakurai's game-design guidance upstream."
+description: "Review a game with Sakurai's guidance upstream."
 license: MIT
 ---
 
@@ -17,16 +17,79 @@ unresolved requested commit. External links below follow upstream `main`, not a
 verified vendored snapshot. Reading them requires network access or a user-provided
 copy that the user is authorized to share.
 
-## Read the guidance
+## 1. Intake
 
-1. Open the original Japanese [upstream skill](https://github.com/kociden/sakurai-skill/blob/main/skills/sakurai/SKILL.md)
-   for game-production principles and its review procedures. Keep its wording unchanged.
-2. Follow its [14 category references](https://github.com/kociden/sakurai-skill/tree/main/skills/sakurai/references)
-   for the concrete numbers, procedures and work examples relevant to the request.
-   Load only the needed categories. Do not install upstream tools or examples.
-3. Report the sources actually read, relevant guidance and its limits. If a fetch
-   fails, report the concrete error and URL. Retry when online or ask for an
-   authorized local copy; do not invent missing guidance.
+Find these facts in the request and the supplied material before you read upstream:
+
+- **Material:** source code, a build or gameplay video, screenshots, a design
+  document, playtest notes or only a description. Read all supplied material.
+- **Context:** genre, platform and input method, target player and production
+  stage (concept, prototype, production, polish or release).
+- **Problem:** the symptom in the user's words, for example "the jump feels floaty".
+
+Ask at most one short question, and only if the answer changes which categories
+apply. Otherwise state your assumptions and continue.
+
+## 2. Select the categories
+
+Use this Kit-owned map to select one primary category and at most two supporting
+categories. Each file is in the
+[upstream category references](https://github.com/kociden/sakurai-skill/tree/main/skills/sakurai/references).
+For a broad audit, select up to five.
+
+| Symptom or question | Primary file | Supporting files |
+| --- | --- | --- |
+| Controls feel slow, heavy, floaty or imprecise | `specs.md` | `motion.md`, `effects.md` |
+| Hits or attacks feel weak, no impact | `effects.md` | `specs.md`, `motion.md` |
+| Animation looks stiff, soft or hard to read | `motion.md` | `graphics.md` |
+| Too hard, too easy, unfair, slow retry | `gameplay.md` | `planning.md` |
+| No reason to continue, weak rewards, balance, randomness | `gameplay.md` | `planning.md` |
+| Players leave early, slow start, tutorial, story, pacing | `planning.md` | `ui.md` |
+| Concept feels like a copy or has no clear hook | `mindset.md` | `concepts.md`, `gameplay.md` |
+| The screen is hard to read, scale, art direction | `graphics.md` | `effects.md`, `ui.md` |
+| Menus, HUD, text size, skips, key config, accessibility | `ui.md` | `planning.md` |
+| Sound effects, music or ambience | `sound.md` | `effects.md` |
+| Tuning workflow, parameters, debug tools | `tech.md` | `team.md` |
+| Team decisions, communication, specifications, proposals | `team.md` | `mindset.md` |
+| Trailer, store page, demo or announcements | `pr.md` | `mindset.md` |
+| Case studies from Sakurai's own games | `concepts.md` | |
+
+`misc.md` holds topics outside these categories. Read it only when no row fits.
+The map is Kit's own routing aid. It is not upstream content.
+
+## 3. Read the guidance
+
+1. Open the original Japanese [upstream skill](https://github.com/kociden/sakurai-skill/blob/main/skills/sakurai/SKILL.md).
+   It gives the core principles in short form.
+2. Read only the selected category files. They give the concrete numbers,
+   procedures and work examples. Do not install upstream tools or examples.
+3. If a fetch fails, report the concrete error and URL. Retry when online or ask
+   for an authorized local copy. Do not invent missing guidance.
+
+## 4. Review the game
+
+Compare the guidance with the user's material. Write each finding with:
+
+- **Evidence label:** **Observed** (in the material), **Inferred** (follows from
+  the described rules or code) or **Assumed** (depends on a stated assumption).
+- **What you found:** name the file, screen, rule or playtest note.
+- **Guidance:** the upstream file and the point it makes, in your own words.
+- **Priority:** **P1** breaks the core promise or blocks progress; **P2**
+  noticeably weakens feel, clarity or motivation; **P3** is polish.
+- **Smallest change** and **how to check it**, for example a frame count,
+  a timing measurement or a playtest question.
+
+Give three to six strong findings, P1 first. Do not apply every principle to every
+game. Keep observations apart from interpretations. Never attribute your own
+conclusion to Sakurai. Do not invent playtest results, metrics or quotes.
+Accessibility, safety and platform requirements take priority over a design
+heuristic.
+
+## Language
+
+Write the review in the user's language. Upstream text is Japanese. Explain the
+guidance in your own words. Keep a short Japanese term when it is the key idea,
+and give its meaning. Mark any translation as your translation.
 
 ## Attribution and reliability
 
@@ -45,5 +108,6 @@ specific claim.
 - Not a game implementation or delivery workflow; use `/plan-for-me` to plan work.
 - Not an offline reference pack or permission to redistribute upstream content.
 
-**Done when:** the relevant upstream sources and limits are reported, or the
-access failure and safe next action are explicit.
+**Done when:** the review lists the categories and sources actually read, and gives
+prioritized findings with evidence labels, a smallest change and a check for each.
+If upstream could not be read, the access failure and safe next action are explicit.

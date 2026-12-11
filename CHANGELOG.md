@@ -8,6 +8,14 @@ Source commits, installation and live qualification are distinct; removing histo
 
 ## Unreleased
 
+- **`/sakurai` reviews a game instead of only listing sources.** A Kit-owned map
+  sends each symptom (for example floaty controls, weak hits, players who quit
+  early) to one primary and at most two supporting upstream category files. The
+  review gives three to six findings, each with an Observed, Inferred or Assumed
+  label, a P1–P3 priority, the smallest change and a check. It answers in the
+  user's language and marks translations. `/ask-kit` routes these symptoms to
+  `/sakurai`. Kit still bundles no upstream text.
+
 - **The installer's Orbi refresh accepts Orbi's weekly insights unit.** Orbi
   0.7.87 adds an `orbi insights` oneshot service and timer to each deployment.
   The fleet check refused it as an unverified worker command and held every

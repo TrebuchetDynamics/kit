@@ -1,11 +1,15 @@
 """Pointer-only licensing boundary and real offline skills installation, not model proof."""
 import json
+import re
 from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / 'skills/sakurai'
 REPOSITORY = 'https://github.com/kociden/sakurai-skill'
+UPSTREAM_CATEGORIES = {f'{name}.md' for name in (
+    'concepts', 'effects', 'gameplay', 'graphics', 'mindset', 'misc', 'motion',
+    'planning', 'pr', 'sound', 'specs', 'team', 'tech', 'ui')}
 
 
 class SakuraiTests(unittest.TestCase):
@@ -34,6 +38,32 @@ class SakuraiTests(unittest.TestCase):
         standard = (ROOT / 'docs/skill-standard.md').read_text()
         self.assertIn('sakurai', standard)
         self.assertIn('pointer-only', standard)
+
+    def test_symptom_map_routes_to_every_upstream_category(self):
+        skill = (PACK / 'SKILL.md').read_text()
+        map_rows = skill.split('## 2. Select the categories', 1)[1].split('## 3.', 1)[0]
+        routed = set(re.findall(r'`([a-z]+\.md)`', map_rows))
+        self.assertEqual(routed, UPSTREAM_CATEGORIES)
+        self.assertIn('not upstream content', map_rows)
+
+    def test_review_contract_labels_evidence_and_prioritizes(self):
+        skill = (PACK / 'SKILL.md').read_text()
+        for term in ('**Observed**', '**Inferred**', '**Assumed**', '**P1**', '**P2**', '**P3**',
+                     '**Smallest change**', '**how to check it**',
+                     'Never attribute your own\nconclusion to Sakurai', "user's language",
+                     'Mark any translation as your translation'):
+            self.assertIn(term, skill)
+        self.assertIn('prioritized findings', skill.split('**Done when:**', 1)[1])
+
+    def test_wrapper_carries_no_japanese_beyond_the_series_title(self):
+        # Pointer-only: Kit-owned English text, the series title is the only Japanese.
+        skill = (PACK / 'SKILL.md').read_text().replace('桜井政博のゲーム作るには', '')
+        self.assertIsNone(re.search(r'[぀-ヿ一-鿿]', skill))
+
+    def test_ask_kit_routes_game_feel_symptoms_to_sakurai(self):
+        ask = (ROOT / 'skills/ask-kit/SKILL.md').read_text()
+        row = next(line for line in ask.splitlines() if 'floaty' in line)
+        self.assertTrue(row.rstrip().endswith('`/sakurai` |'))
 
 if __name__ == '__main__':
     unittest.main()
