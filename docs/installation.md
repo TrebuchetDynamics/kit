@@ -340,9 +340,11 @@ the same Orbi behavior when selected. Use `--skip orbi` to leave Orbi untouched.
 
 On Linux, selecting Orbi authorizes stopping, updating and restarting all
 verified deployments on the local systemd host, **including deliberately
-paused deployments**. A deployment whose last Kit lifecycle record is
+paused deployments**. A deployment whose last Kit scheduling record is
 `/orbi stop` (or `update --stop`), and whose timers are all still off, is kept
-stopped: the row reads `stopped by /orbi stop (left stopped)`, and the progress
+stopped. Later `/orbi prune`, `/orbi set` and prepare-only setup records do not
+end the stop; only `/orbi start` (or public `/orbi setup`) or a plain `update`
+does. Such a deployment is kept stopped: the row reads `stopped by /orbi stop (left stopped)`, and the progress
 output says to run `/orbi start` in that repository to resume it. When every other deployment is already pinned to the newest
 release and all its configured timers are enabled and active, the installer
 changes nothing: running workers continue and the row reads `already current

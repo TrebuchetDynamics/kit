@@ -8,6 +8,14 @@ Source commits, installation and live qualification are distinct; removing histo
 
 ## Unreleased
 
+- **`/orbi prune --apply` no longer gets a stopped deployment restarted.** The
+  installer's Orbi refresh keeps a deployment stopped when its last lifecycle
+  record is `stop`. A prune that removed worktrees wrote a newer `prune` record,
+  so the next `/update-kit` restarted a deployment the owner had stopped. The
+  refresh now reads the last record from an action that changes scheduling
+  (`start`, `update` or `stop`) and ignores `prune`, `set` and prepare-only
+  `setup`.
+
 - **`/sakurai` reviews a game instead of only listing sources.** A Kit-owned map
   sends each symptom (for example floaty controls, weak hits, players who quit
   early) to one primary and at most two supporting upstream category files. The
