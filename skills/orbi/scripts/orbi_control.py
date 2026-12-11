@@ -2011,14 +2011,28 @@ def lifecycle_lines(path):
         return []
 
 
-def last_lifecycle(target):
+# Actions that turn scheduling on or off. `prune`, `set` and the non-activating helper
+# `setup` keep scheduling as it is (public `/orbi setup` is recorded as `start`), so
+# their records must not hide an earlier `stop` from the installer refresh.
+SCHEDULING_ACTIONS = frozenset({'start', 'update', 'stop'})
+
+
+def last_lifecycle(target, actions=None):
+    """Newest valid lifecycle record, or the newest whose action is in `actions`."""
+    fields = ('timestamp', 'action', 'user', 'result')
     try:
-        line = lifecycle_lines(target.deploy_home / 'lifecycle.log')[-1:]
-        entry = json.loads(line[0]) if line else None
-        fields = ('timestamp', 'action', 'user', 'result')
-        if (isinstance(entry, dict) and all(isinstance(entry.get(key), str) for key in fields)
-                and isinstance(entry.get('argv'), list) and all(isinstance(flag, str) for flag in entry['argv'])):
-            return {key: entry[key] for key in (*fields, 'argv')}
+        lines = lifecycle_lines(target.deploy_home / 'lifecycle.log')
+        for line in reversed(lines if actions else lines[-1:]):
+            try:
+                entry = json.loads(line)
+            except (ValueError, RecursionError):
+                continue
+            if not (isinstance(entry, dict) and all(isinstance(entry.get(key), str) for key in fields)
+                    and isinstance(entry.get('argv'), list)
+                    and all(isinstance(flag, str) for flag in entry['argv'])):
+                continue
+            if actions is None or entry['action'] in actions:
+                return {key: entry[key] for key in (*fields, 'argv')}
     except (ControlError, OSError, ValueError, RecursionError):
         pass  # Missing or unreadable audit evidence must not break status.
     return None
@@ -5795,8 +5809,9 @@ def fleet_preflight_target(ctx, target, *, resume_tracks=(), check=True):
 
 def kept_stopped(target, owned):
     """True when the owner stopped this deployment through Kit and it is still stopped:
-    the last lifecycle record is `stop` or `update --stop`, and no owned timer is on."""
-    last = last_lifecycle(target) or {}
+    the last scheduling record is `stop` or `update --stop` (later `prune` or `set`
+    records do not count), and no owned timer is on."""
+    last = last_lifecycle(target, SCHEDULING_ACTIONS) or {}
     asked = (last.get('action') == 'stop' and last.get('result') == 'stopped') or (
         last.get('action') == 'update' and '--stop' in last.get('argv', ()))
     timers = [unit for unit in owned if unit.triggers]

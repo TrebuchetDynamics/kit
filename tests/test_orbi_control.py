@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -9114,3 +9115,48 @@ class OrphanedClaimAndLoadTests(unittest.TestCase):
         self.assertIn(result['state'], {'ok', 'high', 'unknown'})
         if result['state'] != 'unknown':
             self.assertEqual(result['state'] == 'high', result['load_1m'] > result['cpus'])
+
+
+class KeptStoppedLifecycleTests(unittest.TestCase):
+    """The installer refresh keeps an owner-stopped deployment stopped until a scheduling action."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.target = types.SimpleNamespace(deploy_home=Path(temp.name))
+        self.log = self.target.deploy_home / 'lifecycle.log'
+
+    def record(self, action, result, *flags):
+        entry = {'timestamp': '2026-12-10T18:19:36+00:00', 'action': action,
+                 'argv': [action, *flags], 'user': 'owner', 'result': result}
+        with self.log.open('a') as log:
+            log.write(json.dumps(entry) + '\n')
+
+    def kept(self):
+        timer = types.SimpleNamespace(triggers='orbi-x@1.service', enabled='disabled', active='inactive')
+        return helper.kept_stopped(self.target, [timer])
+
+    def test_prune_and_set_after_stop_keep_the_deployment_stopped(self):
+        self.record('stop', 'stopped', '--json')
+        self.record('prune', 'pruned', '--json', '--apply')
+        with self.log.open('a') as log:
+            log.write('not json\n')
+        self.record('setup', 'prepared')
+        self.record('set', 'set', '--json')
+        self.assertTrue(self.kept())
+        # Status still reports the newest record.
+        self.assertEqual(helper.last_lifecycle(self.target)['action'], 'set')
+
+    def test_a_later_start_or_plain_update_ends_the_stop(self):
+        for action, result in (('start', 'started'), ('update', 'updated')):
+            with self.subTest(action=action):
+                self.log.unlink(missing_ok=True)
+                self.record('stop', 'stopped')
+                self.record(action, result)
+                self.record('prune', 'pruned', '--apply')
+                self.assertFalse(self.kept())
+
+    def test_update_with_stop_still_counts_as_a_stop(self):
+        self.record('update', 'updated', '--stop')
+        self.record('prune', 'pruned', '--apply')
+        self.assertTrue(self.kept())
