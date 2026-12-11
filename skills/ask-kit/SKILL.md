@@ -79,7 +79,8 @@ not ask for.
 | Design-system or token work: search a UI/UX database for styles, palettes, fonts and stack guidance | `/ui-ux-pro-max` |
 | Draw an illustration in a CPU-rendered style | `/procedural-drawing` |
 | Create or verify a seeded browser sketch | `/genart` |
-| Sakurai's game-design guidance and Japanese references online (pointer-only) | `/sakurai` |
+| Game-design review with Sakurai's guidance (Japanese references online, pointer-only) | `/sakurai` |
+| A game feels slow, floaty or weak on hit; too hard or unfair; players quit early | `/sakurai` |
 | README visuals and SVG assets | `/beautify-github-readme` |
 | Responsive captures at chosen breakpoints | `/responsive-screenshots` |
 | Page text, layout, a screenshot or a WebDriver session in a real browser | `/ladybird` |

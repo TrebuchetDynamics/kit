@@ -253,7 +253,7 @@ Estas skills hacen su trabajo en la sesión actual. No necesitan un despliegue d
 | [`/open-3d`](skills/open-3d/SKILL.md) | Construye escenas 3D procedurales para el navegador, comprueba los viewports y captura video verificado. |
 | [`/procedural-drawing`](skills/procedural-drawing/SKILL.md) | Dibuja ilustraciones renderizadas por CPU a partir de un estilo seleccionado. |
 | [`/genart`](skills/genart/SKILL.md) | Crea arte generativo con semilla y [comprueba la repetibilidad de Canvas en local](skills/genart/canvas.md). La verificación de SVG es manual. |
-| [`/sakurai`](skills/sakurai/SKILL.md) | Remite a la guía de diseño de juegos de Sakurai y a 14 referencias de categorías en japonés en línea; el texto de upstream no se incluye sin un permiso de redistribución. |
+| [`/sakurai`](skills/sakurai/SKILL.md) | Revisa un juego con la guía de Sakurai: relaciona el síntoma con las referencias de categorías en japonés en línea y da hallazgos priorizados con evidencia; el texto de upstream no se incluye sin un permiso de redistribución. |
 
 #### Documentación e instrucciones para agentes
 

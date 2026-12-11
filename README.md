@@ -258,7 +258,7 @@ These skills do their work in the current session. They need no Orbi deployment.
 | [`/open-3d`](skills/open-3d/SKILL.md) | Build procedural browser 3D scenes, check viewports and capture verified video. |
 | [`/procedural-drawing`](skills/procedural-drawing/SKILL.md) | Draw CPU-rendered illustrations from a selected style. |
 | [`/genart`](skills/genart/SKILL.md) | Create seeded generative art and [check Canvas repeatability locally](skills/genart/canvas.md). SVG verification is manual. |
-| [`/sakurai`](skills/sakurai/SKILL.md) | Pointer to Sakurai's game-design guidance and 14 Japanese category references online; upstream text is not bundled without a redistribution grant. |
+| [`/sakurai`](skills/sakurai/SKILL.md) | Reviews a game with Sakurai's guidance: maps the symptom to the right Japanese category references online and gives prioritized findings with evidence; upstream text is not bundled without a redistribution grant. |
 
 #### Docs and agent instructions
 

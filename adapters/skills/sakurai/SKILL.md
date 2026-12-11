@@ -1,6 +1,6 @@
 ---
 name: sakurai
-description: "Find Sakurai's game-design guidance upstream."
+description: "Review a game with Sakurai's guidance upstream."
 disable-model-invocation: true
 ---
 
