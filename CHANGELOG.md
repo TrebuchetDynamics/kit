@@ -8,6 +8,14 @@ Source commits, installation and live qualification are distinct; removing histo
 
 ## Unreleased
 
+- **`/sakurai` measures a web build before it reviews.** When the user supplies a
+  game that runs in a browser, a new step uses `/ladybird` to record frame times,
+  the time from a scripted input to the game's state, HUD text size and early
+  screenshots, and `/responsive-screenshots` for HUD captures at several widths.
+  Each result is labeled Observed with its tool, build and viewport. The review
+  states the limits: input time stops at the game's handler, not the screen, and
+  headless frame times do not predict the player's hardware.
+
 - **`/orbi prune --apply` no longer gets a stopped deployment restarted.** The
   installer's Orbi refresh keeps a deployment stopped when its last lifecycle
   record is `stop`. A prune that removed worktrees wrote a newer `prune` record,

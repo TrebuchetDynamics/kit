@@ -65,5 +65,16 @@ class SakuraiTests(unittest.TestCase):
         row = next(line for line in ask.splitlines() if 'floaty' in line)
         self.assertTrue(row.rstrip().endswith('`/sakurai` |'))
 
+    def test_runnable_web_build_is_measured_with_stated_limits(self):
+        skill = (PACK / 'SKILL.md').read_text()
+        step = skill.split('## 4. Measure the running game', 1)[1].split('## 5.', 1)[0]
+        for term in ('`/ladybird`', '`/responsive-screenshots`', 'requestAnimationFrame',
+                     'not to the screen', "player's hardware", 'Capture-only',
+                     'COMMON-CONTRACT.md#gui-actions-and-visual-evidence', 'Do not install'):
+            self.assertIn(term, step)
+        for command in ('ladybird', 'responsive-screenshots'):
+            self.assertTrue((ROOT / 'skills' / command / 'SKILL.md').is_file())
+        self.assertIn('measurement', skill.split('**Done when:**', 1)[1])
+
 if __name__ == '__main__':
     unittest.main()
