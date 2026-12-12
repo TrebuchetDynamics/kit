@@ -185,9 +185,15 @@ new release is applied (not with `--quiet`). The
 visible when input is a terminal. The failure
 transcript in quiet mode is limited to its last 16,384 characters. Colors are
 automatic on terminals (`NO_COLOR=1` or `TERM=dumb` disables them); use
-`--color always`, `--color never`, or `--color auto` to override. Each summary
-reports installed, planned, skipped and failed components with total elapsed
-time. A failed command or marketplace qualification refusal stops that component,
+`--color always`, `--color never`, or `--color auto` to override.
+
+The final line counts the statuses shown in the component rows and gives the
+elapsed time. It always shows the failure count and omits other zero counts.
+For example, when you rerun `./install.sh --only tx` with an unchanged launcher
+and no service failures, the totals read `1 current, 6 skipped, 0 failed`.
+Quiet and verbose modes use the same counts. A dry run counts planned components.
+
+A failed command or marketplace qualification refusal stops that component,
 continues independent components, and causes a nonzero exit. A source mismatch
 or stale legacy registration is not treated as installation success.
 Non-JSON or truncated output gets a bounded diagnostic fallback. Successful

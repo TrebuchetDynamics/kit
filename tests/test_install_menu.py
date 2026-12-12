@@ -1241,7 +1241,7 @@ esac
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
         self.assertRegex(second.stdout, r'services\s+checked\s+no restarts needed\n')
         # Only the one selected component counts; the service decision does not.
-        self.assertRegex(second.stdout, r'\n1 installed, 0 planned, 6 skipped, 0 failed')
+        self.assertIn('\n1 current, 6 skipped, 0 failed — ', second.stdout)
         self.assertEqual(self.calls('systemctl'), [])
 
     def test_interrupted_install_restarts_changed_consumer_on_rerun(self):
@@ -1605,6 +1605,29 @@ exit 23
             self.assertRegex(out, rf'{key}\s+available')
         self.assertRegex(out, r'claude\s+unavailable.*claude not found')
         self.assertNotIn('hermes', out)
+
+    def test_summary_totals_match_component_rows_across_output_modes(self):
+        args = ('--only', 'pi-bolt,tx')
+        preview = self.install(*args, '--dry-run')
+        self.assertIn('\n2 planned, 5 skipped, 0 failed — ', preview.stdout)
+
+        self.bolt.write_text(PI + '# previous release\n')
+        first = self.install(*args)
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        self.assertIn('\n1 installed, 1 updated, 5 skipped, 0 failed — ', first.stdout)
+        for flag in ('--quiet', '--verbose'):
+            with self.subTest(flag=flag):
+                again = self.install(*args, flag)
+                self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+                summary = again.stdout.split('\nSummary:', 1)[1]
+                self.assertRegex(summary, r'\n  pi-bolt +current ')
+                self.assertRegex(summary, r'\n  tx +current ')
+                self.assertIn('\n2 current, 5 skipped, 0 failed — ', summary)
+
+        self.bolt.write_text(PI + '# previous release\n')
+        failed = self.install(*args, env={'PI_BOLT_FIXTURE_STAGE': 'install'})
+        self.assertEqual(failed.returncode, 1, failed.stdout + failed.stderr)
+        self.assertIn('\n1 current, 5 skipped, 1 failed — ', failed.stdout)
 
     def test_summary_recaps_each_item_in_one_short_row(self):
         self.assertEqual(self.install('--only', 'tx').returncode, 0)
