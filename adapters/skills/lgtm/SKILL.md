@@ -6,9 +6,8 @@ disable-model-invocation: true
 
 # Lgtm
 
-Apply the [shared Ponytail method](../../../skills/shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../../../skills/shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../../../skills/shared/PONYTAIL.md) within scope and the
+[communication rules](../../../skills/shared/COMMUNICATION.md) to user-facing text.
 
 Read the [host-neutral LGTM — yes, continue workflow](../../../skills/lgtm/SKILL.md) first.
 

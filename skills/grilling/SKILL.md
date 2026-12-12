@@ -1,14 +1,13 @@
 ---
 name: grilling
-description: "Stress-test a plan or idea in rounds."
+description: "Stress-test an idea or plan in question rounds."
 license: MIT
 ---
 
 # Grilling
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
 Read the pinned [grilling reference](upstream/PROTOCOL.md). It owns the mechanism:
 a **design tree**, a **frontier** of decisions whose prerequisites are settled, one
@@ -39,7 +38,6 @@ limits through every round.
 **Receipt:** subject; rounds asked; decisions settled with the answer source; facts
 gathered and their evidence; open questions; confirmation state; next action.
 
-
 ## Boundaries
 
 - Not implementation or delivery.
@@ -47,5 +45,7 @@ gathered and their evidence; open questions; confirmation state; next action.
 - To challenge an existing plan and publish issues, use `/plan-with-me` in challenge
   mode (`/grill-me` on Pi).
 
-**Done when:** the frontier is empty and the owner confirms the shared understanding.
+**Done when:** the frontier is empty, each settled decision has an answer
+source, and the owner confirms the summary. List deferred questions separately.
+
 [Source and hashes](UPSTREAM.json) · [MIT license](upstream/LICENSE).

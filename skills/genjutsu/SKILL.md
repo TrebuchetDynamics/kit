@@ -1,6 +1,6 @@
 ---
 name: genjutsu
-description: "Design interaction motion for an interface."
+description: "Design UI motion and its reduced-motion alternative."
 license: MIT
 ---
 
@@ -58,5 +58,6 @@ when the user selects `/genjutsu`.
   checks and the host's available preview tools. Report missing tools or fonts, the
   repair, and the visual checks you could not run. Do not claim real-device performance.
 
-**Done when:** the brief or scoped edit records the selected playbook, motion states,
-reduced-motion treatment, and which checks ran or remain unmet.
+**Done when:** each requested interaction has a trigger, start and end states,
+and a reduced-motion treatment. Name the selected playbook and separate verified
+behavior from proposed motion and unmet checks.

@@ -1,6 +1,6 @@
 ---
 name: ui-ux-pro-max
-description: "Search a UI/UX database for styles, palettes and fonts."
+description: "Search UI styles, palettes, typography and stack guidance."
 license: MIT
 ---
 
@@ -43,5 +43,6 @@ Do not run the upstream installer (`npx ui-ux-pro-max-cli`) or install packages.
 - `/impeccable` studies reference images and audits UI.
 - `/genjutsu` owns interaction motion briefs.
 
-**Done when:** the answer names the searches run and the matches used (or states
-that none matched), and any saved file or UI edit was requested and is listed.
+**Done when:** the answer ties each recommendation to the search and match
+used, or reports no match. List requested files saved or UI edits made and
+distinguish source checks from rendered observations.

@@ -1,14 +1,13 @@
 ---
 name: responsive-screenshots
-description: "Capture pages at breakpoints and check overflow."
+description: "Capture each viewport and measure horizontal overflow."
 license: MIT
 ---
 
 # Responsive Screenshots
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
 Capture one or more pages at chosen viewport widths, then report what the capture
 proves: the file, its real pixel size, whether the page scrolls horizontally, console

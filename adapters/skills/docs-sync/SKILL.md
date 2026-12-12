@@ -1,26 +1,15 @@
 ---
 name: docs-sync
-description: "Maintain docs and GitHub issue handoffs."
+description: "Check docs against source and reconcile GitHub issues."
 disable-model-invocation: true
 ---
 
 # Docs Sync
 
-Apply the [shared Ponytail method](../../../skills/shared/PONYTAIL.md) within this workflow's scope.
-Use the [communication rules](../../../skills/shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../../../skills/shared/PONYTAIL.md) within scope and the
+[communication rules](../../../skills/shared/COMMUNICATION.md) to user-facing text.
 
 Read the [host contract](../COMMON.md), then follow the
 [host-neutral workflow](../../../skills/docs-sync/SKILL.md).
-Use the same GitHub issue and Orbi contract on every host; host availability does
-not permit a fallback to the retired local task queue or runner.
-
-Explicit invocation only. Keep read-only and no-write requests nonmutating.
-If a required GitHub or Orbi tool is unavailable, report the exact failure and
-next action rather than claiming remote publication or execution.
-
-## Boundaries
-
-This adapter adds no execution or publication authority beyond its loaded workflow.
-
-**Done when:** the loaded workflow's completion condition is met and only observed
-results are reported.
+Resolve bundled helpers from that workflow's directory. Report missing GitHub
+or Orbi access and the affected checks.

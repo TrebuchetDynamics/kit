@@ -1,6 +1,6 @@
 ---
 name: ui-ux-pro-max
-description: "Search a UI/UX database for styles, palettes and fonts."
+description: "Search UI styles, palettes, typography and stack guidance."
 disable-model-invocation: true
 ---
 

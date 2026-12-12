@@ -1,6 +1,6 @@
 ---
 name: genjutsu
-description: "Design interaction motion for an interface."
+description: "Design UI motion and its reduced-motion alternative."
 disable-model-invocation: true
 ---
 

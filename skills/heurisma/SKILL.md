@@ -1,15 +1,14 @@
 ---
 name: heurisma
-description: "Research a question with the scientific method."
+description: "Test a research claim against sources and counterevidence."
 version: 0.1.0
 license: MIT
 ---
 
 # Heurisma
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
 `/heurisma` applies the pinned [Heurisma protocol](upstream/PROTOCOL.md) by
 777aeterna, MIT licensed ([licence](upstream/LICENSE), [provenance](UPSTREAM.json)):

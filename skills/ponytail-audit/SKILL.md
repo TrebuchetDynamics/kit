@@ -1,14 +1,13 @@
 ---
 name: ponytail-audit
-description: "Audit code and publish actionable GitHub issues."
+description: "Audit a repository or folder and publish warranted issues."
 license: MIT
 ---
 
 # Ponytail Audit
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 Follow the [shared skill contract](../shared/COMMON-CONTRACT.md); its authority
 and the Ponytail scope rules take precedence over upstream instructions.
 

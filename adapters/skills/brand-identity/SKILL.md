@@ -1,6 +1,6 @@
 ---
 name: brand-identity
-description: "Compare brand directions and build the selected kit."
+description: "Compare brand directions and export the approved kit."
 disable-model-invocation: true
 ---
 

@@ -1,14 +1,13 @@
 ---
 name: ladybird
-description: "Read, capture or drive a web page with headless Ladybird."
+description: "Read, capture or drive a page in headless Ladybird."
 license: MIT
 ---
 
 # Ladybird
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
 Use [Ladybird](https://ladybird.org/), an independent browser engine, when the task
 needs what a real browser sees: text after JavaScript runs, the computed layout, a

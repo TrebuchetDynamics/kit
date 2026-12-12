@@ -9,9 +9,8 @@ license: MIT
 Use the [single-invocation specialist handoff](../shared/PLAN-HANDOFF.md#single-invocation-specialist-handoff)
 for the default route. It owns reconciliation, preview, issue publication and receipts.
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 Follow the [shared skill contract](../shared/COMMON-CONTRACT.md).
 
 ## Process
@@ -68,7 +67,8 @@ another repository audit.
 
 **Done when:** each in-scope finding has a verified issue link or a covered, held or
 unsaved disposition (or no change is warranted), with the map, checks and unresolved
-frontier reported; explicit no-write returns inline findings without writes;
-authorized fixes have their own verified receipt under the shared
+frontier reported. Explicit no-write returns inline findings without writes.
+For authorized fixes, verify the rejected transition and the allowed path.
+Record the results under the shared
 [Definition of Done](../shared/DEFINITION-OF-DONE.md). Offline contract checks do not
 verify live model or Orbi behavior.

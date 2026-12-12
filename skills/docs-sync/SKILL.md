@@ -1,6 +1,6 @@
 ---
 name: docs-sync
-description: "Maintain docs and GitHub issue handoffs."
+description: "Check docs against source and reconcile GitHub issues."
 version: 1.0.0
 license: MIT
 ---
@@ -243,7 +243,7 @@ pickup, model execution, independent review, merge or live qualification.
 
 Apply the [Definition of Done](../shared/DEFINITION-OF-DONE.md) to verification claims.
 
-**Done when:** affected documents match inspected evidence, missing executable work
-is reconciled in GitHub or reported per issue (UNSAVED before publication, UNKNOWN
-for an inconclusive write), and checks and remaining obligations
-are reported without claiming unobserved execution.
+**Done when:** the report ties each scoped document to inspected evidence or
+an unresolved discrepancy. For authorized edits, verify the changed text. For each
+required issue, give its verified link, UNSAVED before publication or UNKNOWN for
+an inconclusive write. Separate checks run from remaining obligations.

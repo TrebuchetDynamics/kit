@@ -1,14 +1,13 @@
 ---
 name: graphify
-description: "Query a local Graphify code graph before wide reading."
+description: "Trace code relationships in a local Graphify graph."
 disable-model-invocation: true
 ---
 
 # Graphify
 
-Apply the [shared Ponytail method](../../../skills/shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../../../skills/shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../../../skills/shared/PONYTAIL.md) within scope and the
+[communication rules](../../../skills/shared/COMMUNICATION.md) to user-facing text.
 
 Read the [host contract](../COMMON.md), then use this host's native terminal and file
 tools. Graphify maps a project into a local graph; you query that graph instead of
@@ -19,6 +18,8 @@ Kit scope, evidence, limit and reporting rules that follow.
 
 ## Preconditions
 
+- A read-only request builds nothing and writes nothing. If no usable graph
+  exists, report the gap and use source search.
 - Require the `graphify` command. The PyPI distribution is `graphifyy` and needs
   Python 3.10+. Detect it with a shell lookup and record `graphify --version`.
 - Do not install the tool, change host settings, add hooks or call a model from this
@@ -30,14 +31,15 @@ Kit scope, evidence, limit and reporting rules that follow.
 ## Build or reuse a graph
 
 1. Inspect repository instructions, `git status --short --branch` and existing output.
-2. Reuse `graphify-out/graph.json` only when `graph.schema_version` and
-   `graph.graphify_version` are readable and one of two conditions holds: that commit
-   matches the current `git rev-parse HEAD`, or every node you intend to query is
-   untouched by the files changed since `built_at_commit`. Check the second condition
-   against the graph's own `source_file` values and the actual changed set, not a
-   guess. A missing version, an unknown changed set or a changed node makes the reuse
-   stale. Read the keys this file actually has; other releases can rename them.
-3. Build code-only output. Parsing is local, deterministic and needs no key:
+2. Reuse `graphify-out/graph.json` only with readable `graph.schema_version` and
+   `graph.graphify_version`. Compare `built_at_commit` to `git rev-parse HEAD`
+   and check local changes even when the revisions match. For different revisions,
+   include the intervening changes. Verify each queried node's `source_file` is
+   untouched by the combined changes. Treat missing versions, unknown changes
+   or changed nodes as stale. Check actual key names for the installed release.
+3. If reuse passes, skip extraction and verify the existing graph in step 4.
+   Otherwise, when writes are allowed, build code-only output. Parsing is local
+   and deterministic. It needs no key.
 
    ```sh
    graphify extract . --code-only --out <ignored-directory>
@@ -58,9 +60,10 @@ A graph is never perfectly current. Report the state defined in the
 [shared contract](../../../skills/shared/COMMON-CONTRACT.md#graph-state), and reach it
 from these facts:
 
-- `graphify_fresh` only when both reuse conditions above held, `nodes` and `links` are
-  nonzero and `graphify --version` is recorded.
-- `graphify_stale` or `graphify_partial` for a commit mismatch, an unknown or changed
+- `graphify_fresh` requires readable versions, a matching revision or verified
+  unchanged queried inputs, nonzero node and link counts and a recorded tool
+  version. Check the working tree too. A matching commit alone misses local edits.
+- `graphify_stale` or `graphify_partial` for an unresolved revision mismatch, an unknown or changed
   node in the queried scope, uncommitted or excluded files, or an integrity warning.
 - `graphify_unavailable` for a missing command, missing skill or failed extraction;
   include the exact failure.
@@ -92,13 +95,18 @@ not guess. `path` can also exit `0` and report that no directed path exists; add
 - A graph is orientation, never proof of behavior, usage or deadness. Verify each lead
   in live source: callers, imports, re-exports, public entrypoints, runtime discovery,
   strings, configuration and tests.
-- Absent inbound edges do not prove unreachable code. Deletions follow the
-  [Unused Code workflow](../../../skills/unused-code/SKILL.md), including its
-  ownership boundaries and post-delete checks.
 - Do not commit `graphify-out/`, caches or absolute local paths. Never rewrite tracked
   files, ignore rules or settings to make a scan pass.
-- A read-only request builds nothing and writes nothing. Graph counts, query output
-  and a rendered `graph.html` are not test, security or runtime evidence.
+- Graph counts, query output and a rendered `graph.html` are not test, security
+  or runtime evidence.
+
+## Boundaries
+
+- Absent inbound edges do not prove unreachable code. For a deletion assessment,
+  follow [`/unused-code`](../../../skills/unused-code/SKILL.md), including its
+  ownership boundaries and post-delete checks.
+- Resolve tool and repository permissions before extraction. Fall back to
+  source search when a graph cannot be used.
 
 ## Report
 
@@ -108,3 +116,6 @@ with their exit codes, verified findings, coverage gaps such as unsupported lang
 or zero-symbol files, and any stale or mixed-state input. Separate what the graph
 returned from what the source confirmed. Do not claim dead code, runtime behavior or
 effort savings from the graph alone.
+
+**Done when:** the report distinguishes graph leads from source-confirmed
+findings and names the graph state, coverage gaps and unresolved questions.

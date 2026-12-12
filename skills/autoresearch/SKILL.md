@@ -1,15 +1,14 @@
 ---
 name: autoresearch
-description: "Run bounded research or measured experiments."
+description: "Run experiments and publish actionable findings as issues."
 version: 0.2.0
 license: MIT
 ---
 
 # Autoresearch
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
 Without an explicit subcommand, use the upstream router to select a protocol
 from the user's goal. Explicit Autoresearch subcommands select their own protocol.

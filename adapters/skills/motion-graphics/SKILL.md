@@ -1,6 +1,6 @@
 ---
 name: motion-graphics
-description: "Build and render seekable motion graphics."
+description: "Build motion graphics and verify frames by seeking."
 disable-model-invocation: true
 ---
 

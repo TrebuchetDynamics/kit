@@ -1,17 +1,14 @@
 ---
 name: ask-kit
-description: "Find the skill that fits the situation."
+description: "Recommend one Kit command and its next step."
 disable-model-invocation: true
 ---
 
 # Ask Kit
 
-Apply the [shared Ponytail method](../../../skills/shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../../../skills/shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../../../skills/shared/PONYTAIL.md) within scope and the
+[communication rules](../../../skills/shared/COMMUNICATION.md) to user-facing text.
 
 Read the [host contract](../COMMON.md), then the
 [host-neutral Ask Kit workflow](../../../skills/ask-kit/SKILL.md).
-It maps a situation to this bundle's commands. Use this host's namespacing, read the
-chosen skill before you describe or run it, name one command, and keep the map's
-limits: it is orientation, never authority.
+Use the command spelling this host exposes.

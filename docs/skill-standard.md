@@ -18,6 +18,12 @@ The description names what the skill does in one sentence, under the 60-characte
 limit. It is a summary, not a trigger list: no "Use when the user…". A reader browsing
 commands must know the job without loading the file.
 
+Name default side effects such as publishing issues or uploading a build.
+Keep the summary identical in the skill and its portable adapter. For a Pi
+command that opens the same skill, match the summary in
+[`adapters/pi.mjs`](../adapters/pi.mjs). Pi may omit the final period.
+Mode aliases describe the mode they select.
+
 *Why:* every entry here is user-invoked (hosts register it as a command and
 disable model invocation), so the description is read by a person, not a router.
 The one exception is `ladybird`: a browser tool agents load when a task needs a

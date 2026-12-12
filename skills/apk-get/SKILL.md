@@ -1,6 +1,6 @@
 ---
 name: apk-get
-description: "Build an ARM64 release APK and upload it."
+description: "Build, verify and upload an ARM64 release APK."
 license: MIT
 ---
 
@@ -75,4 +75,6 @@ The final line contains **only the raw URL returned by s3upload**.
 - Not for iOS builds, store uploads or signing setup; use the project's own release documentation for those.
 - Not a general Android setup tool: an app that will not build is reported, not repaired by rewriting its build files.
 
-**Done when:** the arm64-only release APK is built, verified and uploaded, and the report names the link, signing status and checks.
+**Done when:** the receipt identifies the verified ARM64 release, signing status
+and checks. For an upload, include the returned link and expiry. For local-only
+delivery, report the path and upload restriction. Name any failed stage separately.

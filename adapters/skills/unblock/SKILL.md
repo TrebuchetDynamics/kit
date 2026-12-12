@@ -1,14 +1,13 @@
 ---
 name: unblock
-description: "Resolve blocked GitHub work without releasing pauses."
+description: "Repair stalled Orbi PRs and issues unless read-only."
 disable-model-invocation: true
 ---
 
 # Unblock
 
-Apply the [shared Ponytail method](../../../skills/shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../../../skills/shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../../../skills/shared/PONYTAIL.md) within scope and the
+[communication rules](../../../skills/shared/COMMUNICATION.md) to user-facing text.
 
 Read the [host contract](../COMMON.md), then follow the
 [host-neutral Unblock workflow](../../../skills/unblock/SKILL.md).

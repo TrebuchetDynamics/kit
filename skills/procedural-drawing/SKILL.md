@@ -1,6 +1,6 @@
 ---
 name: procedural-drawing
-description: "Draw CPU-rendered illustrations from scene code."
+description: "Render illustrations on the CPU and check repeatability."
 license: MIT
 ---
 
@@ -37,5 +37,6 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
 
 - For seeded browser sketches, use `/genart`. For unnamed UI work, use `/impeccable`.
 
-**Done when:** the scene and artifact have a same-environment repeatability result,
-or the missing prerequisite or failed comparison is reported.
+**Done when:** the report identifies the scene, output, seed and decoded-pixel
+comparison for two runs in the same environment. Report any missing prerequisite
+or failed comparison separately from the visual inspection.

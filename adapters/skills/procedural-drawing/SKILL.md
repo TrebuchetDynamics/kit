@@ -1,6 +1,6 @@
 ---
 name: procedural-drawing
-description: "Draw CPU-rendered illustrations from scene code."
+description: "Render illustrations on the CPU and check repeatability."
 disable-model-invocation: true
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: 100x
-description: "Build a prototype with checks and review in one session."
+description: "Build and review a prototype in one 100x session."
 disable-model-invocation: true
 ---
 

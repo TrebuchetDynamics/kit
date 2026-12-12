@@ -1,6 +1,6 @@
 ---
 name: forever-components
-description: "Find and adapt selected Forever components."
+description: "Search Forever and adapt a selected UI component."
 disable-model-invocation: true
 ---
 

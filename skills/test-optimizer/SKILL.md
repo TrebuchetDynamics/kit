@@ -1,6 +1,6 @@
 ---
 name: test-optimizer
-description: "Shrink test suites that add no protection."
+description: "Verify redundant tests and publish removal issues."
 license: MIT
 ---
 
@@ -151,4 +151,8 @@ from a focused green run.
   [the engineering reference](../engineering/REFERENCE.md).
 - Not dead-code removal; use `/unused-code`.
 
-**Done when:** justified outcomes map to verified issues or explicit held/unsaved dispositions, no change is warranted, or a no-write report is delivered; authorized apply instead requires justified reductions and passing affected checks.
+**Done when:** each proposed reduction names the protection that remains and
+has a verified issue or a held or unsaved disposition. Report zero warranted
+changes or no-write findings inline. For authorized apply, identify the retained detector or prove
+the removed check protected no supported behavior. Run affected checks and
+report any failure before claiming success.

@@ -1,14 +1,13 @@
 ---
 name: ponytail-gain
-description: "Show upstream Ponytail benchmark results."
+description: "Show upstream benchmarks for code simplification."
 license: MIT
 ---
 
 # Ponytail Gain
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 Follow the [shared skill contract](../shared/COMMON-CONTRACT.md); its authority
 and the Ponytail scope rules take precedence over upstream instructions.
 
@@ -21,8 +20,10 @@ or invent per-repository savings. Display only; no mode or file changes. Replace
 card's closing "This repo: /ponytail-debt … / /ponytail-audit …" line with a note that
 both commands publish GitHub issues by default and take `report-only` for an inline
 list, using the host spelling from [ponytail-help](../ponytail-help/SKILL.md).
+
 ## Boundaries
 
-- Not a benchmark run of this repository.
+- For a new measurement, use `/autoresearch` with the requested scope and write limits.
 
-**Done when:** upstream results are summarized with their source and date.
+**Done when:** the summary identifies the upstream source, date, compared
+variants and measurement scope. Attribute savings only to that benchmark.

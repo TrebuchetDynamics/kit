@@ -1,20 +1,16 @@
 ---
 name: grill-with-docs
-description: "Grill a plan and record ADRs and terms."
+description: "Challenge a plan and record ADRs and glossary terms."
 license: MIT
 ---
 
 # Grill With Docs
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
-
-The pinned [upstream entry](upstream/PROTOCOL.md) is a router: it asks a host to call
-a `grilling` skill and a `domain-modeling` skill. Kit hosts have no such skill
-call, so this adapter states the composition directly. Run the interview with
-[Grilling](../grilling/SKILL.md), then record what it settles with the repository's
-own documentation owners.
+The [pinned protocol](upstream/PROTOCOL.md) calls two upstream skills.
+Use the interview and documentation steps below on Kit hosts.
 
 ## Compose the two jobs
 
@@ -41,11 +37,11 @@ glossary vocabulary out of code identifiers unless the repository already uses i
 **Receipt:** decisions recorded with their paths; terms added; decisions left open;
 validation run; anything intentionally unrecorded and why.
 
-
 ## Boundaries
 
 - Not implementation; publish accepted work through the planners for Orbi.
 - Not a record for every passing thought: ephemeral and self-evident reasons are named and skipped.
 
 **Done when:** settled decisions are recorded and validated, or shown inline for a read-only request. Name skipped records and any validation still pending.
+
 [Source and hashes](UPSTREAM.json) · [MIT license](upstream/LICENSE).

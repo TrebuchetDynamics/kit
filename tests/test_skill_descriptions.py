@@ -1,4 +1,4 @@
-"""Keep owned skill triggers readable in truncated host skill indexes."""
+"""Keep command summaries consistent across Kit and portable hosts."""
 from pathlib import Path
 import unittest
 
@@ -20,6 +20,10 @@ class SkillDescriptionTests(unittest.TestCase):
                 self.assertIsInstance(description, str)
                 self.assertTrue(description.strip())
                 self.assertLessEqual(len(description), 60, description)
+                if path.parent.name != 'grill-me':  # Pi alias for Plan With Me
+                    adapter = ROOT / 'adapters' / path.relative_to(ROOT)
+                    metadata = yaml.safe_load(adapter.read_text().split('---', 2)[1])
+                    self.assertEqual(metadata['description'], description)
 
 
 if __name__ == '__main__':

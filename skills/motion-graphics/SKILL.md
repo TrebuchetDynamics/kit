@@ -1,6 +1,6 @@
 ---
 name: motion-graphics
-description: "Build and render seekable motion graphics."
+description: "Build motion graphics and verify frames by seeking."
 license: MIT
 ---
 
@@ -34,5 +34,6 @@ capture procedure only when the user selects `/motion-graphics`.
 - A brief is not permission to build. Use `/plan-for-me` for an authorized planning
   handoff; do not run upstream setup, publish media, or install a runtime from this skill.
 
-**Done when:** the brief is returned or the requested artifact is delivered with its
-actual seek, visual and export results and any unmet checks clearly identified.
+**Done when:** a brief specifies the viewport, duration and loop or hold.
+For a render, link inspected frames to seek times and report each requested
+export path or the unmet check that prevented it.

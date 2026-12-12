@@ -1,6 +1,6 @@
 ---
 name: update-kit
-description: "Refresh upstream Kit and reinstall the suite."
+description: "Refresh Kit from upstream and rerun the installer."
 disable-model-invocation: true
 ---
 

@@ -149,6 +149,20 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
   }
 });
 
+test('Pi help matches each registered portable skill summary', async () => {
+  const {readFile} = await import('node:fs/promises');
+  const commands = new Map();
+  register({registerCommand: (name, spec) => commands.set(name, spec)});
+  for (const [name, {description}] of commands) {
+    // These aliases select a mode of another skill.
+    if (name === 'grill-me' || name.startsWith('autoresearch-')) continue;
+    const source = new URL(`../adapters/skills/${name}/SKILL.md`, import.meta.url);
+    const header = (await readFile(source, 'utf8')).split('---', 2)[1];
+    const summary = header.match(/^description: "(.+)[.]"$/m)?.[1];
+    assert.equal(description.replace(/[.]$/, ''), summary, name);
+  }
+});
+
 test('delivery help distinguishes current branch/upstream from main and preserves restrictions', async () => {
   const commands = new Map(), messages = [];
   register({registerCommand: (name, handler) => commands.set(name, handler),

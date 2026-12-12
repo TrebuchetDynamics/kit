@@ -10,9 +10,8 @@ Use the [single-invocation specialist handoff](../shared/PLAN-HANDOFF.md#single-
 for the default route. An invocation without a publication directive analyzes the
 requested scope and publishes warranted issues in the same invocation.
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
 Apply the [host and authority adaptations](../shared/PI-TOOLSET.md) before reading the pinned
 [bug-harvest protocol](upstream/PROTOCOL.md). This workflow's modes take precedence over the upstream fix/campaign loop.
@@ -105,9 +104,9 @@ limit was reached), stop reason and resumable next action.
 - Not dead-code removal; use `/unused-code`.
 - Not test reduction; use `/test-optimizer`.
 
-**Done when:** every in-scope finding has verified issue links or an evidenced
-covered, completed, owned, unsupported, held or unsaved disposition, or the bounded
-search warrants no issues; no-write returns inline findings without writes;
-authorized fixes have verified receipts with remaining work explicitly pending.
+**Done when:** each finding has verified issue links or evidence that it is
+covered, completed, owned, unsupported, held or unsaved. For zero findings, report
+the search bounds. No-write returns inline findings without writes. Authorized
+fixes have verified receipts with remaining work explicitly pending.
 
 [Source and hashes](UPSTREAM.json) · [MIT license](upstream/LICENSE).

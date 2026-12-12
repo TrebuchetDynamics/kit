@@ -1,6 +1,6 @@
 ---
 name: brand-identity
-description: "Compare brand directions and build the selected kit."
+description: "Compare brand directions and export the approved kit."
 license: MIT
 ---
 
@@ -41,4 +41,6 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) and the
 
 [Source and hashes](UPSTREAM.json) · [MIT license](upstream/LICENSE) · [Third-party notices](upstream/THIRD_PARTY_NOTICES.md).
 
-**Done when:** requested findings or comparable directions are delivered, or the selected kit is verified against its approved source; identify any operation blocked by a missing prerequisite.
+**Done when:** a review returns findings, a comparison shows the same specimens
+for each direction, or an export matches the selected marks, palette and type.
+Name any blocked operation and its missing prerequisite.

@@ -1,15 +1,14 @@
 ---
 name: beautify-github-readme
-description: "Redesign or audit a GitHub README."
+description: "Audit a README and publish issues, or edit on request."
 version: 0.1.1
 license: MIT
 ---
 
 # Beautify GitHub README
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
 `/beautify-github-readme` applies the pinned
 [Beautify GitHub README protocol](upstream/PROTOCOL.md) by oil-oil, MIT licensed

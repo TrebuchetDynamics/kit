@@ -1,6 +1,6 @@
 ---
 name: orbi
-description: "Run Orbi deployments or deliver ready issues now."
+description: "Manage Orbi deployments or deliver ready issues now."
 license: MIT
 ---
 
@@ -237,5 +237,6 @@ deployment stopped. See [stop, status and drain](references/lifecycle.md#stop-st
 The standing [Definition of Done](../shared/DEFINITION-OF-DONE.md) applies beyond
 this task's acceptance.
 
-**Done when:** the helper's observed state or precise refusal and evidence are
-reported, with only authorized scoped mutations and recovery inputs preserved.
+**Done when:** the lifecycle receipt identifies the target, action and observed
+state or precise refusal, with only authorized scoped mutations and recovery
+inputs preserved. Session delivery uses the [now workflow](references/now.md).

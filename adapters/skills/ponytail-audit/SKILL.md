@@ -1,15 +1,14 @@
 ---
 name: ponytail-audit
-description: "Audit code and publish actionable GitHub issues."
+description: "Audit a repository or folder and publish warranted issues."
 disable-model-invocation: true
 ---
 
 # ponytail-audit
 
 Read the [host contract](../COMMON.md).
-Apply the [shared Ponytail method](../../../skills/shared/PONYTAIL.md) within this workflow.
-
-Use the [ASD-STE100 and project language rules](../../../skills/shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../../../skills/shared/PONYTAIL.md) within scope and the
+[communication rules](../../../skills/shared/COMMUNICATION.md) to user-facing text.
 For default publication and explicit mode routing, follow the
 [bundled ponytail-audit workflow](../../../skills/ponytail-audit/SKILL.md).
 Use this host's native tools; no external Ponytail plugin is required.

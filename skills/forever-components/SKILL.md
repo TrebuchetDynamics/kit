@@ -1,6 +1,6 @@
 ---
 name: forever-components
-description: "Find and adapt selected Forever components."
+description: "Search Forever and adapt a selected UI component."
 license: MIT
 ---
 
@@ -62,8 +62,8 @@ Start only when the user explicitly selects Forever.
 - Respect no-write scope: return the shortlist without staging sources or changing
   the project. Upstream styling and examples do not override project requirements.
 
-**Done when:** a search-only request has a shortlist or a useful no-match report;
-for adaptation, report the selected source and provenance, changes, browser checks
-run and any unmet checks or retrieval blockers.
+**Done when:** a search explains why each match fits or names the filter that
+prevented a match. For adaptation, report the selected source and provenance,
+changes, browser checks run and any unmet checks or retrieval blockers.
 
 [Upstream pin, hashes and license](UPSTREAM.json)

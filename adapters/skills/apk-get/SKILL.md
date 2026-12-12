@@ -1,6 +1,6 @@
 ---
 name: apk-get
-description: "Build an ARM64 release APK and upload it."
+description: "Build, verify and upload an ARM64 release APK."
 disable-model-invocation: true
 ---
 

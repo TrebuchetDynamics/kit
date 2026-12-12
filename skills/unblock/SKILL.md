@@ -1,6 +1,6 @@
 ---
 name: unblock
-description: "Resolve blocked GitHub work without releasing pauses."
+description: "Repair stalled Orbi PRs and issues unless read-only."
 license: MIT
 ---
 
@@ -12,6 +12,9 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md),
 
 `/unblock [repo|all]` diagnoses the current repository by default. `all` means
 only the repositories in local Orbi deployment configs.
+For inspection only, `/unblock read-only` returns the cause, evidence and proposed
+repair inline. Skip comments, label changes and service operations. For a stalled
+PR, use the [owner checks](#blocked-prs-owner-first-repair-records) before attributing it.
 Editing this skill does not invoke recovery.
 
 GitHub Issues and Orbi are the only executable backlog and delivery executor.

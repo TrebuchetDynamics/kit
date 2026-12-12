@@ -1,15 +1,14 @@
 ---
 name: impeccable
-description: "Design, audit or polish frontend UI."
+description: "Audit UI and publish issues, or edit on request."
 version: 4.8.0
 license: Apache 2.0
 ---
 
 # Impeccable
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 Read the [upstream Impeccable protocol](PROTOCOL.md) for the selected playbook.
 The local modes below take precedence over its menu and edit defaults. Its skill
 base directory remains this directory: read every `.hermes/skills/impeccable/` path

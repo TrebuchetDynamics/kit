@@ -1,14 +1,13 @@
 ---
 name: beautify-github-readme
-description: "Redesign or audit a GitHub README."
+description: "Audit a README and publish issues, or edit on request."
 disable-model-invocation: true
 ---
 
 # Beautify GitHub README
 
-Apply the [shared Ponytail method](../../../skills/shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../../../skills/shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../../../skills/shared/PONYTAIL.md) within scope and the
+[communication rules](../../../skills/shared/COMMUNICATION.md) to user-facing text.
 
 Read the [host contract](../COMMON.md).
 

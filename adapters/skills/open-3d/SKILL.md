@@ -1,6 +1,6 @@
 ---
 name: open-3d
-description: "Build, check and capture procedural browser 3D scenes."
+description: "Build, inspect or capture procedural 3D in the browser."
 disable-model-invocation: true
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: plan-for-me
-description: "Turn goals and findings into GitHub issues."
+description: "Research a goal and publish issues without an interview."
 license: MIT
 metadata:
   version: 0.6.0
@@ -8,9 +8,8 @@ metadata:
 
 # Plan For Me
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
 The autonomous adapter over the [shared planning protocol](../shared/RESEARCH-PLAN.md#shared-planning-interface).
 It investigates the repository, decides an approach within the user's scope, and

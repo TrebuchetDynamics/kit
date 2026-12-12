@@ -1,14 +1,13 @@
 ---
 name: ponytail-review
-description: "Review a change with Ponytail rules."
+description: "Review a diff and its callers for regressions."
 license: MIT
 ---
 
 # Ponytail Review
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 Follow the [shared skill contract](../shared/COMMON-CONTRACT.md); its authority
 and the Ponytail scope rules take precedence over upstream instructions.
 

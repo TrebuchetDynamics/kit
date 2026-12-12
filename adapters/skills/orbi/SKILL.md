@@ -1,13 +1,13 @@
 ---
 name: orbi
-description: "Run Orbi deployments or deliver ready issues now."
+description: "Manage Orbi deployments or deliver ready issues now."
 disable-model-invocation: true
 ---
 
 # Orbi
 
-Apply the [shared Ponytail method](../../../skills/shared/PONYTAIL.md) within this workflow's scope.
-Use the [communication rules](../../../skills/shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../../../skills/shared/PONYTAIL.md) within scope and the
+[communication rules](../../../skills/shared/COMMUNICATION.md) to user-facing text.
 
 Use the [host contract](../COMMON.md) and
 [host-neutral workflow](../../../skills/orbi/SKILL.md). Pi supplies both in the

@@ -368,8 +368,8 @@ class SkillStandardTests(unittest.TestCase):
                 continue
             with self.subTest(skill=path.parent.name):
                 text = path.read_text()
-                self.assertIn('## Boundaries', text)
-                boundaries = text.split('## Boundaries', 1)[1]
+                self.assertEqual(re.findall(r'^## Boundaries.*$', text, re.M), ['## Boundaries'])
+                boundaries = text.split('\n## Boundaries\n', 1)[1]
                 self.assertRegex(boundaries, r'(?m)^- \S', 'a boundary with no cut')
                 self.assertIn('**Done when:**', text)
                 self.assertEqual(text.count('**Done when:**'), 1, 'one completion line')

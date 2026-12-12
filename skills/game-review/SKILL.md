@@ -1,13 +1,13 @@
 ---
 name: game-review
-description: "Review a game's design, feel and first minutes."
+description: "Review a game's core loop, feel and first minutes."
 license: MIT
 ---
 
 # Game Review
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
-Use the [communication rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
 Review a game the way a design lead does before a playtest: find the few problems
 that most weaken the player's experience, and give for each the smallest change and

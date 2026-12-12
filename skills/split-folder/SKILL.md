@@ -1,14 +1,13 @@
 ---
 name: split-folder
-description: "Split one folder without behavior change."
+description: "Split one folder and verify behavior before and after."
 license: MIT
 ---
 
 # Split Folder
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
 Split one named directory into responsibility-based subfolders. Three words carry the
 work: a **move-only** slice changes paths and imports and nothing else; a **seam** is

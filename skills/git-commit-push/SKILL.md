@@ -7,13 +7,11 @@ license: MIT
 
 # Git Commit Push
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
-
-Adapted from an earlier TrebuchetDynamics delivery workflow.
-Merged with the fleet's shared-worktree rules and, since 2.0.0, with the former `git-pull-merge` skill: one skill delivers changes out
-(commit, push) and brings them in (pull, merge).
+By default, deliver the current branch to its upstream. For delivery of this
+checkout to `main`, use `/push`.
 
 Ship finished work without turning delivery into another project. Local changes are the
 delivery queue, not a reason to stop and ask. Prefer direct execution for a bounded
@@ -504,4 +502,7 @@ does not replace it.
 - Not a code review; use `/ponytail-review`.
 - Not a way past a failing gate: a red check is reported, never waived.
 
-**Done when:** owned paths are committed, upstream is synced, and any push is read back; otherwise the exact hold is reported.
+**Done when:** each requested action has evidence or an exact hold. For an
+audit, return findings without Git writes. For a commit, identify the owned paths
+and commit ID. For sync, verify the resulting history. For a push, verify the
+remote ref contains the delivered commits.

@@ -1,14 +1,13 @@
 ---
 name: ponytail
-description: "Choose Ponytail guidance or a level."
+description: "Show or set the simplicity level for this conversation."
 license: MIT
 ---
 
 # Ponytail
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 Follow the [shared skill contract](../shared/COMMON-CONTRACT.md); its authority
 and the Ponytail scope rules take precedence over upstream instructions.
 
@@ -20,6 +19,7 @@ does not start work.
 
 See [help](../ponytail-help/SKILL.md) for the six commands. The optional read-only
 codebase map script is documented in the shared method; do not activate hooks.
+
 ## Boundaries
 
 - Not a review; use `/ponytail-review`.

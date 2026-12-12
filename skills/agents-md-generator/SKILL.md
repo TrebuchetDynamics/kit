@@ -1,13 +1,13 @@
 ---
 name: agents-md-generator
-description: "Reconcile repository instructions against evidence."
+description: "Audit or update repository instructions from evidence."
 license: Apache-2.0
 ---
 
 # Repository instruction reconciliation
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
-Use the [communication rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
 1. **Bind target and effects.** Use only the requested repository, or the current
    repository when invoked there. The installed skill directory is a resource

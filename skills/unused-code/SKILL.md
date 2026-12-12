@@ -6,9 +6,8 @@ license: MIT
 
 # Unused Code
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
 ## Route the invocation
 
@@ -106,7 +105,9 @@ explicitly authorized fix/apply mode and only if its checks pass.
 - Not an architecture review; use `/improve-codebase-architecture`.
 
 **Done when:** every qualifying outcome has a verified issue or an exact publication
-failure receipt, with uncertain candidates retained and explained; report-only
-returns findings inline without writes; authorized fix/apply has post-delete checks.
+failure receipt, with uncertain candidates retained and explained. Report-only
+returns findings inline without writes. For authorized fix/apply, tie each removed
+path or symbol to its liveness evidence and post-delete checks.
 Use the [Definition of Done](../shared/DEFINITION-OF-DONE.md) to separate these claims.
+
 [Source and hashes](UPSTREAM.json) · [MIT license](upstream/LICENSE).

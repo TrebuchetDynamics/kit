@@ -1,6 +1,6 @@
 ---
 name: genart
-description: "Create and verify seeded generative art."
+description: "Create seeded browser art and check repeatability."
 disable-model-invocation: true
 ---
 

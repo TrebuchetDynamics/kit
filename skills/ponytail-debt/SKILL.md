@@ -11,9 +11,8 @@ for reconciliation, grouping, preview, publication, native dependencies and rece
 A bare invocation analyzes and publishes eligible outcomes within the requested scope,
 without selection, confirmation or a second command. Stop after publication.
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 Follow the [shared skill contract](../shared/COMMON-CONTRACT.md); its authority
 and this workflow take precedence over upstream report-only/persistence instructions.
 Explicit report-only or read-only/dry-run/no-write requests return findings inline
@@ -72,5 +71,6 @@ or service activation.
 - Not a repository-wide audit; use `/ponytail-audit` for the repository view.
 
 **Done when:** every scoped marker has an evidenced disposition and eligible work
-has verified issue links, or the receipt names held/unsaved/unknown outcomes and
-resume actions; explicit no-write returns inline findings with nothing saved or dispatched.
+has verified issue links. Pair each held, unsaved or unknown outcome with its
+resume action. For explicit no-write, return inline findings with nothing saved
+or dispatched.

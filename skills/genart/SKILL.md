@@ -1,6 +1,6 @@
 ---
 name: genart
-description: "Create and verify seeded generative art."
+description: "Create seeded browser art and check repeatability."
 license: MIT
 ---
 
@@ -32,4 +32,6 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
   UI work, use `/impeccable`.
 - Local checks do not qualify external publishing, browser parity or devices.
 
-**Done when:** the comparison result or the specific unmet check is reported.
+**Done when:** the result names the seeds and environment. For Canvas, report
+same-seed repeatability and different-seed variation. For SVG, identify the source
+and renders inspected. Name any unmet check.
