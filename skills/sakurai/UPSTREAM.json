@@ -21,7 +21,12 @@
     "repository_url": "https://api.github.com/repos/kociden/sakurai-skill",
     "license_url": "https://api.github.com/repos/kociden/sakurai-skill/license",
     "issues_url": "https://github.com/kociden/sakurai-skill/issues?q=is%3Aissue",
-    "summary": "Repository metadata reports license=null. The license endpoint returns HTTP 404. The observed main tree has no LICENSE file, and the all-state issue list is empty. No owner's written redistribution grant was obtained. Kit ships only original pointer instructions, not upstream content."
+    "license_request": {
+      "url": "https://github.com/kociden/sakurai-skill/issues/1",
+      "opened": "2026-12-12",
+      "state": "open, no reply"
+    },
+    "summary": "Repository metadata reports license=null. The license endpoint returns HTTP 404. The observed main tree has no LICENSE file, and before 2026-12-12 the all-state issue list was empty. A license request was opened as issue #1 on 2026-12-12 and has no reply yet; a request is not a grant. No owner's written redistribution grant was obtained. Kit ships only original pointer instructions, not upstream content."
   },
   "source_note": {
     "readme_url": "https://github.com/kociden/sakurai-skill/blob/913dc46b9dedc5e0b12e3834d25d684cf8213f87/README.md",

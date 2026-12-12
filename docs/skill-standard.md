@@ -152,7 +152,9 @@ The [`sakurai` wrapper](../skills/sakurai/SKILL.md) ships pointer-only. On
 2026-11-25, [kociden/sakurai-skill](https://github.com/kociden/sakurai-skill) had
 no LICENSE file, GitHub reported no detectable license (license endpoint HTTP 404),
 and no owner's written redistribution grant was available. There is no grant URL
-or grant condition to encode. The [source note](../skills/sakurai/UPSTREAM.json)
+or grant condition to encode. On 2026-12-12 a
+[license request](https://github.com/kociden/sakurai-skill/issues/1) was opened upstream; until the owner answers with a
+license or written grant, the wrapper stays pointer-only. The [source note](../skills/sakurai/UPSTREAM.json)
 records the checked URLs, evidence and empty file inventory. Package inventory
 already includes `skills/` and `adapters/`, so it ships the wrapper and portable
 adapter without upstream text, tools, examples or images.
