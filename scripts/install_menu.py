@@ -2587,22 +2587,24 @@ def _install(all_items, chosen, dry_run=False, output=None, mode='install',
                 if remaining != pending:
                     write_pending_restarts(state_path, remaining)
     output.line('\nSummary:', 'heading')
+    counts = dict.fromkeys(('installed', 'updated', 'current', 'planned', 'skipped', 'failed'), 0)
     for key, outcome, detail in results:
         label = outcome
+        change = observations.get(key, {}).get('change')
+        if outcome == 'installed' and key not in ('services', 'orbi') and change in SHORT_OUTCOMES:
+            # A first install keeps "installed"; only a replaced payload is "updated".
+            if change == 'unchanged' or observations[key]['before'].get('existed', True):
+                label = SHORT_OUTCOMES[change]
         if outcome == 'installed' and not output.verbose:
             # The progress above already printed each detail; the summary is a recap.
             if key == 'services':
                 detail = service_summary(detail)
             elif key == 'orbi':
                 detail = detail.split('; checked; contents ')[0]
-            elif (change := observations.get(key, {}).get('change')) in SHORT_OUTCOMES:
+            elif change in SHORT_OUTCOMES:
                 # Keep the first fact (path and version, or plugin ID) and the verified outcome.
                 # Progress already printed the Pi helper command; the recap keeps only the result.
                 first = re.sub(r' \([\w.-]+ (?:update|install) \S+\)$', '', detail.split('; ')[0])
-                # The status column carries the outcome, so the detail does not repeat it.
-                # A first install keeps "installed"; only a replaced payload is "updated".
-                if change == 'unchanged' or observations[key]['before'].get('existed', True):
-                    label = SHORT_OUTCOMES[change]
                 detail = re.sub(r'(?: is current|; current)$', '', first) if change == 'unchanged' else first
         if not output.verbose:
             detail = home_relative(detail)
@@ -2610,11 +2612,10 @@ def _install(all_items, chosen, dry_run=False, output=None, mode='install',
         if key == 'services' and outcome == 'installed':
             label = 'checked'
         output.line(f'  {key:<9} {label:<9} {detail}', outcome)
-    # Count components only; a failed service decision still counts as a failure.
-    counts = {state: sum(outcome == state and (key != 'services' or state == 'failed')
-                         for key, outcome, _ in results)
-              for state in ('installed', 'planned', 'skipped', 'failed')}
-    output.line('\n' + ', '.join(f'{count} {state}' for state, count in counts.items())
+        if key != 'services' or outcome == 'failed':
+            counts[label] += 1
+    output.line('\n' + ', '.join(f'{count} {state}' for state, count in counts.items()
+                                 if count or state == 'failed')
                 + f' — {time.monotonic() - started:.1f}s', 'failed' if counts['failed'] else 'heading')
     # Only a changed host payload needs a new session; an unchanged refresh does not.
     # Sessions already open keep the skill text they loaded, so name the hosts that changed.
