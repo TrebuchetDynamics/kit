@@ -162,8 +162,14 @@ exception is [`/ladybird`](skills/ladybird/SKILL.md): agents load it on their ow
 rendered page. Each skill states its own boundaries and what "done" means. Not sure
 which one fits? Ask [`/ask-kit`](skills/ask-kit/SKILL.md).
 
-All skills use the [mode-aware freshness contract](skills/shared/COMMON-CONTRACT.md#source-freshness-and-delivery-ownership):
-read-only and planning work does not fetch or sync Git.
+All skills use the [mode-aware freshness contract](skills/shared/COMMON-CONTRACT.md#source-freshness-and-delivery-ownership).
+Read-only requests, including the questions-only example above, never fetch or sync Git.
+Only standalone writable invocations of **Plan With Me** and **Plan For Me** may
+fetch and advance the local branch with a single
+[fast-forward-only pull before code analysis](skills/shared/COMMON-CONTRACT.md#standalone-planner-freshness).
+This requires a clean, exclusively held checkout on the intended branch, a verified
+configured upstream, and no local-only commits. Explicit no-pull or no-sync requests
+and all other planning paths never fetch or sync Git.
 
 ### Orbi: deliver and recover
 
