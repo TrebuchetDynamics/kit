@@ -7,6 +7,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / 'skills/sakurai'
 REPOSITORY = 'https://github.com/kociden/sakurai-skill'
+LINK_REVISION = '913dc46b9dedc5e0b12e3834d25d684cf8213f87'
 UPSTREAM_CATEGORIES = {f'{name}.md' for name in (
     'concepts', 'effects', 'gameplay', 'graphics', 'mindset', 'misc', 'motion',
     'planning', 'pr', 'sound', 'specs', 'team', 'tech', 'ui')}
@@ -26,8 +27,8 @@ class SakuraiTests(unittest.TestCase):
         self.assertIsNone(pin['license_evidence']['grant_url'])
         self.assertEqual(pin['license_evidence']['status'], 'no-redistribution-grant')
         skill = (PACK / 'SKILL.md').read_text()
-        for target in (REPOSITORY, REPOSITORY + '/blob/main/skills/sakurai/SKILL.md',
-                       REPOSITORY + '/tree/main/skills/sakurai/references',
+        for target in (REPOSITORY, f'{REPOSITORY}/blob/{LINK_REVISION}/skills/sakurai/SKILL.md',
+                       f'{REPOSITORY}/tree/{LINK_REVISION}/skills/sakurai/references',
                        '../shared/PONYTAIL.md', '../shared/COMMUNICATION.md', 'UPSTREAM.json'):
             self.assertIn('](' + target + ')', skill)
         for text in (skill, json.dumps(pin, ensure_ascii=False)):
@@ -75,6 +76,20 @@ class SakuraiTests(unittest.TestCase):
         for command in ('ladybird', 'responsive-screenshots'):
             self.assertTrue((ROOT / 'skills' / command / 'SKILL.md').is_file())
         self.assertIn('measurement', skill.split('**Done when:**', 1)[1])
+
+    def test_links_are_pinned_to_the_checked_commit(self):
+        # A link pin is not vendoring: `revision` stays null and no bytes ship.
+        pin = json.loads((PACK / 'UPSTREAM.json').read_text())
+        self.assertEqual(pin['link_revision'], LINK_REVISION)
+        self.assertEqual(pin['revision_evidence']['observed_main_revision'], LINK_REVISION)
+        self.assertRegex(pin['checked_at'], r'^\d{4}-\d{2}-\d{2}$')
+        skill = (PACK / 'SKILL.md').read_text()
+        self.assertNotIn('/blob/main/', skill)
+        self.assertNotIn('/tree/main/', skill)
+        self.assertIn(LINK_REVISION[:7], skill)
+        self.assertIn('upstream changed', skill)
+        standard = (ROOT / 'docs/skill-standard.md').read_text()
+        self.assertNotIn('Links follow upstream `main`', standard)
 
 if __name__ == '__main__':
     unittest.main()

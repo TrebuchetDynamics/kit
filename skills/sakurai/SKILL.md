@@ -13,9 +13,10 @@ This is a pointer-only skill for [kociden/sakurai-skill](https://github.com/koci
 No written redistribution grant is available, so Kit includes no upstream skill text
 or references. The MIT license above covers only this Kit-owned wrapper.
 See the [source and license note](UPSTREAM.json) for checked evidence and the
-unresolved requested commit. External links below follow upstream `main`, not a
-verified vendored snapshot. Reading them requires network access or a user-provided
-copy that the user is authorized to share.
+unresolved requested commit. External links below point to upstream commit
+`913dc46`, which Kit checked on the date in the source note. They are links, not a
+vendored snapshot. Reading them requires network access or a user-provided copy
+that the user is authorized to share.
 
 ## 1. Intake
 
@@ -34,7 +35,7 @@ apply. Otherwise state your assumptions and continue.
 
 Use this Kit-owned map to select one primary category and at most two supporting
 categories. Each file is in the
-[upstream category references](https://github.com/kociden/sakurai-skill/tree/main/skills/sakurai/references).
+[upstream category references](https://github.com/kociden/sakurai-skill/tree/913dc46b9dedc5e0b12e3834d25d684cf8213f87/skills/sakurai/references).
 For a broad audit, select up to five.
 
 | Symptom or question | Primary file | Supporting files |
@@ -59,11 +60,14 @@ The map is Kit's own routing aid. It is not upstream content.
 
 ## 3. Read the guidance
 
-1. Open the original Japanese [upstream skill](https://github.com/kociden/sakurai-skill/blob/main/skills/sakurai/SKILL.md).
+1. Open the original Japanese [upstream skill](https://github.com/kociden/sakurai-skill/blob/913dc46b9dedc5e0b12e3834d25d684cf8213f87/skills/sakurai/SKILL.md).
    It gives the core principles in short form.
 2. Read only the selected category files. They give the concrete numbers,
    procedures and work examples. Do not install upstream tools or examples.
-3. If a fetch fails, report the concrete error and URL. Retry when online or ask
+3. Check the upstream `main` commit once. If it is not `913dc46`, still read the pinned files. Tell
+   the user that upstream changed after Kit's check and that Kit has not reviewed
+   the newer text.
+4. If a fetch fails, report the concrete error and URL. Retry when online or ask
    for an authorized local copy. Do not invent missing guidance.
 
 ## 4. Measure the running game
