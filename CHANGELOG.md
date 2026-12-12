@@ -8,6 +8,13 @@ Source commits, installation and live qualification are distinct; removing histo
 
 ## Unreleased
 
+- **`/sakurai` links point to a fixed upstream commit.** The links to the upstream
+  skill and its category files used `main`, so the guidance could change without
+  notice. They now point to `913dc46`, rechecked on 2026-12-11, and the source
+  note records it as `link_revision`. When upstream moves, the agent still reads
+  the pinned files and tells the user that Kit has not reviewed the newer text.
+  This is a link pin, not vendoring: no upstream text ships.
+
 - **`/sakurai` measures a web build before it reviews.** When the user supplies a
   game that runs in a browser, a new step uses `/ladybird` to record frame times,
   the time from a scripted input to the game's state, HUD text size and early

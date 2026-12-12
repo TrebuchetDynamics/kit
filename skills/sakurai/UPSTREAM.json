@@ -2,7 +2,8 @@
   "repository": "https://github.com/kociden/sakurai-skill",
   "distribution": "pointer-only",
   "revision": null,
-  "checked_at": "2026-11-25",
+  "checked_at": "2026-12-11",
+  "link_revision": "913dc46b9dedc5e0b12e3834d25d684cf8213f87",
   "requested_revision": "c138943cd6c35276d02e9bcbcf9e4332e58aa2ef",
   "revision_evidence": {
     "requested_tree_url": "https://api.github.com/repos/kociden/sakurai-skill/git/trees/c138943cd6c35276d02e9bcbcf9e4332e58aa2ef",
@@ -11,7 +12,7 @@
     "observed_commit_url": "https://github.com/kociden/sakurai-skill/commit/913dc46b9dedc5e0b12e3834d25d684cf8213f87",
     "observed_skill_blob": "4b69e184a347c4f4efc222c7aab37369f521cd4a",
     "observed_reference_count": 14,
-    "summary": "The requested revision is Kit's delivery base and is unavailable upstream. Observed main matches the issue's timestamp and SKILL.md blob. It is evidence only, not a replacement vendoring pin. Links follow main. A corrected verified pin and written grant are required before copying bytes."
+    "summary": "The requested revision is Kit's delivery base and is unavailable upstream. Observed main matches the issue's timestamp and SKILL.md blob. It is evidence only, not a replacement vendoring pin. Links point to this commit; on 2026-12-11 it was still upstream main with SKILL.md blob 4b69e18 and 14 references. A corrected verified pin and written grant are required before copying bytes."
   },
   "license": null,
   "license_evidence": {

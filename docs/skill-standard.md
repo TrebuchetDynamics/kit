@@ -160,7 +160,8 @@ adapter without upstream text, tools, examples or images.
 The requested commit `c138943cd6c35276d02e9bcbcf9e4332e58aa2ef` returns HTTP 404
 upstream. Observed main `913dc46b9dedc5e0b12e3834d25d684cf8213f87` matches the
 requested timestamp and skill blob, but is not a replacement vendoring pin.
-Links follow upstream `main`; no byte-integrity pass is claimed for this pointer.
+Links point to that commit (`link_revision` in the source note, rechecked
+2026-12-11); no byte-integrity pass is claimed for this pointer.
 Before vendoring, obtain the owner's written redistribution grant, record its URL
 and summary in the source note and this section, and resolve the verified commit.
 Encode any grant conditions in the wrapper and source note, then preserve upstream
