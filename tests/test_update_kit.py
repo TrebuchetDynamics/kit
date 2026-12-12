@@ -355,6 +355,15 @@ class UpdateKitTests(unittest.TestCase):
                 with self.assertRaises(updater.Hold):
                     self.real_idle(self.source)
 
+    @unittest.skipUnless(sys.platform == 'linux', '/proc scan is Linux-only')
+    def test_process_exiting_during_proc_scan_is_not_a_hold(self):
+        # Reading /proc/PID/cmdline of a process that exits mid-scan raises ESRCH.
+        idle = subprocess.CompletedProcess([], 1, '', '')
+        gone = ProcessLookupError(3, 'No such process')
+        with patch.object(updater, 'run', return_value=idle), \
+                patch.object(updater.Path, 'read_bytes', side_effect=gone):
+            self.real_idle(self.source)
+
     def test_real_open_source_consumer_is_detected(self):
         if not updater.shutil.which('lsof'):
             self.skipTest('lsof unavailable for real open-file fixture')

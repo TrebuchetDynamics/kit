@@ -8,6 +8,13 @@ Source commits, installation and live qualification are distinct; removing histo
 
 ## Unreleased
 
+- **`/update-kit` no longer stops with "No such process".** Before it updates, the
+  helper reads the command line of each of the user's processes to find live
+  users of the Kit source. When a process exited during that read, Linux raised
+  `ProcessLookupError` and the update stopped with `update-kit held: [Errno 3] No
+  such process`. A process that exits during the scan is now skipped, the same
+  as one whose `/proc` entry is already gone.
+
 - **`/sakurai` links point to a fixed upstream commit.** The links to the upstream
   skill and its category files used `main`, so the guidance could change without
   notice. They now point to `913dc46`, rechecked on 2026-12-11, and the source
