@@ -8,6 +8,11 @@ Source commits, installation and live qualification are distinct; removing histo
 
 ## Unreleased
 
+- **The `/sakurai` source note records the upstream license request.** Kit asked
+  kociden/sakurai-skill for a license in issue #1 on 2026-12-12. The source note
+  and the skill standard link to it. It is not a grant: the wrapper stays
+  pointer-only until the owner adds a license or gives written permission.
+
 - **New `/game-review` skill.** It reviews a game's design, feel and first minutes
   with Kit-owned text only: eight design lenses (core loop, controls and feel,
   feedback and impact, challenge and fairness, first minutes, progression,

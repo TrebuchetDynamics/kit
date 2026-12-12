@@ -30,6 +30,8 @@ class SakuraiTests(unittest.TestCase):
         self.assertEqual(pin['files'], {})
         self.assertIsNone(pin['license_evidence']['grant_url'])
         self.assertEqual(pin['license_evidence']['status'], 'no-redistribution-grant')
+        # An open request is recorded, but it is not a grant.
+        self.assertEqual(pin['license_evidence']['license_request']['url'], REPOSITORY + '/issues/1')
         skill = (PACK / 'SKILL.md').read_text()
         for target in (REPOSITORY, f'{REPOSITORY}/blob/{LINK_REVISION}/skills/sakurai/SKILL.md',
                        f'{REPOSITORY}/tree/{LINK_REVISION}/skills/sakurai/references',
