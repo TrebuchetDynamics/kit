@@ -182,7 +182,7 @@ corrección o sin escritura mantienen el alcance que describe cada skill.
 | --- | --- |
 | [`/plan-with-me`](skills/plan-with-me/SKILL.md) | Aclara la intención en conjunto y luego publica GitHub Issues completos. |
 | [`/plan-for-me`](skills/plan-for-me/SKILL.md) | Investiga y publica GitHub Issues completos sin entrevista. |
-| [`/grill-me`](skills/grill-me/SKILL.md) | Cuestiona un plan que ya existe. |
+| [`/grill-me`](skills/plan-with-me/SKILL.md) | Cuestiona un plan existente. Pi conserva este alias por compatibilidad. En Claude Code, usa `/kit:plan-with-me challenge this plan`. En Codex, usa `$kit:plan-with-me challenge this plan`. |
 | [`/bug-harvest`](skills/bug-harvest/SKILL.md) | Busca defectos respaldados por evidencia, un candidato a la vez. |
 | [`/state-machine`](skills/state-machine/SKILL.md) | Mapea transiciones inseguras y publica los issues justificados. Pi: `/skill:state-machine`; consulta [otros hosts y uso](docs/workflows.md#state-machine). |
 | [`/test-optimizer`](skills/test-optimizer/SKILL.md) | Publica reducciones justificadas de la suite como issues de GitHub. |

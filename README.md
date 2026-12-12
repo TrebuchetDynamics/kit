@@ -187,7 +187,7 @@ keep the scope each skill describes.
 | --- | --- |
 | [`/plan-with-me`](skills/plan-with-me/SKILL.md) | Clarify intent together, then publish complete GitHub Issues. |
 | [`/plan-for-me`](skills/plan-for-me/SKILL.md) | Investigate and publish complete GitHub Issues without an interview. |
-| [`/grill-me`](skills/grill-me/SKILL.md) | Challenge a plan that already exists. |
+| [`/grill-me`](skills/plan-with-me/SKILL.md) | Challenge an existing plan. Pi keeps this alias for compatibility. In Claude Code, use `/kit:plan-with-me challenge this plan`. In Codex, use `$kit:plan-with-me challenge this plan`. |
 | [`/bug-harvest`](skills/bug-harvest/SKILL.md) | Hunt evidence-backed defects, one candidate at a time. |
 | [`/state-machine`](skills/state-machine/SKILL.md) | Map unsafe transitions and publish warranted issues. Pi: `/skill:state-machine`; see [other hosts and usage](docs/workflows.md#state-machine). |
 | [`/test-optimizer`](skills/test-optimizer/SKILL.md) | Publish justified suite reductions as GitHub issues. |
