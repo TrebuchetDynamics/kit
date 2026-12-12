@@ -157,8 +157,15 @@ excepción es [`/ladybird`](skills/ladybird/SKILL.md): los agentes la cargan por
 página renderizada. Cada skill indica sus propios límites y qué significa "terminado". ¿No sabes
 cuál te sirve? Pregunta a [`/ask-kit`](skills/ask-kit/SKILL.md).
 
-Todas las skills usan el [contrato de frescura según el modo](skills/shared/COMMON-CONTRACT.md#source-freshness-and-delivery-ownership):
-el trabajo de solo lectura y de planificación no hace fetch ni sincroniza Git.
+Todas las skills usan el [contrato de frescura según el modo](skills/shared/COMMON-CONTRACT.md#source-freshness-and-delivery-ownership).
+Las solicitudes de solo lectura, incluido el ejemplo de solo preguntas de arriba,
+no hacen `fetch` ni sincronizan Git. Solo los modos independientes y con permiso
+de escritura de **Plan With Me** y **Plan For Me** pueden hacer `fetch` y adelantar
+la rama local con un único [pull limitado a fast-forward antes de analizar el código](skills/shared/COMMON-CONTRACT.md#standalone-planner-freshness).
+Esto exige un checkout limpio y de uso exclusivo en la rama prevista, un upstream
+configurado y verificado, y que no haya commits exclusivos de la rama local. Las
+solicitudes explícitas de no hacer `pull` o no sincronizar y las demás vías de
+planificación no hacen `fetch` ni sincronizan Git.
 
 ### Orbi: entregar y recuperar
 
@@ -182,7 +189,7 @@ corrección o sin escritura mantienen el alcance que describe cada skill.
 | --- | --- |
 | [`/plan-with-me`](skills/plan-with-me/SKILL.md) | Aclara la intención en conjunto y luego publica GitHub Issues completos. |
 | [`/plan-for-me`](skills/plan-for-me/SKILL.md) | Investiga y publica GitHub Issues completos sin entrevista. |
-| [`/grill-me`](skills/grill-me/SKILL.md) | Cuestiona un plan que ya existe. |
+| [`/grill-me`](skills/plan-with-me/SKILL.md) | Cuestiona un plan existente. Pi conserva este alias por compatibilidad. En Claude Code, usa `/kit:plan-with-me challenge this plan`. En Codex, usa `$kit:plan-with-me challenge this plan`. |
 | [`/bug-harvest`](skills/bug-harvest/SKILL.md) | Busca defectos respaldados por evidencia, un candidato a la vez. |
 | [`/state-machine`](skills/state-machine/SKILL.md) | Mapea transiciones inseguras y publica los issues justificados. Pi: `/skill:state-machine`; consulta [otros hosts y uso](docs/workflows.md#state-machine). |
 | [`/test-optimizer`](skills/test-optimizer/SKILL.md) | Publica reducciones justificadas de la suite como issues de GitHub. |
