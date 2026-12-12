@@ -84,21 +84,26 @@ def module_name(path):
     return name.removesuffix('.__init__')
 
 
-def python_references(source, path=''):
-    """(imported module names, text of string literals). Paths count only in
-    string literals, not comments or docstrings."""
+def python_references(data, path):
+    """Return imports, string literals and whether this source parsed cleanly."""
+    try:
+        source = data.decode('utf-8')
+        valid_encoding = True
+    except UnicodeDecodeError:
+        # Keep dependency edges, but require the full suite if reached.
+        source = data.decode('utf-8', errors='replace')
+        valid_encoding = False
     try:
         tree = ast.parse(source)
     except (SyntaxError, ValueError):
-        return set(), source
-    imports, strings = set(), []
-    docstrings = {id(node.body[0].value) for node in ast.walk(tree)
-                  if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
-                  and node.body and isinstance(node.body[0], ast.Expr)
-                  and isinstance(node.body[0].value, ast.Constant)}
+        return set(), source, False
+    imports, strings, docstrings = set(), [], set()
     for node in ast.walk(tree):
         names = None
-        if isinstance(node, ast.Import):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if node.body and isinstance(node.body[0], ast.Expr):
+                docstrings.add(node.body[0].value)
+        elif isinstance(node, ast.Import):
             names = {alias.name for alias in node.names}
         elif isinstance(node, ast.ImportFrom):
             prefix = node.module or ''
@@ -109,11 +114,11 @@ def python_references(source, path=''):
                 package = package[:len(package) - node.level + 1]
                 prefix = '.'.join([*package, *([prefix] if prefix else [])])
             names = {prefix, *(prefix + '.' + alias.name for alias in node.names if alias.name != '*')} - {''}
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings:
-            strings.append(node.value)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            strings.append(node)
         if names:
             imports.update(names)
-    return imports, '\n'.join(strings)
+    return imports, '\n'.join(node.value for node in strings if node not in docstrings), valid_encoding
 
 
 CODE = ('.py', '.sh', '.js', '.mjs')
@@ -121,9 +126,11 @@ DOCUMENTS = ('.md', '.txt')
 
 
 def dependency_graph(files):
-    """{file: {files it imports or names}}. Only code depends on anything: a document or data
-    file is read, it does not run what it mentions (CHANGELOG.md and TODO.archive.md name
-    hundreds of files, and through them every change reached 107 of 120 test modules)."""
+    """Return dependency edges and the set of successfully parsed Python files.
+
+    Only code has dependencies. Following references from documents such as
+    CHANGELOG.md would connect unrelated changes to most of the suite.
+    """
     files = [path for path in files if text_input(path)]
     stems, basenames, modules = {}, {}, {}
     for path in files:
@@ -136,7 +143,7 @@ def dependency_graph(files):
                 stems.setdefault(Path(path).parent.name, set()).add(path)
     known = set(files)
     extensionless = {p for p in files if '/' in p and '.' not in Path(p).name}
-    graph = {}
+    graph, parsed = {}, set()
     for path in files:
         # A file whose change already selects the whole suite needs no dependencies of its own:
         # check.py names every excluded module, and through them tests that run it reached a
@@ -144,7 +151,7 @@ def dependency_graph(files):
         if not (path.endswith(CODE) or path in extensionless) or path.startswith(FULL):
             continue
         try:
-            text = (ROOT / path).read_text(errors='replace')
+            data = (ROOT / path).read_bytes()
         except OSError:
             continue
         deps = set()
@@ -153,7 +160,9 @@ def dependency_graph(files):
             # including unchanged initializers that import a changed dependency.
             deps |= {str(parent / '__init__.py') for parent in Path(path).parents
                      if parent != Path('.') and str(parent / '__init__.py') in known}
-            imports, text = python_references(text, path)
+            imports, text, valid = python_references(data, path)
+            if valid:
+                parsed.add(path)
             for name in imports:
                 deps |= modules.get(name, set())
                 if '.' not in name:
@@ -162,6 +171,8 @@ def dependency_graph(files):
                 for index in range(1, len(name.split('.'))):
                     prefix = '.'.join(name.split('.')[:index])
                     deps |= {p for p in modules.get(prefix, ()) if Path(p).name == '__init__.py'}
+        else:
+            text = data.decode('utf-8', errors='replace')
         for token in set(MENTION.findall(text)):
             token = token.lstrip('./')
             candidates = basenames.get(Path(token).name, set())
@@ -172,7 +183,7 @@ def dependency_graph(files):
         deps |= {p for p in extensionless if p in text}
         deps.discard(path)
         graph[path] = deps
-    return graph
+    return graph, parsed
 
 
 def select(changed):
@@ -195,7 +206,7 @@ def select(changed):
     if full:
         return whole(f'{full[0]} changed')
     files = repository_files()
-    graph = dependency_graph(sorted(set(files) | set(changed)))
+    graph, parsed = dependency_graph(sorted(set(files) | set(changed)))
     reverse = {}
     for path, deps in graph.items():
         for dep in deps:
@@ -216,29 +227,34 @@ def select(changed):
                 continue
             return whole(f'{changed_path} has no resolved test mapping')
         for path in reached:
-            if path.endswith('.py'):
-                try:
-                    ast.parse((ROOT / path).read_text(encoding='utf-8'))
-                except (OSError, SyntaxError, ValueError, UnicodeError):
-                    return whole(f'{path} cannot be resolved')
-    reason, queue = {}, deque()
-    for path in changed:
+            if path.endswith('.py') and path not in parsed:
+                return whole(f'{path} cannot be resolved')
+    # Finish unrestricted chains first. A shorter route through a document
+    # must never stop traversal of the same file's code consumers.
+    reason = {}
+    for documents in (False, True):
+        roots = [p for p in changed if p.endswith(DOCUMENTS) == documents]
+        add_reasons(reverse, roots, reason, documents)
+    chosen = sorted(t for t in tests if t in reason)
+    return (chosen, {t: ' <- '.join(reversed(reason[t])) if len(reason[t]) > 1 else 'changed' for t in chosen},
+            bool(tests) and set(chosen) == tests)
+
+
+def add_reasons(reverse, roots, reason, documents):
+    queue = deque(roots)
+    for path in roots:
         reason[path] = [path]
-        queue.append(path)
     while queue:
         path = queue.popleft()
         # A document reaches the tests that read it and the tests of the code that reads it,
         # no further: tools may mention documents in target repositories too, and
         # following every importer of those tools needlessly reaches the whole suite.
-        if reason[path][0].endswith(DOCUMENTS) and len(reason[path]) > 2:
+        if documents and len(reason[path]) > 2:
             continue
         for user in sorted(reverse.get(path, ())):
             if user not in reason:
                 reason[user] = reason[path] + [user]
                 queue.append(user)
-    chosen = sorted(t for t in tests if t in reason)
-    return (chosen, {t: ' <- '.join(reversed(reason[t])) if len(reason[t]) > 1 else 'changed' for t in chosen},
-            bool(tests) and set(chosen) == tests)
 
 
 def main(argv=None):

@@ -1,5 +1,6 @@
 """scripts/affected_tests.py selects the test modules a change can reach, with the reason."""
 import contextlib
+import functools
 import io
 import json
 from pathlib import Path
@@ -17,6 +18,68 @@ SELF = 'tests/test_affected_tests.py'  # names the paths below, so it is selecte
 
 
 class AffectedTestsTests(unittest.TestCase):
+    @contextlib.contextmanager
+    def fixture(self, files):
+        checker = affected_tests.check_module()
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'tests').mkdir()
+            for path, source in files.items():
+                if isinstance(source, bytes):
+                    (root / path).write_bytes(source)
+                else:
+                    (root / path).write_text(source)
+            with patch.object(affected_tests, 'ROOT', root), \
+                    patch.object(affected_tests, 'check_module', return_value=checker), \
+                    patch.object(affected_tests, 'repository_files', return_value=list(files)):
+                yield
+
+    def test_each_python_file_is_parsed_and_walked_once_for_overlapping_changes(self):
+        files = {
+            'first.py': 'VALUE = 1',
+            'second.py': 'VALUE = 2',
+            'tests/test_both.py': 'import first, second',
+            'tests/test_other.py': 'def example():\n    """first.py"""',
+        }
+        with self.fixture(files), \
+                patch.object(affected_tests.ast, 'parse', wraps=affected_tests.ast.parse) as parse, \
+                patch.object(affected_tests.ast, 'walk', wraps=affected_tests.ast.walk) as walk:
+            tests, _, full = affected_tests.select(['first.py', 'second.py'])
+            self.assertFalse(full)
+            self.assertEqual(tests, ['tests/test_both.py'])
+            self.assertEqual(parse.call_count, len(files))
+            self.assertEqual(walk.call_count, len(files))
+
+    def test_unparseable_consumers_still_fall_back_to_the_whole_suite(self):
+        for source in ('DATA = "first.py"\nif', b'import first\n# \xff'):
+            files = {'first.py': '', 'tests/test_broken.py': source, 'tests/test_other.py': ''}
+            with self.subTest(source=source), self.fixture(files):
+                _, reasons, full = affected_tests.select(['first.py'])
+                self.assertTrue(full)
+                self.assertIn('tests/test_broken.py cannot be resolved', reasons['tests/test_other.py'])
+
+    def test_document_shortcut_cannot_hide_transitive_code_consumers(self):
+        files = {
+            'guide.md': 'Guide',
+            'source.py': 'VALUE = 1',
+            'helper.py': 'import source',
+            'reader.py': 'import helper\nGUIDE = "guide.md"',
+            'tests/test_reader.py': 'import reader',
+            'tests/test_wrapper.py': 'import test_reader',
+            'tests/test_guide.py': 'GUIDE = "guide.md"',
+            'tests/test_unrelated.py': '',
+        }
+        with self.fixture(files):
+            docs = affected_tests.select(['guide.md'])[0]
+            self.assertEqual(docs, ['tests/test_guide.py', 'tests/test_reader.py'])
+            for changes in (['guide.md', 'source.py'], ['source.py', 'guide.md']):
+                tests, reasons, full = affected_tests.select(changes)
+                self.assertFalse(full)
+                self.assertEqual(tests, [*docs, 'tests/test_wrapper.py'])
+                self.assertEqual(reasons['tests/test_wrapper.py'],
+                                 'tests/test_wrapper.py <- tests/test_reader.py <- reader.py'
+                                 ' <- helper.py <- source.py')
+
     def test_extensionless_binary_is_not_decoded_as_source(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -28,16 +91,16 @@ class AffectedTestsTests(unittest.TestCase):
             (root / 'bin/tool').write_text('#!/bin/sh\necho fixture\n')
             (root / 'tests/test_tool.py').write_text('TOOL = "bin/tool"\n')
             files = ['build/program', 'bin/tool', 'tests/test_tool.py']
-            original = Path.read_text
+            original = Path.read_bytes
             def guarded(path, *args, **kwargs):
                 self.assertNotEqual(path, binary, 'binary reached full text decoding')
                 return original(path, *args, **kwargs)
             with patch.object(affected_tests, 'ROOT', root), \
                  patch.object(affected_tests, 'git', side_effect=['\n'.join(files[1:]), files[0]]), \
-                 patch.object(Path, 'read_text', guarded):
+                 patch.object(Path, 'read_bytes', guarded):
                 admitted = affected_tests.repository_files()
                 self.assertNotIn('build/program', admitted)
-                graph = affected_tests.dependency_graph(files)
+                graph, _ = affected_tests.dependency_graph(files)
                 self.assertNotIn('build/program', graph)
                 self.assertIn('bin/tool', graph['tests/test_tool.py'])
 
@@ -46,8 +109,19 @@ class AffectedTestsTests(unittest.TestCase):
             root = Path(folder)
             (root / 'test_deleted.py').write_text('import deleted_module\n')
             with patch.object(affected_tests, 'ROOT', root):
-                graph = affected_tests.dependency_graph(['deleted_module.py', 'test_deleted.py'])
+                graph, _ = affected_tests.dependency_graph(['deleted_module.py', 'test_deleted.py'])
                 self.assertIn('deleted_module.py', graph['test_deleted.py'])
+
+
+class RepositorySelectionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # These cases rebuild the graph for different change sets in the same
+        # checkout. Reuse only the parse results for identical bytes and paths.
+        cached = functools.cache(affected_tests.python_references)
+        parser = patch.object(affected_tests, 'python_references', cached)
+        parser.start()
+        cls.addClassCleanup(parser.stop)
 
     def test_a_document_selects_readers_and_the_tests_that_name_them(self):
         tests, reasons, full = affected_tests.select(['docs/project.md'])
@@ -107,7 +181,7 @@ class AffectedTestsTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(body)
             with patch.object(affected_tests, 'ROOT', root):
-                graph = affected_tests.dependency_graph(list(files))
+                graph, _ = affected_tests.dependency_graph(list(files))
                 self.assertIn('src/kit_runtime/engine/owner.py', graph['src/kit_runtime/engine/consumer.py'])
                 self.assertIn('src/kit_runtime/__init__.py', graph['tests/test_public.py'])
                 self.assertNotIn('unrelated/owner.py', graph['src/kit_runtime/engine/consumer.py'])
