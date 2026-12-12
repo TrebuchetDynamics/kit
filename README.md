@@ -6,7 +6,7 @@
 
 <a id="a-toolset-of-skills-for-coding-agents"></a>
 
-**Kit is a set of 46 skills for coding agents.** It works in **Pi**, **Claude Code**
+**Kit is a set of 47 skills for coding agents.** It works in **Pi**, **Claude Code**
 and **Codex**. You type a command, such as `/plan-with-me`, and the agent follows that
 skill's steps and limits.
 
@@ -258,6 +258,7 @@ These skills do their work in the current session. They need no Orbi deployment.
 | [`/open-3d`](skills/open-3d/SKILL.md) | Build procedural browser 3D scenes, check viewports and capture verified video. |
 | [`/procedural-drawing`](skills/procedural-drawing/SKILL.md) | Draw CPU-rendered illustrations from a selected style. |
 | [`/genart`](skills/genart/SKILL.md) | Create seeded generative art and [check Canvas repeatability locally](skills/genart/canvas.md). SVG verification is manual. |
+| [`/game-review`](skills/game-review/SKILL.md) | Reviews a game's design, feel and first minutes: selects design lenses, scores game feel, measures a web build and gives prioritized findings with evidence. |
 | [`/sakurai`](skills/sakurai/SKILL.md) | Reviews a game with Sakurai's guidance: maps the symptom to the right Japanese category references online and gives prioritized findings with evidence; upstream text is not bundled without a redistribution grant. |
 
 #### Docs and agent instructions

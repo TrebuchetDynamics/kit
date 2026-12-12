@@ -8,6 +8,16 @@ Source commits, installation and live qualification are distinct; removing histo
 
 ## Unreleased
 
+- **New `/game-review` skill.** It reviews a game's design, feel and first minutes
+  with Kit-owned text only: eight design lenses (core loop, controls and feel,
+  feedback and impact, challenge and fairness, first minutes, progression,
+  readability, audio), a 0–2 feel score on seven dimensions, and three to six
+  findings labeled Observed, Inferred or Assumed, rated P1–P3, each with the
+  smallest change and a check. `/sakurai` is an optional source. The web-build
+  measurement procedure moved to `skills/shared/GAME-MEASUREMENT.md`, which both
+  skills use. `/ask-kit` now sends game-feel symptoms to `/game-review` and keeps
+  `/sakurai` for Sakurai's guidance.
+
 - **`/update-kit` no longer stops with "No such process".** Before it updates, the
   helper reads the command line of each of the user's processes to find live
   users of the Kit source. When a process exited during that read, Linux raised

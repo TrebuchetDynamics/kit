@@ -589,7 +589,7 @@ Local installs refer to this checkout; keep it in place. The extension registers
 All 13 `/autoresearch-<protocol>` commands are available. The other commands are
 `/autoresearch`, `/heurisma`, `/100x`, `/impeccable`, `/forever-components`,
 `/genjutsu`, `/motion-graphics`, `/open-3d`, `/brand-identity`, `/ui-ux-pro-max`,
-`/procedural-drawing`, `/genart`, `/beautify-github-readme`,
+`/procedural-drawing`, `/genart`, `/game-review`, `/beautify-github-readme`,
 `/lgtm`, `/git-commit-push` (current branch and its upstream) and `/push` (deliver
 to `main`). `/git-commit-push pull` or `merge <branch>` only integrates upstream changes.
 The engineering pack is a reference, not a command; no

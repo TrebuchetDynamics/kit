@@ -13,6 +13,10 @@ UPSTREAM_CATEGORIES = {f'{name}.md' for name in (
     'planning', 'pr', 'sound', 'specs', 'team', 'tech', 'ui')}
 
 
+def skill_boundaries():
+    return (PACK / 'SKILL.md').read_text().split('## Boundaries', 1)[1]
+
+
 class SakuraiTests(unittest.TestCase):
     def test_no_grant_ships_only_a_pointer_and_source_note(self):
         self.assertTrue((PACK / 'SKILL.md').is_file())
@@ -61,20 +65,16 @@ class SakuraiTests(unittest.TestCase):
         skill = (PACK / 'SKILL.md').read_text().replace('桜井政博のゲーム作るには', '')
         self.assertIsNone(re.search(r'[぀-ヿ一-鿿]', skill))
 
-    def test_ask_kit_routes_game_feel_symptoms_to_sakurai(self):
+    def test_ask_kit_keeps_a_row_for_sakurai_guidance(self):
         ask = (ROOT / 'skills/ask-kit/SKILL.md').read_text()
-        row = next(line for line in ask.splitlines() if 'floaty' in line)
+        row = next(line for line in ask.splitlines() if "Sakurai's guidance" in line)
         self.assertTrue(row.rstrip().endswith('`/sakurai` |'))
+        self.assertIn('`/game-review`', skill_boundaries())
 
     def test_runnable_web_build_is_measured_with_stated_limits(self):
         skill = (PACK / 'SKILL.md').read_text()
         step = skill.split('## 4. Measure the running game', 1)[1].split('## 5.', 1)[0]
-        for term in ('`/ladybird`', '`/responsive-screenshots`', 'requestAnimationFrame',
-                     'not to the screen', "player's hardware", 'Capture-only',
-                     'COMMON-CONTRACT.md#gui-actions-and-visual-evidence', 'Do not install'):
-            self.assertIn(term, step)
-        for command in ('ladybird', 'responsive-screenshots'):
-            self.assertTrue((ROOT / 'skills' / command / 'SKILL.md').is_file())
+        self.assertIn('](../shared/GAME-MEASUREMENT.md)', step)
         self.assertIn('measurement', skill.split('**Done when:**', 1)[1])
 
     def test_links_are_pinned_to_the_checked_commit(self):

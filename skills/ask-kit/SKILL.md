@@ -80,7 +80,8 @@ not ask for.
 | Draw an illustration in a CPU-rendered style | `/procedural-drawing` |
 | Create or verify a seeded browser sketch | `/genart` |
 | Game-design review with Sakurai's guidance (Japanese references online, pointer-only) | `/sakurai` |
-| A game feels slow, floaty or weak on hit; too hard or unfair; players quit early | `/sakurai` |
+| Game-design review: core loop, feel, difficulty, first minutes | `/game-review` |
+| A game feels slow, floaty or weak on hit; too hard or unfair; players quit early | `/game-review` |
 | README visuals and SVG assets | `/beautify-github-readme` |
 | Responsive captures at chosen breakpoints | `/responsive-screenshots` |
 | Page text, layout, a screenshot or a WebDriver session in a real browser | `/ladybird` |

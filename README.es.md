@@ -6,7 +6,7 @@
 
 <a id="a-toolset-of-skills-for-coding-agents"></a>
 
-**Kit es un conjunto de 46 skills para agentes de programación.** Funciona en **Pi**,
+**Kit es un conjunto de 47 skills para agentes de programación.** Funciona en **Pi**,
 **Claude Code** y **Codex**. Escribes un comando, como `/plan-with-me`, y el agente
 sigue los pasos y límites de esa skill.
 
@@ -253,6 +253,7 @@ Estas skills hacen su trabajo en la sesión actual. No necesitan un despliegue d
 | [`/open-3d`](skills/open-3d/SKILL.md) | Construye escenas 3D procedurales para el navegador, comprueba los viewports y captura video verificado. |
 | [`/procedural-drawing`](skills/procedural-drawing/SKILL.md) | Dibuja ilustraciones renderizadas por CPU a partir de un estilo seleccionado. |
 | [`/genart`](skills/genart/SKILL.md) | Crea arte generativo con semilla y [comprueba la repetibilidad de Canvas en local](skills/genart/canvas.md). La verificación de SVG es manual. |
+| [`/game-review`](skills/game-review/SKILL.md) | Revisa el diseño, la sensación de juego y los primeros minutos de un juego: elige lentes de diseño, puntúa la sensación, mide una versión web y da hallazgos priorizados con evidencia. |
 | [`/sakurai`](skills/sakurai/SKILL.md) | Revisa un juego con la guía de Sakurai: relaciona el síntoma con las referencias de categorías en japonés en línea y da hallazgos priorizados con evidencia; el texto de upstream no se incluye sin un permiso de redistribución. |
 
 #### Documentación e instrucciones para agentes

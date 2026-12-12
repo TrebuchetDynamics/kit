@@ -41,6 +41,7 @@ const workflows = {
   'open-3d': ['open-3d', 'Build, check and capture procedural browser 3D scenes'],
   'brand-identity': ['brand-identity', 'Compare brand directions and build the selected kit'],
   'ui-ux-pro-max': ['ui-ux-pro-max', 'Search a UI/UX database for styles, palettes and fonts'],
+  'game-review': ['game-review', "Review a game's design, feel and first minutes"],
   sakurai: ['sakurai', "Review a game with Sakurai's guidance upstream"],
   'beautify-github-readme': ['beautify-github-readme', 'Redesign or audit a GitHub README'],
   heurisma: ['heurisma', 'Research a question with the scientific method'],

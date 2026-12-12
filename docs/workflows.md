@@ -123,6 +123,7 @@ keep their handlers; existing owners win collisions.
 | `/grill-me` | Stress-test a plan through questions |
 | `/autoresearch` | Route a research goal or run a bounded metric loop |
 | `/heurisma` | Research a question with the scientific method and write a working-paper report |
+| `/game-review` | Review a game's design, feel and first minutes with prioritized, evidence-labeled findings |
 | `/100x <brief>` | [Build a prototype in this session](../skills/100x/SKILL.md); requires 100x CLI 0.1.1 on PATH. Kit does not install it. |
 | `/impeccable` | Default UI skill. A bare run [audits the UI and publishes fixes as GitHub issues](../skills/shared/UI-FINDINGS.md) for Orbi; explicit requests design or refine. Use `no-dispatch` to save without readiness, or `read-only` to preview. |
 | `/forever-components` | Search the Forever index and retrieve only selected pinned components |
