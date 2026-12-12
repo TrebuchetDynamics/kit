@@ -215,8 +215,8 @@ def ensure_idle(source):
                 args = (process / 'cmdline').read_bytes().decode(errors='replace').split('\0')
                 if any(str(source) in arg for arg in args):
                     raise Hold(f'Live source consumer pid={process.name}; wait for it to finish and retry')
-            except FileNotFoundError:
-                continue
+            except (FileNotFoundError, ProcessLookupError):
+                continue  # The process exited during the scan.
             except PermissionError as error:
                 raise Hold('Unknown process ownership; resolve process visibility before retry') from error
 
