@@ -564,7 +564,7 @@ class PortablePackageTests(unittest.TestCase):
         names = {p.parent.name for p in folder.glob('*/SKILL.md')}
         self.assertEqual(names, {'plan-with-me', 'unblock', 'plan-for-me', 'docs-sync', 'orbi', 'update-kit',
             'autoresearch', '100x', 'impeccable', 'lgtm', 'goal',
-            'git-commit-push', 'push', 'open-3d', 'sakurai', 'forever-components',
+            'git-commit-push', 'push', 'open-3d', 'game-review', 'sakurai', 'forever-components',
             'beautify-github-readme',
             'genjutsu', 'motion-graphics',
             'brand-identity', 'ui-ux-pro-max', 'procedural-drawing', 'genart',
