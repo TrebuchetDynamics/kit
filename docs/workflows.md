@@ -384,8 +384,8 @@ live bug-finding effectiveness.
 Use `/repomix` in Pi, `/kit:repomix` in Claude Code or `$kit:repomix` in Codex.
 The [workflow](../skills/repomix/SKILL.md) uses the Repomix CLI to create one local
 XML file and publishes verified high-impact fixes as GitHub issues for Orbi.
-Use `report` for inline findings without writes, `pack` for the XML file alone,
-or `help` for [command usage](../skills/repomix/SKILL.md#usage).
+Use `report` to get the XML file and ranked findings without publishing issues.
+Use `help` for [command usage](../skills/repomix/SKILL.md#usage).
 
 ## Test optimizer
 

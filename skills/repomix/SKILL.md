@@ -22,18 +22,19 @@ Select the mode before running tools. Show this table in the host's command spel
 | Command | Result |
 | --- | --- |
 | `/repomix` | Pack, review and publish verified fixes as GitHub issues for Orbi. |
-| `/repomix report` | Review an existing pack or source directly. Return findings inline without writes. |
-| `/repomix pack` | Create one local XML file, check coverage and stop before analysis or publication. |
+| `/repomix report` | Create one local XML file and return its path and ranked findings without publishing issues. |
 | `/repomix help` | Show usage and stop without inspecting the repository or running Repomix. |
 
-Accept `report only`, `report-only`, `pack only` and `pack-only` as aliases.
+Treat `pack` as an alias for `report`. Preserve explicit limits below.
 Treat `hel` as `help`. For an unknown mode, show help and stop.
-Dry-run, read-only and no-write restrictions override writes in every mode.
+For `report only`, `report-only`, dry-run, read-only or no-write requests,
+skip step 2 and review an existing pack or source without writes.
+For `pack only` or `pack-only`, stop after checking coverage.
 
 ## Review the repository
 
-1. **Route.** For `report`, skip packing and publication. For `pack`, stop after
-   step 3. Only the default mode uses the
+1. **Route.** For `report`, complete steps 2–5 and stop before publication.
+   Only the default mode uses the
    [single-invocation specialist handoff](../shared/PLAN-HANDOFF.md#single-invocation-specialist-handoff).
    With no-dispatch, retain `ai-planning` and omit readiness.
 2. **Pack.** Record the target root, revision and local differences. Inspect
@@ -75,9 +76,9 @@ Dry-run, read-only and no-write restrictions override writes in every mode.
    cannot establish a finding or its uniqueness, hold it with the missing
    evidence. Zero qualifying findings means zero new issues.
 
-Report coverage, ranked evidence, checks run, skipped areas and each finding's
-verified issue link and status or reason held. In restricted modes, return the
-permitted result inline and state what was saved.
+Return the XML path when created, coverage, ranked findings, checks run and
+skipped areas. For publication, include each verified issue link and status
+or the reason the finding was held.
 
 ## Common Rationalizations
 
@@ -92,4 +93,4 @@ Hold publication if the only evidence is generated text, the source has
 changed since verification or the issue inventory is incomplete. Apply the
 [Definition of Done](../shared/DEFINITION-OF-DONE.md) within this scope.
 
-**Done when:** the requested coverage is accounted for and every reviewed finding has a verified disposition.
+**Done when:** the selected mode has returned its requested outputs and disclosed coverage gaps.
