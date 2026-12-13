@@ -6,10 +6,8 @@ disable-model-invocation: true
 
 # Repository instruction reconciliation
 
-Apply the [Ponytail method](../../../skills/shared/PONYTAIL.md) within scope and the
-[communication rules](../../../skills/shared/COMMUNICATION.md) to user-facing text.
-
 Read the [host contract](../COMMON.md), then follow the
-[host-neutral workflow](../../../skills/agents-md-generator/SKILL.md).
+[repository instructions workflow](../../../skills/agents-md-generator/SKILL.md).
 Resolve its guides and detector from that installed skill directory, not the target.
-Use this host's native tools and preserve the literal request and restrictions.
+
+Apply [Ponytail](../../../skills/shared/PONYTAIL.md) within scope and [communication rules](../../../skills/shared/COMMUNICATION.md) to replies.

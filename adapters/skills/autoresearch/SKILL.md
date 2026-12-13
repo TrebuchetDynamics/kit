@@ -6,9 +6,6 @@ disable-model-invocation: true
 
 # Autoresearch
 
-Apply the [Ponytail method](../../../skills/shared/PONYTAIL.md) within scope and the
-[communication rules](../../../skills/shared/COMMUNICATION.md) to user-facing text.
-
 Read the [host contract](../COMMON.md) and the
 [Autoresearch workflow](../../../skills/autoresearch/SKILL.md).
 Pass the selected subcommand and literal arguments to its dispatch step.
@@ -19,3 +16,5 @@ Keep an explicit `plan` here. Route only a bare planning request to
 Resolve the selected [protocol](../../../skills/autoresearch/upstream/) and its
 helpers relative to the installed workflow. Planning does not implement.
 Preserve legacy records; the task CLI is removed.
+
+Apply [Ponytail](../../../skills/shared/PONYTAIL.md) within scope and [communication rules](../../../skills/shared/COMMUNICATION.md) to replies.

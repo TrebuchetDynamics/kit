@@ -6,8 +6,7 @@ disable-model-invocation: true
 
 # Genjutsu
 
-Apply the [shared Ponytail method](../../../skills/shared/PONYTAIL.md) and
-[communication rules](../../../skills/shared/COMMUNICATION.md).
-
 Read the [host contract](../COMMON.md), then follow the
-[host-neutral workflow](../../../skills/genjutsu/SKILL.md).
+[Genjutsu workflow](../../../skills/genjutsu/SKILL.md).
+
+Apply [Ponytail](../../../skills/shared/PONYTAIL.md) within scope and [communication rules](../../../skills/shared/COMMUNICATION.md) to replies.

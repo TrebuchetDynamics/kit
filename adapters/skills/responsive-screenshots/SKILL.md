@@ -6,9 +6,6 @@ disable-model-invocation: true
 
 # Responsive Screenshots
 
-Apply the [Ponytail method](../../../skills/shared/PONYTAIL.md) within scope and the
-[communication rules](../../../skills/shared/COMMUNICATION.md) to user-facing text.
-
 Read the [host contract](../COMMON.md), then the
 [host-neutral Responsive Screenshots workflow](../../../skills/responsive-screenshots/SKILL.md)
 and its capture script. Run the script with this host's terminal; when the Playwright
@@ -18,3 +15,5 @@ URL, keep captures out of Git unless the request publishes them, and report real
 sizes and overflow results rather than a claim that the layout looks right.
 Finish with the workflow's [inline UI review handoff](../../../skills/responsive-screenshots/SKILL.md#ui-review-handoff),
 using the existing local reports and its evidence and publication limits.
+
+Apply [Ponytail](../../../skills/shared/PONYTAIL.md) within scope and [communication rules](../../../skills/shared/COMMUNICATION.md) to replies.

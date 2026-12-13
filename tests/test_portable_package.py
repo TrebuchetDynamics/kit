@@ -103,6 +103,7 @@ class PortablePackageTests(unittest.TestCase):
                 'skill_standard', ROOT / 'tests/test_skill_standard.py')
             standard = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(standard)
+            standard.check_router_links(installed)
             shipped = standard.gui_entrypoint_routes(installed)
             self.assertEqual(set(shipped), set(standard.gui_entrypoint_routes(ROOT)))
             # Moving a branch out of SKILL.md must keep it usable after installation.
@@ -617,7 +618,7 @@ class PortablePackageTests(unittest.TestCase):
             self.assertFalse((ROOT / folder).exists(), f'{folder}/ would load as a Claude Code component')
         self.assertFalse((ROOT / '.mcp.json').exists())
 
-    def test_every_portable_adapter_is_explicit_only_in_claude_code_and_pi(self):
+    def test_claude_code_and_pi_allow_only_declared_implicit_skills(self):
         # Claude Code and Pi read `disable-model-invocation`; Codex reads agents/openai.yaml.
         # Ladybird is the one browser tool agents may load on their own.
         for skill in sorted((ROOT / 'adapters/skills').glob('*/SKILL.md')):
@@ -626,11 +627,12 @@ class PortablePackageTests(unittest.TestCase):
                 expected = None if skill.parent.name in MODEL_INVOKED else True
                 self.assertIs(metadata.get('disable-model-invocation'), expected)
 
-    def test_host_contract_keeps_namespaced_planning_invocation(self):
+    def test_host_contract_keeps_command_spellings_for_each_host(self):
         contract = (ROOT / 'adapters/skills/COMMON.md').read_text()
-        self.assertIn('/kit:plan-with-me', contract)
+        for command in ('/kit:plan-with-me', '$kit:plan-with-me', '/grill-me', '/skill:state-machine'):
+            self.assertIn(f'`{command}`', contract)
 
-    def test_every_codex_adapter_is_explicit_only(self):
+    def test_codex_allows_only_declared_implicit_skills(self):
         # Codex treats a missing policy as implicit invocation allowed (TOOLSET-035).
         for skill in sorted((ROOT / 'adapters/skills').glob('*/SKILL.md')):
             with self.subTest(adapter=skill.parent.name):

@@ -6,9 +6,8 @@ disable-model-invocation: true
 
 # Split Folder
 
-Apply the [Ponytail method](../../../skills/shared/PONYTAIL.md) within scope and the
-[communication rules](../../../skills/shared/COMMUNICATION.md) to user-facing text.
-
-Read the [host contract](../COMMON.md), the
-[pi-toolset adaptations](../../../skills/shared/PI-TOOLSET.md), and the
+Read the [host contract](../COMMON.md), then follow the
 [host-neutral Split Folder workflow](../../../skills/split-folder/SKILL.md).
+Apply the [pi-toolset adaptations](../../../skills/shared/PI-TOOLSET.md) to upstream instructions.
+
+Apply [Ponytail](../../../skills/shared/PONYTAIL.md) within scope and [communication rules](../../../skills/shared/COMMUNICATION.md) to replies.

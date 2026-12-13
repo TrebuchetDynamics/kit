@@ -6,9 +6,10 @@ disable-model-invocation: true
 
 # Impeccable
 
-Apply the [Ponytail method](../../../skills/shared/PONYTAIL.md) within scope and the
-[communication rules](../../../skills/shared/COMMUNICATION.md) to user-facing text.
+Read the [host contract](../COMMON.md) and the
+[Impeccable guidance](../../../skills/impeccable/SKILL.md). Its canonical modes take precedence
+over upstream routing. Load only the references for the chosen mode.
+Use the host's editor and browser with project conventions. Report rendered
+results only for states you observed.
 
-Read the [host contract](../COMMON.md).
-
-Read the bundled [Impeccable guidance](../../../skills/impeccable/SKILL.md) and only the relevant supporting material; its canonical modes take precedence over upstream routing. Use native editing/browser tools and existing project conventions. Do not claim rendered validation without actually observing the result.
+Apply [Ponytail](../../../skills/shared/PONYTAIL.md) within scope and [communication rules](../../../skills/shared/COMMUNICATION.md) to replies.

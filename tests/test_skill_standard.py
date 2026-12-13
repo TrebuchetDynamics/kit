@@ -23,6 +23,27 @@ GUI_ANCHOR = 'gui-actions-and-visual-evidence'
 GUI_TRIGGER = 'For an authorized GUI action or a visual claim, read'
 
 
+def check_router_links(root):
+    """A recommendation must lead to the workflow that owns its effects."""
+    router = root / 'skills/ask-kit/SKILL.md'
+    adapters = root / 'adapters/skills'
+    expected = {p.parent.name for p in adapters.glob('*/SKILL.md')} - {'ask-kit'}
+    reached = set()
+    for row in router.read_text().splitlines():
+        match = re.match(r'^\| (.*?) \| `/([a-z0-9-]+)\b', row)
+        if not match:
+            continue
+        situation, name = match.groups()
+        base = adapters if name in ADAPTER_ONLY else root / 'skills'
+        owner = base / name / 'SKILL.md'
+        link = re.fullmatch(r'\[.+\]\(([^)]+)\)', situation)
+        if not link or not owner.is_file() or (router.parent / link[1]).resolve() != owner.resolve():
+            raise AssertionError(f'Expected a link to {owner.relative_to(root)} in {row}')
+        reached.add(name)
+    if reached != expected:
+        raise AssertionError(f'Ask Kit and portable skills differ: {sorted(expected ^ reached)}')
+
+
 def gui_entrypoint_routes(root):
     """Check the explicit conditional instruction, not fragment-stripped reachability.
 
@@ -407,6 +428,7 @@ class SkillStandardTests(unittest.TestCase):
                 self.assertIn(f'`/{b}`', text.split('## Boundaries', 1)[1])
 
     def test_the_router_names_every_skill(self):
+        check_router_links(ROOT)
         # Upstream's rule: a router that never mentions a skill, or still names a
         # removed one, is a router that lies.
         router = (ROOT / 'skills/ask-kit/SKILL.md').read_text()
@@ -425,12 +447,16 @@ class SkillStandardTests(unittest.TestCase):
             name = path.parent.name
             with self.subTest(adapter=name):
                 text = path.read_text()
+                links = re.findall(r'\]\(([^)]+)\)', text)
+                self.assertEqual(links[0], '../COMMON.md')
+                for shared in ('PONYTAIL', 'COMMUNICATION'):
+                    self.assertIn(f'../../../skills/shared/{shared}.md', links)
                 if name in ADAPTER_ONLY:
                     self.assertNotIn(f'../../../skills/{name}/', text)
                 else:
                     native = ROOT / 'skills' / name / 'SKILL.md'
                     self.assertTrue(native.is_file(), f'{name} has no native skill')
-                    self.assertIn(f'../../../skills/{name}/SKILL.md', text)
+                    self.assertEqual(links[1], f'../../../skills/{name}/SKILL.md')
                 self.assertTrue((path.parent / 'agents/openai.yaml').is_file())
 
 

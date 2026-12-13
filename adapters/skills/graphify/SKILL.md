@@ -6,15 +6,14 @@ disable-model-invocation: true
 
 # Graphify
 
-Apply the [Ponytail method](../../../skills/shared/PONYTAIL.md) within scope and the
-[communication rules](../../../skills/shared/COMMUNICATION.md) to user-facing text.
-
 Read the [host contract](../COMMON.md), then use this host's native terminal and file
 tools. Graphify maps a project into a local graph; you query that graph instead of
 reading many files. This adapter is Kit content that calls the official Graphify
 CLI. It does not bundle, install or configure Graphify. Where the official `/graphify`
 skill is installed, that skill builds the graph; this workflow owns the
 Kit scope, evidence, limit and reporting rules that follow.
+
+Apply [Ponytail](../../../skills/shared/PONYTAIL.md) within scope and [communication rules](../../../skills/shared/COMMUNICATION.md) to replies.
 
 ## Preconditions
 
@@ -111,6 +110,10 @@ not guess. `path` can also exit `0` and report that no directed path exists; add
   source search when a graph cannot be used.
 
 ## Report
+
+For a caller diagram, show `caller → callee` inline and cite the source for
+each verified edge. Label inferred edges separately. If the graph is missing
+or stale, show only what source inspection confirmed and name gaps.
 
 State the declared state and which reuse condition it rests on, the scope, the command
 and tool version, the graph path and source revision, node and link counts, the queries

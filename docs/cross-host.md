@@ -5,11 +5,9 @@
 
 Kit supports Claude Code, Codex and Pi through portable adapters. Kit no longer
 supports Hermes.
-These adapters expose the portable workflows: Plan With Me, Plan For Me, Docs Sync, Orbi, Update Kit,
-Autoresearch, Impeccable, UI/UX Pro Max, [Brand Identity](workflows.md#brand-identity-and-design-systems),
-Beautify GitHub README, LGTM, Git Commit Push, the six bundled Ponytail skills,
-and Bug Harvest, Autonomous Codebase Improver, Skill Folder Refactor, Unused Code
-and Test Optimizer, plus APK Get.
+Use the [Ask Kit map](../skills/ask-kit/SKILL.md) to find the workflow for
+an outcome. The [host contract](../adapters/skills/COMMON.md#load-one-workflow)
+gives the command spelling for each host.
 
 For [visual reference workflows](workflows.md#visual-reference-workflows), use
 `/impeccable` to study a supplied reference image or critique UI. Use
@@ -19,9 +17,11 @@ measuring a live site's design tokens.
 Grill Me is Plan With Me's challenge mode, not a separate skill.
 The pinned engineering protocols are a **reference pack**, not a command or skill
 on any host; retained workflows read them directly when a method gap needs one.
-Every adapter is explicit-only: Claude Code and Pi read `disable-model-invocation: true`
-in its frontmatter and Codex reads `agents/openai.yaml`, so the model never starts a
-workflow on its own.
+Kit skills require explicit invocation by default. Claude Code and Pi read
+`disable-model-invocation: true` in the adapter. Codex reads `agents/openai.yaml`.
+The one exception is [Ladybird](../skills/ladybird/SKILL.md). Agents may load it
+when a task needs a rendered page. Any interaction still needs the caller's authority.
+
 Plan For Me with no objective starts autonomous project discovery; an explicit
 outcome keeps focused planning, and `read-only` saves nothing.
 Supporting protocols are bundled and loaded only when needed.
@@ -340,7 +340,7 @@ Invoke with the existing host prefix:
 
 Pi also exposes `/autonomous-codebase-improver`, `/split-folder` and
 `/unused-code`; native `/skill:<hyphenated-name>` invocation remains available.
-Portable entries are explicit-only. Existing bare command/skill collisions are
+These four entries require explicit invocation. Existing bare command/skill collisions are
 not overwritten: select the verified Kit namespace or installed adapter path,
 not an unrelated same-named personal skill.
 
@@ -509,12 +509,9 @@ Use `$kit:docs-sync` in Codex; `/docs-sync` is not a Codex slash command. Adding
 install that plugin into your Codex configuration. After installation, use the
 next turn if the client refreshes skill discovery; otherwise start a new session.
 
-Codex uses skill invocation, not slash-command registration. The adapters
-are explicit-only in Codex (`allow_implicit_invocation: false` in each
-`agents/openai.yaml`) so installation does not automatically invoke a workflow.
-The one exception is `ladybird`, a read-only browser tool that agents may load when a
-task needs a rendered page; it sets `allow_implicit_invocation: true` and omits
-`disable-model-invocation`.
+Codex uses skill invocation. Each adapter sets `allow_implicit_invocation: false`
+in `agents/openai.yaml` except `ladybird`, which sets `allow_implicit_invocation: true`
+and omits `disable-model-invocation`.
 Update a Git install with `codex plugin marketplace upgrade kit-marketplace`
 (it refreshes Git marketplace snapshots only); remove with
 `codex plugin remove kit@kit-marketplace`. Removal does not

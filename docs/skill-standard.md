@@ -93,8 +93,9 @@ that instructions are available, not that a model read or followed them.
 ## 9. Adapters stay thin
 
 `adapters/skills/<name>/SKILL.md` names the host contract, links the host-neutral
-skill, and adds only host mechanics: explicit-only invocation, `agents/openai.yaml`,
-tool names. It does not restate the workflow or drift into policy of its own.
+skill and adds only host mechanics such as invocation metadata and tool names.
+Put the host contract and workflow before supplementary references. Keep policy
+in the workflow.
 
 ## 10. Deletion is a valid outcome
 
@@ -114,6 +115,9 @@ read-only. A fork inherits the context the dispatch was meant to escape.
 A growing set of user-invoked skills needs one router skill that names the others and
 when to reach for each: `ask-kit` here, upstream's `ask-matt`. The router is
 orientation, never authority, and it reads a skill's `SKILL.md` before describing it.
+Link each situation directly to the workflow that owns the command. Include any
+qualifier needed to preserve the user's limits. Check the links in the shipped
+package as well as the checkout.
 
 *Source:* upstream `.agents/invocation.md` (router skills) and
 `skills/engineering/ask-matt`.

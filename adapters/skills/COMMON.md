@@ -21,20 +21,30 @@ Do not require another agent runtime, profiles, gateways, Kanban cards, native
 origin injection, worker manifests, cron jobs or speech. They are not portable
 prerequisites.
 
-Installation exposes skill metadata, not all instructions in every request. Load
-only the selected workflow and relevant references. Resolve links relative to the
-loaded skill file. For a named command, use host-discovered skill metadata or an
-explicit file link. Do not infer `skills/<command>/SKILL.md` from the command name.
-The canonical primary workflows are Plan With Me, Plan For Me,
-Docs Sync. Autoresearch remains independently discoverable with all
-13 research selectors. Grill Me is Plan With Me's challenge mode, not a separate
-public skill; Pi retains `/grill-me` as a compatibility command. In native skill
-invocation (`/kit:plan-with-me` in Claude Code), select `plan-with-me`
-and request challenge mode.
+## Load one workflow
+
+Use instructions already supplied by the host. Load only missing parts of the
+selected workflow and references needed for the current branch. Resolve each
+link from the file containing it. For a named command, use host-discovered
+skill metadata or an explicit file link.
+Do not infer `skills/<command>/SKILL.md` from the command name.
+If neither is available, name the missing skill. Reading a link grants no
+permission to run the command.
+
+Translate Kit's `/name` examples when recommending a command. Keep arguments
+and caller restrictions intact.
+
+- Claude Code uses `/kit:name`. Codex uses `$kit:name`.
+- Pi uses `/name` for registered commands and `/skill:name` for skills without
+  a command, including `/skill:state-machine`. Keep hyphens in aliases such as
+  `/autoresearch-<protocol>` even if upstream examples use underscores.
+- Pi's `/grill-me` selects challenge mode. Elsewhere request challenge mode
+  with `/kit:plan-with-me` or `$kit:plan-with-me`.
+
+## Authority and handoffs
+
 Shared source files are reference material; this contract takes
 precedence over host-specific execution procedures in linked upstream material.
-Pi command aliases use hyphens, including `/autoresearch-<protocol>`; use these
-spellings even when linked upstream references show underscore aliases.
 Never change host permissions, memory configuration, model credentials or approval
 policy to make a workflow run. A skill cannot promise unattended execution after
 the current host session ends.
@@ -43,7 +53,7 @@ For task operations, load the [GitHub issue contract](../../skills/shared/PLAN-H
 Ordinary issues default to `ai-ready`, regardless of author; planning publishes it last.
 Preserve undispatched owner tasks, explicit pauses, incomplete planning, native dependencies and live ownership.
 Legacy task-store writes, leases and scheduler instructions in older references are
-superseded. GitHub Issues and Orbi are the only executable backlog and delivery executor.
+superseded.
 
 Explicit invocation authorizes the documented default action within user scope.
 Questions-only/read-only/no-write/no-commit/no-push restrictions propagate through
