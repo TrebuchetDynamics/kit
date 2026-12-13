@@ -78,7 +78,7 @@ a label is not proof that its worker stopped.
 
 ## Publish a planning batch
 
-The helper requires Python 3 and an authenticated `gh` with repository issue-write
+The helper requires Python 3.11+ and an authenticated `gh` with repository issue-write
 access. Preview uses no network and performs no writes. Apply uses GitHub REST,
 not a local task store. Create a transient JSON input outside Git:
 
@@ -116,6 +116,15 @@ python3 scripts/github_issues.py --repo OWNER/REPO --batch /tmp/batch.json
 python3 scripts/github_issues.py --repo OWNER/REPO --batch /tmp/batch.json --apply
 ```
 
+On apply, the [policy reader](../skills/orbi/scripts/orbi_policy.py) resolves
+`dispatch_label` (default `ai-ready`) and `active_milestone` from the target
+repository. Pass `--config PATH` for a deployment with a custom policy path or
+a host milestone. The deployment must own the target. Repository settings win.
+The host cannot override the queue label. New executable tasks receive the
+matching open milestone. Missing milestones and mismatched retries block dispatch.
+The separate default-label workflow above assumes `ai-ready` for ordinary
+externally opened issues. Align it with any custom queue before installing it.
+
 Keep stable keys across retries. The helper inventories all issue states and
 refuses duplicates and changed contracts. A matching closed or owned issue is
 already published: the helper reports it without writes and keeps its identity
@@ -125,6 +134,9 @@ checks title/body, open state, readiness/ownership, epic classification, the exa
 native `blockedBy` ID set and native parent against the complete saved spec.
 Observed drift or a failed read stops publication with an issue-specific error;
 the final check never repairs changed dependencies or parents.
+The publisher confirms the queue label before removing `ai-planning` and checks
+the final transition before dispatching another task. If a worker takes the
+issue immediately, the publisher preserves its observed ownership labels.
 
 A failed apply can leave an undispatched partial batch, or leave earlier issues
 ready while a later issue remains `ai-planning`. Earlier readiness and foreign

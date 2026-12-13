@@ -6108,6 +6108,21 @@ class PendingStatusTests(unittest.TestCase):
         self.assertEqual(queue['state'], 'partial')
         self.assert_reads_only()
 
+    def test_status_respects_holds_and_repository_milestone(self):
+        self.rules([self.issue(1, ['go', 'owner-task']), self.issue(2, ['go', 'ai-merged']),
+                    self.issue(3, ['go']), self.issue(4, ['go'], milestone={'title': 'v2'})],
+                   {'tool': 'gh', 'argv_contains': [f'repos/{REPO}/contents/.github/orbi.toml'], 'stdout': 'dispatch_label = "go"\nactive_milestone = "v2"\n'})
+        code, doc, err = self.h.run('status')
+        self.assertEqual(code, 0, err)
+        queue = doc['queue']
+        self.assertEqual(queue['ready'], ['#4 Issue 4'])
+        for index, group in enumerate(('human_owned', 'delivered', 'outside_milestone'), 1):
+            row = queue['pending'][group][0]
+            self.assertEqual(row['number'], index)
+            if index < 3:
+                self.assertIn('go', row['conflicting_labels'])
+        self.assert_reads_only()
+
     def test_pending_uses_repository_dispatch_label(self):
         (self.h.repo / 'orbi.toml').write_text(f'source_repos = ["{REPO}"]\n'
                                               'dispatch_label = "host-queue"\n')

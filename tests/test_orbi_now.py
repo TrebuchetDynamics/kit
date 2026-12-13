@@ -26,9 +26,11 @@ def save():
 def issue(number):
     return next(i for i in state['issues'] if i['number'] == int(number))
 if args[:2] == ['issue', 'list']:
-    label = args[args.index('--label') + 1]
-    print(json.dumps([i for i in state['issues'] if i['state'] == 'OPEN'
-                      and label in [l['name'] for l in i['labels']]]))
+    labels = {args[n + 1] for n, flag in enumerate(args) if flag == '--label'}
+    rows = [i for i in state['issues'] if i['state'] == 'OPEN'
+            and labels <= {l['name'] for l in i['labels']}]
+    rows.sort(key=lambda row: row['createdAt'])
+    print(json.dumps(rows[:int(args[args.index('--limit') + 1])]))
 elif args[:2] == ['issue', 'view']:
     print(json.dumps(issue(args[2])))
 elif args[:2] == ['issue', 'edit']:
@@ -131,8 +133,12 @@ class HeldLabelTests(unittest.TestCase):
     def test_every_label_status_holds_is_one_orbi_now_will_not_claim(self):
         control = load('kit_test_orbi_control', ROOT / 'skills/orbi/scripts/orbi_control.py')
         now = load('kit_test_orbi_now', HELPER)
-        source = (ROOT / 'skills/orbi/scripts/orbi_control.py').read_text()
-        candidates = sorted(set(re.findall(r"'(ai-[a-z-]+)'", source)) - {'ai-ready'})
+        # Orbi v0.7.90 labels.toml (c8546052) plus Kit's planning and human holds.
+        candidates = {'ai-in-progress', 'ai-pr-opened', 'ai-fix-needed', 'ai-merged',
+                      'ai-blocked', 'ai-awaiting-merge', 'ai-epic', 'ai-release',
+                      'ai-content-only', 'ai-ops-only', 'ai-needs-detail',
+                      'ai-planning', 'ai-paused', 'owner-task'}
+        self.assertEqual(candidates, now.NOT_CLAIMABLE)
         empty = {'nodes': [], 'pageInfo': {'hasNextPage': False}}
         for label in candidates:
             with self.subTest(label=label):
@@ -141,8 +147,8 @@ class HeldLabelTests(unittest.TestCase):
                     'number': 1, 'title': 't', 'url': 'u', 'labels': labels,
                     'assignees': empty, 'blockedBy': empty}, 'ai-ready')[0] != 'ready'
                 issue = {'state': 'OPEN', 'labels': labels['nodes'], 'body': ''}
-                if held:
-                    self.assertIn(label, now.ineligible(issue))
+                self.assertTrue(held)
+                self.assertIn(label, now.ineligible(issue))
 
 
 class OrbiNowHarness(unittest.TestCase):
@@ -200,6 +206,34 @@ class OrbiNowHarness(unittest.TestCase):
 
 
 class OrbiNowTests(OrbiNowHarness):
+    def test_assigned_issue_is_never_claimed_or_requeued(self):
+        state = self.state()
+        state['issues'][0]['assignees'] = [{'login': 'human'}]
+        self.write(state)
+        self.assertEqual(self.run_helper('claim', '1')[0], 2)
+        self.assertEqual(self.writes(), [])
+        self.assertEqual(self.run_helper('claim', '5')[0], 0)
+        state = self.state()
+        state['issues'][4]['labels'].append({'name': 'owner-task'})
+        self.write(state)
+        writes = self.writes()
+        self.assertEqual(self.run_helper('release', '5')[0], 2)
+        self.assertEqual(self.writes(), writes)
+
+    def test_priority_and_window_expansion_with_held_work(self):
+        state = self.state()
+        state['issues'] = [issue(n, ['ai-ready', 'owner-task'], f'{n:04}') for n in range(1, 201)]
+        state['issues'].append(issue(201, ['ai-ready'], '0201'))
+        self.write(state)
+        code, doc = self.run_helper('pick')
+        self.assertEqual((code, doc['issue'], len(doc['skipped'])), (0, 201, 200))
+        self.assertTrue(any('400' in call for call in self.state()['calls']))
+        state['issues'].append(issue(202, ['ai-ready', 'p0'], '0202'))
+        self.write(state)
+        self.assertEqual(self.run_helper('pick')[1]['issue'], 202)
+        self.assertEqual(self.run_helper('claim', '1')[0], 2)
+        self.assertEqual(self.writes(), [])
+
     def test_pick_follows_orbi_order_and_skips_held_work(self):
         code, doc = self.run_helper('pick')
         self.assertEqual((code, doc['status'], doc['issue']), (0, 'ready', 5))  # p0 first
@@ -399,8 +433,8 @@ class OrbiNowTests(OrbiNowHarness):
         code, doc = self.run_helper('--config', str(config), 'pick')
         self.assertEqual((code, doc['issue']), (0, 2), doc)
         self.assertIn(['issue', 'list', '--repo', REPO, '--state', 'open', '--label', 'ai-ready',
-                       '--milestone', 'v2', '--limit', '200', '--json',
-                       'number,title,url,state,labels,blockedBy,createdAt,milestone,body'], self.state()['calls'])
+                       '--milestone', 'v2', '--label', 'bug', '--search', 'sort:created-asc', '--limit', '200', '--json',
+                       'number,title,url,state,labels,blockedBy,createdAt,milestone,body,assignees'], self.state()['calls'])
 
     def test_pick_and_claim_ignore_the_host_dispatch_label_without_repository_policy(self):
         config = Path(self.tmp.name) / 'orbi.toml'
@@ -414,8 +448,8 @@ class OrbiNowTests(OrbiNowHarness):
         code, doc = self.run_helper('--config', str(config), 'pick')
         self.assertEqual((code, doc.get('status'), doc.get('issue')), (0, 'ready', 1), doc)
         self.assertIn(['issue', 'list', '--repo', REPO, '--state', 'open', '--label', 'ai-ready',
-                       '--milestone', 'v2', '--limit', '200', '--json',
-                       'number,title,url,state,labels,blockedBy,createdAt,milestone,body'], self.state()['calls'])
+                       '--milestone', 'v2', '--search', 'sort:created-asc', '--limit', '200', '--json',
+                       'number,title,url,state,labels,blockedBy,createdAt,milestone,body,assignees'], self.state()['calls'])
         self.assertEqual([call[-1] for call in self.state()['calls'] if call[0] == 'api'],
                          [f'repos/{REPO}/contents/.github/orbi.toml'])
         code, doc = self.run_helper('--config', str(config), 'claim', '1')
