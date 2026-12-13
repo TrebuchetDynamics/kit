@@ -1,6 +1,6 @@
 ---
 name: grill-me
-description: "Challenge a plan in frontier rounds."
+description: "Challenge an existing plan one decision round at a time."
 version: 2.1.1
 author: "Rafael Zendron (rafaumeu) + Matt Pocock (mattpocock/skills, grilling)"
 license: MIT
@@ -9,40 +9,19 @@ platforms: [linux, macos, windows]
 
 # Grill Me
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
-
-Stress-tests a plan through structured adversarial questioning before any
-code is written. Models the plan as a **design tree** — every decision
-branches into the decisions that hang off it — and interviews the user in
-rounds until every branch is resolved and nothing is silently assumed.
-
-Combines the phase discipline of the original with the frontier-rounds
-mechanic from mattpocock/skills' `grilling`.
-
-## When to Use
-
-- User says "grill me", "interview my plan", "stress test this idea"
-- Before complex work: auth flows, schema changes, migrations, payments
-- A plan has unresolved decisions or seems vague
-
-Do NOT use for existing code (use `/ponytail-review`) or simple one-off
-tasks.
-
-## Prerequisites
-
-None. The skill works on any plan or raw idea.
+Use this branch for an existing plan in `/plan-with-me` challenge mode
+(`/grill-me` on Pi). For a raw idea, use `/grilling`. For code, use
+`/ponytail-review`. Skip the interview for a simple one-off task.
 
 ## Run it
 
 Load [Grilling](../grilling/SKILL.md) first. It owns the design tree, the frontier,
 the numbered round with one recommendation per question, the fact-versus-decision
-rule, and the empty-frontier done condition. Do not restate or reshape that mechanic
-here.
-
-This skill adds the plan-specific branches below to that tree and the synthesis
-that ends the interview within the invoking workflow's scope.
+rule, and the empty-frontier done condition. Use the branches below to find
+gaps in this plan. Skip questions already answered by the evidence.
 
 ## Question Coverage (work these branches into the tree)
 
@@ -76,31 +55,10 @@ that ends the interview within the invoking workflow's scope.
 
 Alignment alone does not authorize implementation or delivery.
 
-## Pitfalls
+Outside planning, confirm user alignment before acting. If the owner is unsure,
+offer options and a recommendation in the owner's language. Record a skipped
+choice as open.
 
-1. **Asking questions out of dependency order.** A question that depends on
-   an unanswered question is a guess wearing a question mark. Keep it for a
-   later round.
-2. **Skipping the codebase.** Find facts in code with the host's own tools instead
-   of asking the user.
-3. **Accepting "I don't know" as final.** Suggest options, explain
-   trade-offs, make a recommendation.
-4. **Writing code during the interrogation.** No code; challenge mode ends at the
-   planning handoff.
-5. **Being too agreeable.** Your job is to find problems. If everything looks
-   fine, look harder.
-6. **Not adapting to the user's language.** Interview in whatever language
-   the user speaks.
-
-## Verification
-
-- [ ] Every question in a round had all its prerequisites already settled
-- [ ] Provided a recommendation with each question
-- [ ] Explored the codebase for facts instead of asking the user
-- [ ] Frontier empty (no branch silently assumed) before synthesizing
-- [ ] Produced a clear summary of all decisions and open items
-- [ ] In challenge planning, completed Plan Handoff without repeated approval;
-      Outside planning, confirm user alignment before acting
 ## Boundaries
 
 - Not a general interview of an idea; use `/grilling`.

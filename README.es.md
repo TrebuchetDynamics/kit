@@ -6,7 +6,7 @@
 
 <a id="a-toolset-of-skills-for-coding-agents"></a>
 
-**Kit es un conjunto de 47 skills para agentes de programación.** Funciona en **Pi**,
+**Kit es un conjunto de 48 skills para agentes de programación.** Funciona en **Pi**,
 **Claude Code** y **Codex**. Escribes un comando, como `/plan-with-me`, y el agente
 sigue los pasos y límites de esa skill.
 
@@ -221,6 +221,7 @@ Estas skills hacen su trabajo en la sesión actual. No necesitan un despliegue d
 | [`/git-commit-push`](skills/git-commit-push/SKILL.md) | Hace commit de la rama actual, sincroniza y hace push a su upstream verificado. `pull`/`sync`/`merge` solo integra, y `all` explícito recorre los worktrees terminados. |
 | [`/push`](skills/push/SKILL.md) | Guarda los cambios elegibles solo en el checkout desde donde se invoca, hace pull de `main` verificado y entrega a `main`. |
 | [`/apk-get`](skills/apk-get/SKILL.md) | Encuentra la app, compila un APK de release ARM64 y lo sube con `s3upload`. |
+| [`/playstore-listing`](skills/playstore-listing/SKILL.md) | Crea borradores locales de textos e imágenes para todos los idiomas de la ficha de Google Play. |
 | [`/autonomous-codebase-improver`](skills/autonomous-codebase-improver/SKILL.md) | Trabaja varias líneas de mejora en una sola campaña. |
 | [`/split-folder`](skills/split-folder/SKILL.md) | Reorganiza una carpeta sin cambiar el comportamiento. |
 | [`/graphify`](adapters/skills/graphify/SKILL.md) | Consulta un grafo de código local antes de leer muchos archivos. |

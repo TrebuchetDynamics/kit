@@ -7,7 +7,7 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
   const messages = [];
   register({registerCommand: (name, handler) => commands.set(name, handler),
     sendUserMessage: (...args) => messages.push(args)});
-  assert.equal(commands.size, 60);
+  assert.equal(commands.size, 61);
   assert.equal(messages.length, 0, 'registration does not activate any workflow');
   assert.equal(commands.has('orbi'), true);
   assert.equal(commands.has('push'), true);
@@ -136,6 +136,7 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
     'bug-harvest': 'bug-harvest', 'autonomous-codebase-improver': 'autonomous-codebase-improver',
     'split-folder': 'split-folder', 'unused-code': 'unused-code',
     'test-optimizer': 'test-optimizer', 'apk-get': 'apk-get', graphify: 'graphify',
+    'playstore-listing': 'playstore-listing',
     'writing-for-agents': 'writing-for-agents', 'agents-md-generator': 'agents-md-generator',
     grilling: 'grilling', 'grill-with-docs': 'grill-with-docs',
     'improve-codebase-architecture': 'improve-codebase-architecture',
@@ -146,6 +147,20 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
   })) {
     await commands.get(name).handler('questions only', {isIdle: () => true});
     await assertWorkflow(skill);
+  }
+});
+
+test('Pi help matches each registered portable skill summary', async () => {
+  const {readFile} = await import('node:fs/promises');
+  const commands = new Map();
+  register({registerCommand: (name, spec) => commands.set(name, spec)});
+  for (const [name, {description}] of commands) {
+    // These aliases select a mode of another skill.
+    if (name === 'grill-me' || name.startsWith('autoresearch-')) continue;
+    const source = new URL(`../adapters/skills/${name}/SKILL.md`, import.meta.url);
+    const header = (await readFile(source, 'utf8')).split('---', 2)[1];
+    const summary = header.match(/^description: "(.+)[.]"$/m)?.[1];
+    assert.equal(description.replace(/[.]$/, ''), summary, name);
   }
 });
 
@@ -345,6 +360,7 @@ test('npm package excludes local bytecode and keeps portable support files', asy
     'skills/docs-sync/scripts/docs.py', 'skills/autoresearch/upstream/plan.md', 'skills/impeccable/LICENSE',
     'skills/test-optimizer/SKILL.md', 'skills/engineering/local/test-suite-optimization/PROTOCOL.md',
     'skills/apk-get/SKILL.md', 'skills/apk-get/BUILD.md', 'skills/apk-get/scripts/verify_apk.py',
+    'skills/playstore-listing/locales.txt', 'skills/playstore-listing/scripts/check.py',
     'skills/state-machine/SKILL.md', 'skills/state-machine/PROTOCOL.md',
     'skills/state-machine/references/sources-and-example.md',
     'adapters/skills/state-machine/SKILL.md', 'adapters/skills/state-machine/agents/openai.yaml',
@@ -474,7 +490,7 @@ test('installed archive resolves portable references and commands without checko
         if (!match[1].includes('://')) await stat(fileURLToPath(new URL(match[1], pathToFileURL(path))));
       }
     }
-    assert.equal(skillCount, 47);
+    assert.equal(skillCount, 48);
     const sakurai = join(installed, 'skills/sakurai');
     assert.deepEqual((await readdir(sakurai)).sort(), ['SKILL.md', 'UPSTREAM.json']);
     assert.equal(await readFile(join(sakurai, 'SKILL.md'), 'utf8'),
@@ -558,7 +574,7 @@ test('installed archive resolves portable references and commands without checko
     const {default: installedRegister} = await import(pathToFileURL(join(installed, 'adapters/pi.mjs')));
     installedRegister({registerCommand: (name, handler) => commands.set(name, handler),
       sendUserMessage: (...args) => messages.push(args)});
-    assert.equal(commands.size, 60);
+    assert.equal(commands.size, 61);
     const packagedSkills = archive.files.flatMap(({path}) => {
       const name = /^adapters\/skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1];
       return name && name !== 'state-machine' ? [name] : [];
@@ -580,6 +596,7 @@ test('installed archive resolves portable references and commands without checko
       ['ui-ux-pro-max', 'design system for a fintech dashboard; read-only\n$(literal)'],
       ['genjutsu', 'specify menu enter and exit motion; read-only'],
       ['motion-graphics', 'capture ./motion.html at 0.37s and 1.28s'],
+      ['playstore-listing', 'ar pt-BR, images only, no uploads'],
     ]) {
       const adapter = await readFile(join(installed, 'adapters/skills', name, 'SKILL.md'), 'utf8');
       assert.ok(adapter.includes(`../../../skills/${name}/SKILL.md`));

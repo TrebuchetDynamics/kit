@@ -1,29 +1,14 @@
 ---
 name: goal
-description: "Keep one objective alive until evidence proves it done."
+description: "Track one objective and verify each completion criterion."
 disable-model-invocation: true
 ---
 
 # Goal
 
-Apply the [shared Ponytail method](../../../skills/shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../../../skills/shared/COMMUNICATION.md) for user-facing text.
-
 Read the [host contract](../COMMON.md), then follow the
-[goal skill](../../../skills/goal/SKILL.md) in this session. Keep the goal contract
-and state visible in the conversation. Do not create a goal file, task record,
-database, hook or background process.
+[goal skill](../../../skills/goal/SKILL.md) in this session. Use the workflow's
+[host and state rules](../../../skills/goal/SKILL.md#host-and-state) to resume
+from the native goal store or the conversation.
 
-Host commands:
-
-- Pi: `/goal`
-- Claude Code: `/kit:goal`
-- Codex: `$kit:goal`
-
-A goal is thread-scoped. Use the host's native goal store or tools when present.
-Otherwise restate the state after a resume or compression. This adapter adds no
-state and no automatic continuation.
-
-The goal skill keeps its own scope, evidence and completion rules. Planning,
-execution, delivery and live operations keep their own commands and authority.
+Apply [Ponytail](../../../skills/shared/PONYTAIL.md) within scope and [communication rules](../../../skills/shared/COMMUNICATION.md) to replies.

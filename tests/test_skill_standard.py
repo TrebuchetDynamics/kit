@@ -23,6 +23,27 @@ GUI_ANCHOR = 'gui-actions-and-visual-evidence'
 GUI_TRIGGER = 'For an authorized GUI action or a visual claim, read'
 
 
+def check_router_links(root):
+    """A recommendation must lead to the workflow that owns its effects."""
+    router = root / 'skills/ask-kit/SKILL.md'
+    adapters = root / 'adapters/skills'
+    expected = {p.parent.name for p in adapters.glob('*/SKILL.md')} - {'ask-kit'}
+    reached = set()
+    for row in router.read_text().splitlines():
+        match = re.match(r'^\| (.*?) \| `/([a-z0-9-]+)\b', row)
+        if not match:
+            continue
+        situation, name = match.groups()
+        base = adapters if name in ADAPTER_ONLY else root / 'skills'
+        owner = base / name / 'SKILL.md'
+        link = re.fullmatch(r'\[.+\]\(([^)]+)\)', situation)
+        if not link or not owner.is_file() or (router.parent / link[1]).resolve() != owner.resolve():
+            raise AssertionError(f'Expected a link to {owner.relative_to(root)} in {row}')
+        reached.add(name)
+    if reached != expected:
+        raise AssertionError(f'Ask Kit and portable skills differ: {sorted(expected ^ reached)}')
+
+
 def gui_entrypoint_routes(root):
     """Check the explicit conditional instruction, not fragment-stripped reachability.
 
@@ -314,13 +335,15 @@ class SkillStandardTests(unittest.TestCase):
 
     def test_lgtm_accepts_recommended_batch_without_reopening_settled_rounds(self):
         skill = ' '.join((ROOT / 'skills/lgtm/SKILL.md').read_text().split())
+        self.assertIn('](references/checkpoints.md)', skill)
+        examples = ' '.join((ROOT / 'skills/lgtm/references/checkpoints.md').read_text().split())
         for rule in ('A numbered list is not ambiguity by itself',
                      'no second approval round',
                      'A new recommendation introduced after approval needs its own answer',
                      'accept retention and ask only about access',
                      'Explicit partial approval or corrections narrow acceptance'):
             owner = (ROOT / 'skills/shared/PLANNING-CRAFT.md').read_text()
-            self.assertIn(rule, skill + ' ' + ' '.join(owner.split()))
+            self.assertIn(rule, skill + ' ' + examples + ' ' + ' '.join(owner.split()))
         for threshold in ('at least $5 in settled paper profit per scheduled 24 hours',
                           'before modeled rebates', 'drawdown at most $50',
                           'fixed 72-hour test with no extension',
@@ -331,7 +354,7 @@ class SkillStandardTests(unittest.TestCase):
                           'accept both exactly as stated',
                           'or start the bot', 'Keep Round 1 settled'):
             with self.subTest(threshold=threshold):
-                self.assertIn(threshold, skill)
+                self.assertIn(threshold, examples)
 
     def test_shared_planning_acceptance_has_no_blanket_batch_rejection(self):
         craft = ' '.join((ROOT / 'skills/shared/PLANNING-CRAFT.md').read_text().split())
@@ -368,8 +391,8 @@ class SkillStandardTests(unittest.TestCase):
                 continue
             with self.subTest(skill=path.parent.name):
                 text = path.read_text()
-                self.assertIn('## Boundaries', text)
-                boundaries = text.split('## Boundaries', 1)[1]
+                self.assertEqual(re.findall(r'^## Boundaries.*$', text, re.M), ['## Boundaries'])
+                boundaries = text.split('\n## Boundaries\n', 1)[1]
                 self.assertRegex(boundaries, r'(?m)^- \S', 'a boundary with no cut')
                 self.assertIn('**Done when:**', text)
                 self.assertEqual(text.count('**Done when:**'), 1, 'one completion line')
@@ -405,6 +428,7 @@ class SkillStandardTests(unittest.TestCase):
                 self.assertIn(f'`/{b}`', text.split('## Boundaries', 1)[1])
 
     def test_the_router_names_every_skill(self):
+        check_router_links(ROOT)
         # Upstream's rule: a router that never mentions a skill, or still names a
         # removed one, is a router that lies.
         router = (ROOT / 'skills/ask-kit/SKILL.md').read_text()
@@ -418,17 +442,26 @@ class SkillStandardTests(unittest.TestCase):
         known = {p.parent.name for p in self.skills('skills')} | {'graphify'}
         self.assertEqual(sorted(listed - known), [], 'router names a missing skill')
 
+    def test_router_distinguishes_orbi_status_and_activation(self):
+        router = (ROOT / 'skills/ask-kit/SKILL.md').read_text()
+        self.assertRegex(router, r'\[Inspect the deployment[^\]]*\]\(\.\./orbi/SKILL.md\) \| `/orbi status`')
+        self.assertRegex(router, r'\[Set up and activate[^\]]*\]\(\.\./orbi/SKILL.md\) \| `/orbi setup`')
+
     def test_portable_adapters_point_at_the_native_skill(self):
         for path in self.skills('adapters/skills'):
             name = path.parent.name
             with self.subTest(adapter=name):
                 text = path.read_text()
+                links = re.findall(r'\]\(([^)]+)\)', text)
+                self.assertEqual(links[0], '../COMMON.md')
+                for shared in ('PONYTAIL', 'COMMUNICATION'):
+                    self.assertIn(f'../../../skills/shared/{shared}.md', links)
                 if name in ADAPTER_ONLY:
                     self.assertNotIn(f'../../../skills/{name}/', text)
                 else:
                     native = ROOT / 'skills' / name / 'SKILL.md'
                     self.assertTrue(native.is_file(), f'{name} has no native skill')
-                    self.assertIn(f'../../../skills/{name}/SKILL.md', text)
+                    self.assertEqual(links[1], f'../../../skills/{name}/SKILL.md')
                 self.assertTrue((path.parent / 'agents/openai.yaml').is_file())
 
 

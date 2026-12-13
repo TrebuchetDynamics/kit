@@ -18,6 +18,12 @@ The description names what the skill does in one sentence, under the 60-characte
 limit. It is a summary, not a trigger list: no "Use when the user…". A reader browsing
 commands must know the job without loading the file.
 
+Name default side effects such as publishing issues or uploading a build.
+Keep the summary identical in the skill and its portable adapter. For a Pi
+command that opens the same skill, match the summary in
+[`adapters/pi.mjs`](../adapters/pi.mjs). Pi may omit the final period.
+Mode aliases describe the mode they select.
+
 *Why:* every entry here is user-invoked (hosts register it as a command and
 disable model invocation), so the description is read by a person, not a router.
 The one exception is `ladybird`: a browser tool agents load when a task needs a
@@ -87,8 +93,9 @@ that instructions are available, not that a model read or followed them.
 ## 9. Adapters stay thin
 
 `adapters/skills/<name>/SKILL.md` names the host contract, links the host-neutral
-skill, and adds only host mechanics: explicit-only invocation, `agents/openai.yaml`,
-tool names. It does not restate the workflow or drift into policy of its own.
+skill and adds only host mechanics such as invocation metadata and tool names.
+Put the host contract and workflow before supplementary references. Keep policy
+in the workflow.
 
 ## 10. Deletion is a valid outcome
 
@@ -108,6 +115,9 @@ read-only. A fork inherits the context the dispatch was meant to escape.
 A growing set of user-invoked skills needs one router skill that names the others and
 when to reach for each: `ask-kit` here, upstream's `ask-matt`. The router is
 orientation, never authority, and it reads a skill's `SKILL.md` before describing it.
+Link each situation directly to the workflow that owns the command. Include any
+qualifier needed to preserve the user's limits. Check the links in the shipped
+package as well as the checkout.
 
 *Source:* upstream `.agents/invocation.md` (router skills) and
 `skills/engineering/ask-matt`.

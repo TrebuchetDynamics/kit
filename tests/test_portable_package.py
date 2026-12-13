@@ -103,8 +103,32 @@ class PortablePackageTests(unittest.TestCase):
                 'skill_standard', ROOT / 'tests/test_skill_standard.py')
             standard = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(standard)
+            standard.check_router_links(installed)
             shipped = standard.gui_entrypoint_routes(installed)
             self.assertEqual(set(shipped), set(standard.gui_entrypoint_routes(ROOT)))
+            # Moving a branch out of SKILL.md must keep it usable after installation.
+            for relative in shipped:
+                entry = ROOT / relative
+                for ref in re.findall(r'\]\((references/[^)#]+\.md)(?:#[^)]*)?\)', entry.read_text()):
+                    with self.subTest(skill=relative, reference=ref):
+                        target = installed / relative
+                        self.assertIn('](' + ref, target.read_text())
+                        self.assertEqual((target.parent / ref).read_bytes(),
+                                         (entry.parent / ref).read_bytes())
+
+            # Exercise the installed helper and its locale snapshot from a client folder.
+            listing = installed / 'skills/playstore-listing'
+            drafts = foreign / 'listing drafts'
+            drafts.mkdir()
+            sample = json.dumps({'title': 'Leaf', 'short': 'Plant log', 'full': 'Log watering.'})
+            locales = (listing / 'locales.txt').read_text().split()
+            for code in locales:
+                (drafts / f'{code}.json').write_text(sample)
+            result = subprocess.run(
+                [sys.executable, '-B', str(listing / 'scripts/check.py'), str(drafts), '--copy-only'],
+                cwd=foreign, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn(f'{len(locales)}/{len(locales)} passed', result.stdout)
 
             skill = installed / 'skills/100x'
             upstream = skill / 'upstream'
@@ -571,7 +595,7 @@ class PortablePackageTests(unittest.TestCase):
             'ponytail', 'ponytail-review', 'ponytail-audit', 'ponytail-debt',
             'ponytail-gain', 'ponytail-help', 'bug-harvest',
             'autonomous-codebase-improver', 'split-folder', 'unused-code',
-            'test-optimizer', 'apk-get', 'graphify', 'writing-for-agents', 'agents-md-generator',
+            'test-optimizer', 'apk-get', 'playstore-listing', 'graphify', 'writing-for-agents', 'agents-md-generator',
             'grilling', 'grill-with-docs', 'improve-codebase-architecture', 'ask-kit',
             'responsive-screenshots', 'state-machine', 'ladybird', 'heurisma'})
         for source in folder.rglob('*.md'):
@@ -608,7 +632,7 @@ class PortablePackageTests(unittest.TestCase):
             self.assertFalse((ROOT / folder).exists(), f'{folder}/ would load as a Claude Code component')
         self.assertFalse((ROOT / '.mcp.json').exists())
 
-    def test_every_portable_adapter_is_explicit_only_in_claude_code_and_pi(self):
+    def test_claude_code_and_pi_allow_only_declared_implicit_skills(self):
         # Claude Code and Pi read `disable-model-invocation`; Codex reads agents/openai.yaml.
         # Ladybird is the one browser tool agents may load on their own.
         for skill in sorted((ROOT / 'adapters/skills').glob('*/SKILL.md')):
@@ -617,11 +641,12 @@ class PortablePackageTests(unittest.TestCase):
                 expected = None if skill.parent.name in MODEL_INVOKED else True
                 self.assertIs(metadata.get('disable-model-invocation'), expected)
 
-    def test_host_contract_keeps_namespaced_planning_invocation(self):
+    def test_host_contract_keeps_command_spellings_for_each_host(self):
         contract = (ROOT / 'adapters/skills/COMMON.md').read_text()
-        self.assertIn('/kit:plan-with-me', contract)
+        for command in ('/kit:plan-with-me', '$kit:plan-with-me', '/grill-me', '/skill:state-machine'):
+            self.assertIn(f'`{command}`', contract)
 
-    def test_every_codex_adapter_is_explicit_only(self):
+    def test_codex_allows_only_declared_implicit_skills(self):
         # Codex treats a missing policy as implicit invocation allowed (TOOLSET-035).
         for skill in sorted((ROOT / 'adapters/skills').glob('*/SKILL.md')):
             with self.subTest(adapter=skill.parent.name):

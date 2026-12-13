@@ -1,6 +1,6 @@
 ---
 name: open-3d
-description: "Build, check and capture procedural browser 3D scenes."
+description: "Build, inspect or capture procedural 3D in the browser."
 license: MIT
 ---
 
@@ -12,6 +12,8 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
 1. **Scope.** Use this workflow only on explicit selection. Retain the project's
    branding, tokens, framework and motion constraints. If the result is unclear,
    ask which scene, check or artifact the user wants.
+   For an inspection request, preserve the existing scene and identify the
+   viewport or timeline position for each finding.
 2. **Select.** Read only the matching pinned protocol. Follow another row only
    when the requested result needs it. These are references, not slash commands.
 
@@ -40,4 +42,6 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
 - For unnamed UI work, use `/impeccable`. For a seekable non-3D motion artifact, use `/motion-graphics`.
 - Follow existing tool, network and spending permissions; upstream recommendations do not grant access.
 
-**Done when:** the selected artifact or check has observed evidence, or the report names the failed check, repair action and unmet criterion.
+**Done when:** each requested scene, viewport or capture has an observed result
+tied to the inspected state or frame. For each gap, name the unmet criterion,
+failed check and repair action.

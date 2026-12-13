@@ -6,15 +6,10 @@ disable-model-invocation: true
 
 # Unused Code
 
-Apply the [shared Ponytail method](../../../skills/shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../../../skills/shared/COMMUNICATION.md) for user-facing text.
-
-Read the [host contract](../COMMON.md), the
-[pi-toolset adaptations](../../../skills/shared/PI-TOOLSET.md), and the
+Read the [host contract](../COMMON.md), then follow the
 [host-neutral Unused Code workflow](../../../skills/unused-code/SKILL.md).
 Its default route uses the
 [single-invocation specialist handoff](../../../skills/shared/PLAN-HANDOFF.md#single-invocation-specialist-handoff).
-Use this host's native tools; no Pi extension is required.
-Preserve explicit limits, read-only/no-write requests, review gates and delivery
-restrictions. Load only this workflow's pinned protocol and relevant references.
+Apply the [pi-toolset adaptations](../../../skills/shared/PI-TOOLSET.md) to upstream instructions.
+
+Apply [Ponytail](../../../skills/shared/PONYTAIL.md) within scope and [communication rules](../../../skills/shared/COMMUNICATION.md) to replies.

@@ -1,6 +1,6 @@
 ---
 name: 100x
-description: "Build a prototype with checks and review in one session."
+description: "Build and review a prototype in one 100x session."
 license: MIT
 disable-model-invocation: true
 ---
@@ -20,6 +20,8 @@ Kit's limits below override the pinned upstream text.
    spellings), reply with one line and stop: “Kit does not run unattended 100x
    work; use Orbi (`/plan-for-me`) for queued delivery.” A short cutoff for a
    mockup or wrapup is a limit, not time to fill.
+   If a request combines a supported mode with unattended work, stop here.
+   Do not start the supported mode as a fallback.
 2. **Preflight without writes.** Run `command -v 100x`, then, only if found,
    `100x --version`. Expect `0.1.1` (the first field; checkout builds also print a
    commit). If absent, say “100x CLI not found on PATH; Kit requires 0.1.1.” If the
@@ -89,5 +91,6 @@ Kit's limits below override the pinned upstream text.
 - Use `/ponytail-review` to review an existing change and `/lgtm` to continue an
   already approved action, not to start a new prototype.
 
-**Done when:** the selected mode returns its evidence-backed result (the successful
-`100x finish` receipt for a build), or the specific blocker and next action are stated.
+**Done when:** a full build has a successful `100x finish` receipt. For another
+mode, report its own result and supporting evidence. If a gate fails, name the
+missing evidence and next action.

@@ -1,6 +1,6 @@
 ---
 name: plan-for-me
-description: "Turn goals and findings into GitHub issues."
+description: "Research a goal and publish issues without an interview."
 license: MIT
 metadata:
   version: 0.6.0
@@ -8,16 +8,15 @@ metadata:
 
 # Plan For Me
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+With a concrete objective, investigate how to achieve it. Without one, look
+for evidence-backed objectives in the conversation and repository. Preview
+the issue plan in chat before any authorized GitHub publication.
 
-The autonomous adapter over the [shared planning protocol](../shared/RESEARCH-PLAN.md#shared-planning-interface).
-It investigates the repository, decides an approach within the user's scope, and
-turns goals and conversation findings into complete GitHub Issues for Orbi.
-It previews the issue plan in chat before publication. With a concrete objective it
-determines how to achieve it; otherwise it discovers evidence-backed objectives.
-Read the protocol first, then the [planning craft](../shared/PLANNING-CRAFT.md), the
+Read the [shared planning protocol](../shared/RESEARCH-PLAN.md#shared-planning-interface)
+first, then the [planning craft](../shared/PLANNING-CRAFT.md), the
 pinned [Autoresearch plan protocol](../autoresearch/upstream/plan.md) and the
 [planning adaptations](../shared/RESEARCH-PLAN.md). Follow the
 [shared contract](../shared/COMMON-CONTRACT.md) and

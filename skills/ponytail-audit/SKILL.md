@@ -1,14 +1,13 @@
 ---
 name: ponytail-audit
-description: "Audit code and publish actionable GitHub issues."
+description: "Audit a repository or folder and publish warranted issues."
 license: MIT
 ---
 
 # Ponytail Audit
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 Follow the [shared skill contract](../shared/COMMON-CONTRACT.md); its authority
 and the Ponytail scope rules take precedence over upstream instructions.
 
@@ -19,7 +18,9 @@ scope and publishes warranted GitHub issues without selection, confirmation or a
 ## Process
 
 1. **Select scope and mode.** Audit the named area; with no area, use the current
-   repository. Preserve the requested level and boundaries. Explicit report-only,
+   repository. For a narrow audit, follow callers beyond the named area only
+   to verify an in-scope finding. Preserve the requested level and boundaries.
+   Explicit report-only,
    read-only, no-write or dry-run means no writes. Return findings inline without
    GitHub, label, document or scratch writes. Keep an explicitly requested and
    authorized local fix/apply mode separate from default publication, under the

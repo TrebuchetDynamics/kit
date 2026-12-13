@@ -1,6 +1,6 @@
 ---
 name: improve-codebase-architecture
-description: "Analyze architecture and publish warranted issues."
+description: "Find weak module boundaries and publish warranted issues."
 license: MIT
 ---
 
@@ -9,14 +9,13 @@ license: MIT
 Use the [single-invocation specialist handoff](../shared/PLAN-HANDOFF.md#single-invocation-specialist-handoff)
 for the default route. It owns reconciliation, preview, issue publication and receipts.
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
-
-Read the pinned [architecture review reference](upstream/PROTOCOL.md) and its
-[HTML report format](upstream/HTML-REPORT.md). They own the scan questions, the report
-cards and the visual guidance. This workflow owns scope, evidence and routing
-where they differ from the upstream report-and-interview sequence.
+Use the [architecture review reference](upstream/PROTOCOL.md) for scan questions.
+Read the [HTML report format](upstream/HTML-REPORT.md) only when producing a
+report file. Keep no-write findings inline. Apply Kit's scope and handoff
+rules before using the upstream report or interview steps.
 
 ## Vocabulary
 

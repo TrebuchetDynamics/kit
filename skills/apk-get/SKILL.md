@@ -1,29 +1,32 @@
 ---
 name: apk-get
-description: "Build an ARM64 release APK and upload it."
+description: "Build, verify and upload an ARM64 release APK."
 license: MIT
 ---
 
 # APK Get
 
-Build the repository's existing Android application as a release APK containing
-only `arm64-v8a` native libraries, then upload it using the host's installed
-`s3upload`.
-
 Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
-[communication rules](../shared/COMMUNICATION.md) within this build-and-upload scope.
-Invocation authorizes dependency restoration, local builds and uploading only the
-verified APK with existing `s3upload` configuration. Preserve user
-changes and explicit read-only/no-network/no-upload limits. No source rewrites,
-global SDK installs, new keystores, credential disclosure, storage reconfiguration,
-app-store publication, device installs or Git delivery.
+[communication rules](../shared/COMMUNICATION.md) within the requested limits.
+Choose the first matching route.
+
+- **Read-only or discovery only.** Stop after step 1. Report the app, candidates
+  or missing target. Skip dependency restoration, builds and uploads.
+- **No upload or no network.** For a build, stop after step 2. Use only local
+  dependencies when offline and report any missing prerequisite.
+- **Default.** Restore dependencies as needed, build the existing app for
+  `arm64-v8a` only, then upload the verified release with the installed `s3upload`.
+
+Preserve user changes. No source rewrites, global SDK installs, new keystores,
+credential disclosure, storage reconfiguration, app-store publication, device
+installs or Git delivery.
 
 ## 1. Select the application
 
 `/apk-get` needs no arguments: find the app in the current repository. Read
-instructions/status; honor explicit app/flavor/entrypoint choices. Inspect tracked
-and nonignored manifests, excluding vendored dependencies, caches, build output
-and linked worktrees.
+instructions and inspect status without refreshing the index. Honor explicit
+app, flavor and entrypoint choices. Inspect tracked and nonignored manifests,
+excluding vendored dependencies, caches, build output and linked worktrees.
 
 - Flutter: inspect `pubspec.yaml`, Android application target and entrypoint;
   exclude Dart libraries and Flutter plugins.
@@ -62,17 +65,20 @@ deletion, alternate uploader or storage configuration follows from this command.
 
 If the tool/config is missing or upload fails, report **build succeeded; upload
 failed/blocked**, retain the local APK path, and state the exact cause. Never
-invent a link or claim remote delivery from local build success. Explicit network
-or upload restrictions mean local delivery only, with upload reported as blocked.
+invent a link or claim remote delivery from local build success.
 
 On success return filename, size, link expiry and reported deletion window, plus
 build/ABI/signing evidence. Distinguish link expiry from approximate lifecycle
 deletion; disclose an unreported window. The download URL is a bearer secret:
 return it only to the requesting user, never commit or post it elsewhere.
 The final line contains **only the raw URL returned by s3upload**.
+
 ## Boundaries
 
 - Not for iOS builds, store uploads or signing setup; use the project's own release documentation for those.
 - Not a general Android setup tool: an app that will not build is reported, not repaired by rewriting its build files.
 
-**Done when:** the arm64-only release APK is built, verified and uploaded, and the report names the link, signing status and checks.
+**Done when:** discovery identifies the app or explains why selection is open.
+For a build, report the verified ARM64 release, signing status and checks.
+For a local result, give the path and upload restriction. For an upload,
+include the returned link and expiry. Name any failed stage separately.

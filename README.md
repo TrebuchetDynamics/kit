@@ -6,7 +6,7 @@
 
 <a id="a-toolset-of-skills-for-coding-agents"></a>
 
-**Kit is a set of 47 skills for coding agents.** It works in **Pi**, **Claude Code**
+**Kit is a set of 48 skills for coding agents.** It works in **Pi**, **Claude Code**
 and **Codex**. You type a command, such as `/plan-with-me`, and the agent follows that
 skill's steps and limits.
 
@@ -225,6 +225,7 @@ These skills do their work in the current session. They need no Orbi deployment.
 | [`/git-commit-push`](skills/git-commit-push/SKILL.md) | Commit the current branch, sync and push its verified upstream. `pull`/`sync`/`merge` only integrates, and explicit `all` sweeps finished worktrees. |
 | [`/push`](skills/push/SKILL.md) | Save eligible changes in the invoking checkout only, pull verified `main` and deliver to `main`. |
 | [`/apk-get`](skills/apk-get/SKILL.md) | Find the app, build an ARM64 release APK and upload it with `s3upload`. |
+| [`/playstore-listing`](skills/playstore-listing/SKILL.md) | Create Google Play copy and images for every listing language as local drafts. |
 | [`/autonomous-codebase-improver`](skills/autonomous-codebase-improver/SKILL.md) | Work several improvement lanes in one campaign. |
 | [`/split-folder`](skills/split-folder/SKILL.md) | Reorganize one folder without changing behavior. |
 | [`/graphify`](adapters/skills/graphify/SKILL.md) | Query a local code graph before reading many files. |

@@ -376,7 +376,8 @@ class PlanningDecisionClosureTests(unittest.TestCase):
 
     def test_lgtm_continuation_specimens_bind_inputs_to_scoped_results(self):
         """Inert source examples, not executed conversations or a model evaluator."""
-        examples = section('skills/lgtm/SKILL.md', 'Examples').split(' - ')
+        self.assertIn('](references/checkpoints.md)', (ROOT / 'skills/lgtm/SKILL.md').read_text())
+        examples = section('skills/lgtm/references/checkpoints.md', 'Examples').split(' - ')
         cases = (
             ('One clear planning recommendation', '`yes`',
              'accept that choice and continue planning, without implementation'),

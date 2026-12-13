@@ -1,26 +1,14 @@
 ---
 name: writing-for-agents
-description: "Write and prune skills and agent docs."
+description: "Edit skills and agent docs for clear steps and checks."
 disable-model-invocation: true
 ---
 
 # Writing For Agents
 
-Apply the [shared Ponytail method](../../../skills/shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../../../skills/shared/COMMUNICATION.md) for user-facing text.
-
 Read the [host contract](../COMMON.md), then the
 [host-neutral Writing For Agents workflow](../../../skills/writing-for-agents/SKILL.md)
-and its pinned reference. Use this host's file tools; no Pi extension or
-external service is required.
+and its pinned reference before editing. Resolve links from the document that
+contains them, including in skills-only installations.
 
-The workflow applies mattpocock's `writing-for-agents` reference, formerly
-`writing-great-skills`: sharp pointers, one meaning in one home, positive
-instructions, checkable completion criteria, progressive disclosure of reference and
-a no-op hunt sentence by sentence. It edits documents only within the accepted scope,
-keeps every tested contract, and never rewrites pinned upstream bytes or changes what
-a skill is authorized to do.
-
-Follow the workflow's mode-specific completion and receipt. Writing advice is not
-authority: preserve read-only requests, review gates, task state and delivery limits.
+Apply [Ponytail](../../../skills/shared/PONYTAIL.md) within scope and [communication rules](../../../skills/shared/COMMUNICATION.md) to replies.

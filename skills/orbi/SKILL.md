@@ -1,6 +1,6 @@
 ---
 name: orbi
-description: "Run Orbi deployments or deliver ready issues now."
+description: "Manage Orbi deployments or deliver ready issues now."
 license: MIT
 ---
 
@@ -12,15 +12,17 @@ scope. The [GitHub-native contract](../../docs/github-native.md) owns delivery g
 
 **Route first.** `/orbi now [#N | fix #P] [--max N]` is session delivery: follow
 [now.md](references/now.md) and skip the rest of this file. Every other action is a
-lifecycle action run through `scripts/orbi_control.py`.
+lifecycle action run through `scripts/orbi_control.py`. For inspection, use
+[status](#status). Preserve the explicit action when a check fails. A failed
+status lookup is never a request to set up or start a deployment.
 
 ## Intent and state: fast path
 
 | Owner intent / observed state | Meaning and next safe action |
 | --- | --- |
-| Setup (default) or start; genuinely absent deployment, no explicit config | `start` prepares, validates non-activating, then activates in **one invocation** if technical checks pass. No separate setup or approval. |
-| Preview setup/default start | `setup --dry-run` maps to `start --dry-run`: a write-free preview. Staging-dependent checks stay deferred; success is not authorization. |
-| Setup (default) or start; valid existing target | Retain saved provider/harness; omit bootstrap selectors. Current with all configured timers enabled and active: `already-running`, no changes. Otherwise stop owned work as needed, sync/pin/check, repair units and start scheduling. A missing explicit config, partial or foreign target is **not absent**: inspect and repair deliberately. |
+| Explicit setup or start; genuinely absent deployment, no explicit config | `start` prepares, validates non-activating, then activates in **one invocation** if technical checks pass. No separate setup or approval. |
+| Preview setup or start | `setup --dry-run` maps to `start --dry-run`: a write-free preview. Staging-dependent checks stay deferred; success is not authorization. |
+| Explicit setup or start; valid existing target | Retain saved provider/harness; omit bootstrap selectors. Current with all configured timers enabled and active: `already-running`, no changes. Otherwise stop owned work as needed, sync/pin/check, repair units and start scheduling. A missing explicit config, partial or foreign target is **not absent**: inspect and repair deliberately. |
 | Enabled/active owned timer; no observed running workers | Scheduling active, no worker observed. Activity outside the scan is *unknown*. |
 | `setup_busy` | Cite observed timer/worker state; inspect with `status`. Offer authorized stop only when deliberately re-preparing or pausing. |
 | Activation check fails or cannot be verified | Name the failed check and the next read-only check or exact repair. Report prepared, not started. |
@@ -237,5 +239,6 @@ deployment stopped. See [stop, status and drain](references/lifecycle.md#stop-st
 The standing [Definition of Done](../shared/DEFINITION-OF-DONE.md) applies beyond
 this task's acceptance.
 
-**Done when:** the helper's observed state or precise refusal and evidence are
-reported, with only authorized scoped mutations and recovery inputs preserved.
+**Done when:** the lifecycle receipt identifies the target, action and observed
+state or precise refusal, with only authorized scoped mutations and recovery
+inputs preserved. Session delivery uses the [now workflow](references/now.md).

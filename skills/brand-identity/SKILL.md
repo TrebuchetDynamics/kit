@@ -1,6 +1,6 @@
 ---
 name: brand-identity
-description: "Compare brand directions and build the selected kit."
+description: "Compare brand directions and export the approved kit."
 license: MIT
 ---
 
@@ -9,7 +9,11 @@ license: MIT
 Apply the [shared Ponytail method](../shared/PONYTAIL.md) and the
 [communication rules](../shared/COMMUNICATION.md).
 
-1. **Scope.** Read the [pinned protocol](upstream/PROTOCOL.md) on explicit selection only.
+1. **Scope.** For read-only critique, inspect the supplied material and return
+   findings inline. When comparing supplied marks, use exactly those marks.
+   Skip upstream generation and redesign rounds unless requested.
+   A comparison-only request ends at step 3 even if the user picks a favorite.
+   Read the [pinned protocol](upstream/PROTOCOL.md) within these limits.
    Load its references from `upstream/` as needed. Treat supplied approved marks,
    colors and type as `keep`; do not use defaults or reopen selection for these parts.
 2. **Preflight.** Run the [Kit capability check](upstream/scripts/preflight.py) with the same
@@ -29,16 +33,18 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) and the
    Stop before final export until the user selects a set or combination.
    Work outside the user's project tree: pass `brand.py init --root` a scratch
    folder, or a project path the user names, and report that location.
-4. **Deliver.** Record the selected set ID and its source paths in the handoff. Use
-   `brand.py kit SET_DIR` for that exact set only, or use the supplied approved identity
+4. **Deliver a requested export.** Record the selected set ID and source paths.
+   Use `brand.py kit SET_DIR` for that exact set only, or use the supplied approved identity
    as the source. Preserve original inputs. Compare the exported marks, palette and
    type with the approved source; report paths and any checks not run.
 
 ## Boundaries
 
 - Use `/impeccable` for UI work that names no design skill.
-- A read-only request produces findings, not a generated kit or changes to a site.
+- Preserve the original marks and site files during comparison.
 
 [Source and hashes](UPSTREAM.json) · [MIT license](upstream/LICENSE) · [Third-party notices](upstream/THIRD_PARTY_NOTICES.md).
 
-**Done when:** requested findings or comparable directions are delivered, or the selected kit is verified against its approved source; identify any operation blocked by a missing prerequisite.
+**Done when:** a review returns findings, a comparison shows the same specimens
+for each direction, or an export matches the selected marks, palette and type.
+Name any blocked operation and its missing prerequisite.

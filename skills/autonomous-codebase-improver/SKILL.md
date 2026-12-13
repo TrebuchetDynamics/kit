@@ -1,19 +1,18 @@
 ---
 name: autonomous-codebase-improver
-description: "Improve a repository across work lanes."
+description: "Improve a repository in small, reviewed changes."
 license: MIT
 ---
 
 # Autonomous Codebase Improver
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
-
-Use for open-ended improvement across correctness, security, performance, design,
-UI/accessibility, reliability, tests, delivery and docs. Not a second runner,
-scheduler or replacement for Orbi delivery. A known defect, fixed plan or audit-only
-request keeps its narrower workflow.
+Start with the requested outcome. For open-ended improvement, compare the
+evidence for competing changes and choose one independently verifiable slice.
+A known defect, fixed plan or audit-only request keeps its narrower workflow.
+Orbi retains automatic delivery.
 
 Read the [host and authority adaptations](../shared/PI-TOOLSET.md), then the pinned
 [campaign protocol](upstream/PROTOCOL.md) and relevant selection/recovery references.
@@ -142,7 +141,6 @@ Upstream evaluation results are not evidence that this adapted campaign ran.
 Use the [adapter evaluation scenarios](references/adapter-evaluation.md) when
 checking these local rules. Offline checks validate packaging, not model behavior.
 
-
 ## Boundaries
 
 - Not one known fix; publish ready work through the planners for Orbi.
@@ -150,4 +148,5 @@ checking these local rules. Offline checks validate packaging, not model behavio
 - Not test-suite reduction; use `/test-optimizer`.
 
 **Done when:** the receipt accounts for accepted slices and their checks, or reports the bounded search, blocker or stop limit with remaining work. A checkpoint is not completion of the whole campaign.
+
 [Source and hashes](UPSTREAM.json) · [MIT license](upstream/LICENSE).

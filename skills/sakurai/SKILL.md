@@ -1,13 +1,13 @@
 ---
 name: sakurai
-description: "Review a game with Sakurai's guidance upstream."
+description: "Review game design using Sakurai's online materials."
 license: MIT
 ---
 
 # Sakurai
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
-Use the [communication rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
 This is a pointer-only skill for [kociden/sakurai-skill](https://github.com/kociden/sakurai-skill).
 No written redistribution grant is available, so Kit includes no upstream skill text
@@ -28,8 +28,10 @@ Find these facts in the request and the supplied material before you read upstre
   stage (concept, prototype, production, polish or release).
 - **Problem:** the symptom in the user's words, for example "the jump feels floaty".
 
-Ask at most one short question, and only if the answer changes which categories
-apply. Otherwise state your assumptions and continue.
+Ask at most one short question if the answer changes the category. Otherwise
+state assumptions and continue. If the request rules out network access, use
+only an authorized supplied copy. Without either source, report the access
+gap before attributing a recommendation to Sakurai.
 
 ## 2. Select the categories
 

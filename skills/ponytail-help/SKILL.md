@@ -1,18 +1,18 @@
 ---
 name: ponytail-help
-description: "Explain the bundled Ponytail commands."
+description: "Explain Ponytail commands, levels and publishing defaults."
 license: MIT
 ---
 
 # Ponytail Help
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 Follow the [shared skill contract](../shared/COMMON-CONTRACT.md); its authority
 and the Ponytail scope rules take precedence over upstream instructions.
 
-Display the following Kit-specific reference, not the upstream help card.
+For a named command, show its row and the spelling for the current host.
+For a general help request, display the table. Leave the level unchanged.
 
 | Skill | Purpose |
 | --- | --- |
@@ -40,8 +40,10 @@ plugin, global mode config, environment variable, band UI, transcript import or
 telemetry is installed or controlled. Existing external installations are unchanged.
 The original [upstream help](../ponytail/upstream/skills/ponytail-help/PROTOCOL.md)
 is retained for provenance only; its plugin setup instructions do not apply here.
+
 ## Boundaries
 
 - Not the method itself; use `/ponytail` to apply it.
 
-**Done when:** the requested command, level or workflow is explained accurately.
+**Done when:** the answer gives the host spelling, effect on the conversation
+and any default publication or report-only option for the requested command.

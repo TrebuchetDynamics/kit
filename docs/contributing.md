@@ -88,8 +88,9 @@ you ran.
 
 Claude Code, Codex and Pi load [portable adapters](../adapters/skills/COMMON.md).
 Add or update the corresponding adapter and its local
-references; every adapter keeps `disable-model-invocation: true` and an explicit-only
-`agents/openai.yaml`. Pi commands are declared in [adapters/pi.mjs](../adapters/pi.mjs);
+references. Keep `disable-model-invocation: true` and set `allow_implicit_invocation: false`
+in `agents/openai.yaml` unless the [skill standard](skill-standard.md) names an exception.
+Pi commands are declared in [adapters/pi.mjs](../adapters/pi.mjs);
 the Claude Code marketplace entry in `.claude-plugin/marketplace.json` lists the
 adapters folder. Validate both
 package metadata and command dispatch using [the cross-host checks](cross-host.md#behavior-and-verification).

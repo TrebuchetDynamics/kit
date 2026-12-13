@@ -1,38 +1,20 @@
 ---
 name: autoresearch
-description: "Run bounded research or measured experiments."
+description: "Run experiments and publish actionable findings as issues."
 disable-model-invocation: true
 ---
 
 # Autoresearch
 
-Apply the [shared Ponytail method](../../../skills/shared/PONYTAIL.md) within this workflow's scope.
+Read the [host contract](../COMMON.md) and the
+[Autoresearch workflow](../../../skills/autoresearch/SKILL.md).
+Pass the selected subcommand and literal arguments to its dispatch step.
+Supported selectors are `plan`, `debug`, `fix`, `security`, `ship`, `probe`,
+`scenario`, `predict`, `reason`, `learn`, `improve`, `evals` and `regression`.
+Keep an explicit `plan` here. Route only a bare planning request to
+[Plan For Me](../plan-for-me/SKILL.md).
+Resolve the selected [protocol](../../../skills/autoresearch/upstream/) and its
+helpers relative to the installed workflow. Planning does not implement.
+Preserve legacy records; the task CLI is removed.
 
-Use the [ASD-STE100 and project language rules](../../../skills/shared/COMMUNICATION.md) for user-facing text.
-
-Read the [host-neutral Autoresearch workflow](../../../skills/autoresearch/SKILL.md) first.
-
-Read the [host contract](../COMMON.md). Use the vendored
-[protocols](../../../skills/autoresearch/upstream/) only for the selected research
-question. A selected subcommand NAME loads upstream/NAME.md; bare research uses
-upstream/ROUTER.md. Resolve its scripts/references beneath upstream/. Supported selectors: plan, debug, fix, security, ship, probe, scenario,
-predict, reason, learn, improve, evals, regression. With no selector, choose a relevant
-protocol from the user's goal. A selected `plan` loads upstream/plan.md with the
-planning adaptations in the [Autoresearch skill](../../../skills/autoresearch/SKILL.md);
-only a bare planning request goes to [Plan For Me](../plan-for-me/SKILL.md). Do not
-route back here from Plan For Me.
-
-Before an experiment specify goal, scope, baseline, metric/units, verification,
-guards and a finite iteration budget. Use native filesystem, terminal and search
-tools. Treat upstream host commands, hooks and autonomous commit/reset instructions
-as descriptions to adapt, not commands to execute blindly. Preserve user data and
-repository rules; do not install another agent runtime.
-
-Record findings, evidence, rejected approaches and remaining uncertainty in existing
-docs. Save accepted actionable work as complete GitHub issue batches through
-[Plan Handoff](../../../skills/shared/PLAN-HANDOFF.md), with native dependencies
-verified before readiness. Preserve legacy records; the task CLI is removed.
-Explicit read-only/no-write/dry-run writes nothing
-and runs no mutating experiment. Planning does not implement. A `ship` selector alone
-does not grant deployment or remote publication authority. Report measured results
-honestly; research output is not completed product work.
+Apply [Ponytail](../../../skills/shared/PONYTAIL.md) within scope and [communication rules](../../../skills/shared/COMMUNICATION.md) to replies.

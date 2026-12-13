@@ -1,20 +1,20 @@
 ---
 name: ladybird
-description: "Read, capture or drive a web page with headless Ladybird."
+description: "Read, capture or drive a page in headless Ladybird."
 license: MIT
 ---
 
 # Ladybird
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
-
-Use [Ladybird](https://ladybird.org/), an independent browser engine, when the task
-needs what a real browser sees: text after JavaScript runs, the computed layout, a
-screenshot, or a click-and-read session. It runs headless, with no display, root or
-FUSE. For appearance claims, also apply the
+Use headless [Ladybird](https://ladybird.org/) for rendered text, computed
+layout, screenshots or interaction. Pick the smallest mode that answers the
+question. Stop at text or layout for structural facts. For appearance, inspect
+the screenshot under the
 [shared GUI decision](../shared/COMMON-CONTRACT.md#gui-actions-and-visual-evidence).
+A request to capture a page alone never authorizes clicking a control.
 
 ## 1. Check the install
 

@@ -1,23 +1,20 @@
 ---
 name: beautify-github-readme
-description: "Redesign or audit a GitHub README."
+description: "Audit a README and publish issues, or edit on request."
 version: 0.1.1
 license: MIT
 ---
 
 # Beautify GitHub README
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
-
-`/beautify-github-readme` applies the pinned
-[Beautify GitHub README protocol](upstream/PROTOCOL.md) by oil-oil, MIT licensed
-([licence](upstream/LICENSE), [provenance](UPSTREAM.json)). This adapter controls
-host integration. Read the protocol, then apply the rules below, which take
-precedence over it where they differ. Its `references/` and `scripts/` paths resolve
-inside `upstream/`, except its README audit: run this skill's
-`scripts/audit_readme.py` instead.
+Choose the [invocation mode](#invocation-modes) before using oil-oil's
+[README protocol](upstream/PROTOCOL.md) ([MIT](upstream/LICENSE),
+[provenance](UPSTREAM.json)). Kit owns the audit and publication rules.
+Resolve upstream references and scripts under `upstream/`. For the README audit,
+use the [Kit checker](scripts/audit_readme.py) so reference-style images are included.
 
 ## Invocation modes
 

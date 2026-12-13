@@ -1,6 +1,6 @@
 ---
 name: motion-graphics
-description: "Build and render seekable motion graphics."
+description: "Build motion graphics and verify frames by seeking."
 license: MIT
 ---
 
@@ -12,8 +12,9 @@ capture procedure only when the user selects `/motion-graphics`.
 
 1. **Brief.** Agree on the subject, viewport, duration, loop or hold, deliverable
    and real content. Keep project branding, tokens, framework and motion constraints.
-   Select one [timeline recipe](references/recipes.md) for a new artifact; skip the
-   recipe for a check of existing HTML. Upstream sizes, timings and tools are advice.
+   Stop here for a brief. For existing HTML, go directly to step 3 unless
+   edits were requested. For a new artifact, choose one
+   [timeline recipe](references/recipes.md). Project constraints take priority.
 2. **Build.** For an authorized build, deliver self-contained HTML. Implement
    `window.seek(seconds)` to update the whole frame synchronously from the requested
    time alone, in any order. Freeze all playback under `?render`; use no independent
@@ -34,5 +35,6 @@ capture procedure only when the user selects `/motion-graphics`.
 - A brief is not permission to build. Use `/plan-for-me` for an authorized planning
   handoff; do not run upstream setup, publish media, or install a runtime from this skill.
 
-**Done when:** the brief is returned or the requested artifact is delivered with its
-actual seek, visual and export results and any unmet checks clearly identified.
+**Done when:** a brief specifies the viewport, duration and loop or hold.
+For a render, link inspected frames to seek times and report each requested
+export path or the unmet check that prevented it.

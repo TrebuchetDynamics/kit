@@ -1,28 +1,14 @@
 ---
 name: plan-for-me
-description: "Turn goals and findings into GitHub issues."
+description: "Research a goal and publish issues without an interview."
 disable-model-invocation: true
 ---
 
 # Plan For Me
 
-Apply the [shared Ponytail method](../../../skills/shared/PONYTAIL.md) within this workflow's scope.
-Use the [communication rules](../../../skills/shared/COMMUNICATION.md) for user-facing text.
-
 Read the [host contract](../COMMON.md), then follow the
-[host-neutral workflow](../../../skills/plan-for-me/SKILL.md).
-Use the current host conversation as input to its conversation intake and render
-its shared preview and receipt in chat; no transcript export is required.
-Use the same GitHub issue and Orbi contract on every host; host availability does
-not permit a fallback to the retired local task queue or runner.
+[Plan For Me workflow](../../../skills/plan-for-me/SKILL.md).
+Use the current host conversation as input. Show the shared preview and
+receipt in chat without exporting a transcript.
 
-Explicit invocation only. Keep read-only and no-write requests nonmutating.
-If a required GitHub or Orbi tool is unavailable, report the exact failure and
-next action rather than claiming remote publication or execution.
-
-## Boundaries
-
-This adapter adds no execution or publication authority beyond its loaded workflow.
-
-**Done when:** the loaded workflow's completion condition is met and only observed
-results are reported.
+Apply [Ponytail](../../../skills/shared/PONYTAIL.md) within scope and [communication rules](../../../skills/shared/COMMUNICATION.md) to replies.

@@ -1,19 +1,18 @@
 ---
 name: split-folder
-description: "Split one folder without behavior change."
+description: "Split one folder and verify behavior before and after."
 license: MIT
 ---
 
 # Split Folder
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
-
-Split one named directory into responsibility-based subfolders. Three words carry the
-work: a **move-only** slice changes paths and imports and nothing else; a **seam** is
-the public entrypoint whose behavior must keep working; **topology** is the layout you
-choose and can defend. Read the [host and authority adaptations](../shared/PI-TOOLSET.md)
+Identify the named folder and the public entrypoint that must keep working
+(the **seam**). Choose a layout (**topology**) that preserves it. In the first
+**move-only** slice, change only paths and imports. Read the
+[host and authority adaptations](../shared/PI-TOOLSET.md)
 and the pinned [folder-refactor protocol](upstream/PROTOCOL.md); these local rules win
 where they differ.
 

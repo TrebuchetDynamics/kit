@@ -1,24 +1,23 @@
 ---
 name: heurisma
-description: "Research a question with the scientific method."
+description: "Test a research claim against sources and counterevidence."
 version: 0.1.0
 license: MIT
 ---
 
 # Heurisma
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Use the pinned [Heurisma protocol](upstream/PROTOCOL.md) by 777aeterna
+([licence](upstream/LICENSE), [provenance](UPSTREAM.json)). State a testable
+hypothesis and what would refute it before searching. Record failed data
+attempts. For a working paper, keep reproducible analysis in `appendix/` and
+complete the Reviewer #2, source-verifier and QA gates.
 
-`/heurisma` applies the pinned [Heurisma protocol](upstream/PROTOCOL.md) by
-777aeterna, MIT licensed ([licence](upstream/LICENSE), [provenance](UPSTREAM.json)):
-falsifiable hypotheses before any search, reproducible analysis in an `appendix/`,
-logged data attempts, active falsification, and Reviewer #2, source-verifier and QA
-gates before a working-paper report. Read the protocol, then apply the rules below,
-which take precedence over it where they differ. Its `<skill-dir>` (and
-`{SKILL_DIR}` in the subagent prompts) is this skill's `upstream/` folder, so its
-`references/` and `scripts/` paths resolve inside `upstream/`.
+Apply Kit's limits first. Resolve `<skill-dir>` and `{SKILL_DIR}` to
+this skill's `upstream/` folder, including its `scripts/` and `references/`.
 
 ## Invocation modes
 
@@ -26,7 +25,8 @@ which take precedence over it where they differ. Its `<skill-dir>` (and
   short inline verdict) to Level 3 (a multi-discipline study with Reviewer #2).
   State the level and why in one line before Stage 1.
 - **Read-only, no-write or questions-only.** Answer at Level 0 inline and write no
-  files, including the study folder.
+  files, including the study folder. This limit also applies when the request
+  names a deeper level. Identify which evidence would require the full study.
 - **Explicit level.** "Level 2" or "quick check" selects that level; keep it unless a
   Stage 0 finding makes it unsafe, and then say so.
 

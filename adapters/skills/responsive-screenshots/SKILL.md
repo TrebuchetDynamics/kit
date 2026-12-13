@@ -1,14 +1,10 @@
 ---
 name: responsive-screenshots
-description: "Capture pages at breakpoints and check overflow."
+description: "Capture each viewport and measure horizontal overflow."
 disable-model-invocation: true
 ---
 
 # Responsive Screenshots
-
-Apply the [shared Ponytail method](../../../skills/shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../../../skills/shared/COMMUNICATION.md) for user-facing text.
 
 Read the [host contract](../COMMON.md), then the
 [host-neutral Responsive Screenshots workflow](../../../skills/responsive-screenshots/SKILL.md)
@@ -19,3 +15,5 @@ URL, keep captures out of Git unless the request publishes them, and report real
 sizes and overflow results rather than a claim that the layout looks right.
 Finish with the workflow's [inline UI review handoff](../../../skills/responsive-screenshots/SKILL.md#ui-review-handoff),
 using the existing local reports and its evidence and publication limits.
+
+Apply [Ponytail](../../../skills/shared/PONYTAIL.md) within scope and [communication rules](../../../skills/shared/COMMUNICATION.md) to replies.

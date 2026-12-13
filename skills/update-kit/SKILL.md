@@ -1,6 +1,6 @@
 ---
 name: update-kit
-description: "Refresh upstream Kit and reinstall the suite."
+description: "Refresh Kit from upstream and rerun the installer."
 disable-model-invocation: true
 license: MIT
 ---
@@ -12,9 +12,10 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this scope and 
 
 ## Workflow
 
-1. **Scope.** Run only after explicit invocation. Read the caller's restrictions.
-   Before execution explain: default scope includes all available components, may
-   bootstrap Pi-Bolt, and may restart only proven affected active integrations.
+1. **Scope.** Run only after explicit invocation. For preview or read-only
+   requests, follow step 2 and stop. For execution, explain that the default
+   includes all available components, may bootstrap Pi-Bolt, and may restart
+   only proven affected active integrations.
    Every run checks for updates under source/pin policies. Healthy unchanged reruns
    request no service restarts. Selecting Orbi stops, updates and restarts verified
    local deployments, except ones stopped with `/orbi stop`, which stay stopped.
@@ -90,5 +91,6 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this scope and 
 - For choosing a skill, use `/ask-kit`; for repository plans, use `/plan-with-me`.
 - For a single deployment’s lifecycle operations, use `/orbi`. Suite Orbi refresh follows [installer selection](../../docs/installation.md#orbi-cli).
 
-**Done when:** the invocation has a source/installer/reload receipt or a precise
-preserving refusal with a repair action; unrun live facts remain `NOT_CHECKED`.
+**Done when:** a preview shows the intended path and arguments, an update
+reports source, installer and reload results separately, or a refusal identifies
+the blocker and repair action. Unrun live facts remain `NOT_CHECKED`.

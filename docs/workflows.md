@@ -129,6 +129,7 @@ keep their handlers; existing owners win collisions.
 | `/forever-components` | Search the Forever index and retrieve only selected pinned components |
 | `/genjutsu` | Design motion for an interface's interactions |
 | `/motion-graphics` | Build and verify a seekable timeline |
+| [`/playstore-listing`](../skills/playstore-listing/SKILL.md) | Generate local Google Play copy and artwork across listing languages. Use `read-only` for an inline audit. |
 | `/brand-identity` | Compare brand directions and export the selected kit |
 | `/ui-ux-pro-max` | Search the offline UI/UX database for design-system and token work |
 | `/procedural-drawing` | Draw a CPU-rendered illustration from a selected style |

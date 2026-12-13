@@ -9,9 +9,8 @@ license: MIT
 Use the [single-invocation specialist handoff](../shared/PLAN-HANDOFF.md#single-invocation-specialist-handoff)
 for the default route. It owns reconciliation, preview, issue publication and receipts.
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 Follow the [shared skill contract](../shared/COMMON-CONTRACT.md).
 
 ## Process
@@ -28,6 +27,9 @@ Follow the [shared skill contract](../shared/COMMON-CONTRACT.md).
    with an independently supported expected result. Distinguish reproduced defects,
    source-supported unexecuted counterexamples and hypotheses. Hold undecided product
    rules with their reason and missing input; do not invent expected behavior.
+   Pair a suspect transition with the nearest allowed sequence. Identify
+   which guard or prior state changes the expected result. If the rule is
+   uncertain, keep both sequences as evidence for the unresolved decision.
    For definitions, online sources or a worked counterexample, read
    [references](references/sources-and-example.md).
 3. **Route and stop.** Use the default handoff above to reconcile and publish warranted
@@ -68,7 +70,8 @@ another repository audit.
 
 **Done when:** each in-scope finding has a verified issue link or a covered, held or
 unsaved disposition (or no change is warranted), with the map, checks and unresolved
-frontier reported; explicit no-write returns inline findings without writes;
-authorized fixes have their own verified receipt under the shared
+frontier reported. Explicit no-write returns inline findings without writes.
+For authorized fixes, verify the rejected transition and the allowed path.
+Record the results under the shared
 [Definition of Done](../shared/DEFINITION-OF-DONE.md). Offline contract checks do not
 verify live model or Orbi behavior.

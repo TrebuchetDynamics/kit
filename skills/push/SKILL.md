@@ -6,18 +6,18 @@ license: MIT
 
 # Push
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
 `/push` saves eligible changes in the invoking checkout only, pulls `main` from its
 verified upstream, then delivers to `main`. Include ordinary in-scope changes from
 other authors and already-merged upstream Orbi changes. Other local worktrees are
 out of scope. Remote work is inspected and reported without taking it over
-when another coordinator owns it. Do not wait for a second approval round: when the
-destination and the landing route are explicit, commit, pull and push. Arguments
-narrow this default; without them all three actions happen. Creating or editing this
-skill does not invoke it.
+when another coordinator owns it. Apply [caller restrictions](#restrictions) before
+probing Git. In audit mode use `GIT_OPTIONAL_LOCKS=0` and skip fetch. With an
+explicit destination and landing route, commit, pull and push without a second
+approval round unless the caller narrowed those steps. Creating or editing this skill
+does not invoke it.
 
 Read the [Git Commit Push delivery rules](../git-commit-push/SKILL.md) before Git
 writes. Reuse its scope, preservation, staging, candidate checks and remote readback

@@ -1,14 +1,13 @@
 ---
 name: writing-for-agents
-description: "Write and prune skills and agent docs."
+description: "Edit skills and agent docs for clear steps and checks."
 license: MIT
 ---
 
 # Writing For Agents
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
-
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
 Read the pinned [writing reference](upstream/PROTOCOL.md) before writing or editing a
 skill, an `AGENTS.md`/`CLAUDE.md`, or a document an agent reaches through a pointer.
@@ -24,7 +23,6 @@ For a skill, resolve invocation before choosing metadata or applying the pinned
   Portable adapters retain `disable-model-invocation: true` and Codex
   `policy.allow_implicit_invocation: false` in `agents/openai.yaml`; descriptions
   remain human-facing summaries, not model trigger lists.
-  In a Kit checkout, follow the governing [skill standard](../../docs/skill-standard.md).
   These inline Kit rules also cover skills-only installations without that document
   and override upstream's advice to enable model invocation for composition.
 - For **non-Kit projects**, use upstream's invocation guidance under the target
@@ -42,10 +40,11 @@ and delivery rules.
   target; keep a prohibition only as a guardrail you cannot phrase positively.
 - One meaning, one home. The environment is a source of truth, so do not cache a
   one-command lookup; cache the convention, reason or gotcha it cannot show.
-- Hunt no-ops: a sentence the model already obeys pays load to say nothing. Delete
-  the sentence, not its words.
-- Prefer a pretrained **leading word** over a spelled-out triad. It recruits priors
-  and anchors the behaviour in fewer tokens.
+- Delete instructions that cannot change an action or a claim. Replace vague
+  cautions with the condition that changes the next step. Put the condition
+  before any command it restricts.
+- Prefer a familiar **leading word** when it captures the full rule. Keep the
+  explicit steps when a mistake would write, publish or discard data.
 - For a high-risk skill, name the excuses that skip the process and the observable
   red flags. Link the [Definition of Done](../shared/DEFINITION-OF-DONE.md); keep
   the skill's single completion line as the only criterion.
@@ -67,15 +66,20 @@ Kit metadata rules above if a portable skill is needed. No file writes are neede
 Use these steps only for an authorized edit.
 
 1. Read the skill, its adapter, its references and the tests that read them.
-2. Name what each paragraph does: step, in-file reference, disclosed reference or
-   noise. Move branch-only reference behind a pointer; delete noise.
-3. Keep every contract a test, host or user relies on, and move text rather than
+2. Test the hardest choice before rewriting. Pair a request that belongs here
+   with a similar one that belongs elsewhere or permits fewer actions. Identify
+   which instruction decides the route and what evidence would show a mistake.
+3. Classify each paragraph as a step, inline reference, linked reference or
+   noise. Link material needed by only one branch from that branch. Delete noise.
+4. Keep every contract a test, host or user relies on, and move text rather than
    rewriting it when the meaning already holds.
    For a high-risk skill, check the rationalization table, red flags and Definition
    of Done link while you check the steps.
-4. Check the result: the steps still read in order, each pointer has a live target,
-   and no meaning now has two homes.
-5. Run the tests for the files you touched. Report lines removed and what stayed.
+5. Replay both requests. Check that each reaches its intended branch, each
+   pointer resolves, and the receipt distinguishes a blocked step from success.
+   For example, compare an APK discovery request with a build that forbids
+   upload. Only the second may produce a local artifact. Neither may upload.
+6. Run the affected tests. Report lines removed and what stayed.
 
 ## Boundaries
 

@@ -1,13 +1,12 @@
 ---
 name: brand-identity
-description: "Compare brand directions and build the selected kit."
+description: "Compare brand directions and export the approved kit."
 disable-model-invocation: true
 ---
 
 # Brand Identity
 
-Apply the [shared Ponytail method](../../../skills/shared/PONYTAIL.md) and the
-[communication rules](../../../skills/shared/COMMUNICATION.md).
-
 Read the [host contract](../COMMON.md), then follow the
-[host-neutral workflow](../../../skills/brand-identity/SKILL.md).
+[Brand Identity workflow](../../../skills/brand-identity/SKILL.md).
+
+Apply [Ponytail](../../../skills/shared/PONYTAIL.md) within scope and [communication rules](../../../skills/shared/COMMUNICATION.md) to replies.

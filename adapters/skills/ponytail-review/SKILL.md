@@ -1,16 +1,14 @@
 ---
 name: ponytail-review
-description: "Review a change with Ponytail rules."
+description: "Review a diff and its callers for regressions."
 disable-model-invocation: true
 ---
 
 # ponytail-review
 
 Read the [host contract](../COMMON.md).
-Apply the [shared Ponytail method](../../../skills/shared/PONYTAIL.md) within this workflow.
-
-Use the [ASD-STE100 and project language rules](../../../skills/shared/COMMUNICATION.md) for user-facing text.
 Then follow the [bundled ponytail-review workflow](../../../skills/ponytail-review/SKILL.md),
 including its finding-routing receipt.
-Use this host's native tools; no external Ponytail plugin is required.
 Preserve the user's scope, level and read-only/no-write/no-push restrictions.
+
+Apply [Ponytail](../../../skills/shared/PONYTAIL.md) within scope and [communication rules](../../../skills/shared/COMMUNICATION.md) to replies.

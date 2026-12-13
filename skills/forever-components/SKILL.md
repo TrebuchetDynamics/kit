@@ -1,6 +1,6 @@
 ---
 name: forever-components
-description: "Find and adapt selected Forever components."
+description: "Search Forever and adapt a selected UI component."
 license: MIT
 ---
 
@@ -28,7 +28,9 @@ Start only when the user explicitly selects Forever.
 
    Search is offline and returns at most three records. Keep the index out of the
    conversation. Explain why the matches fit; if none fit, report which filter could
-   change without relaxing a project requirement. For search-only requests, stop here.
+   change without relaxing a project requirement. For search-only or no-write
+   requests, stop here. With no network, return the offline shortlist and identify
+   any source retrieval still needed.
 3. **Retrieve.** Choose only the best match(es). With network and write permission,
    fetch each selected file once into a new directory in authorized scratch space.
    Prefer the host runner's 45-second wall-clock limit. Otherwise check for `timeout`
@@ -62,8 +64,8 @@ Start only when the user explicitly selects Forever.
 - Respect no-write scope: return the shortlist without staging sources or changing
   the project. Upstream styling and examples do not override project requirements.
 
-**Done when:** a search-only request has a shortlist or a useful no-match report;
-for adaptation, report the selected source and provenance, changes, browser checks
-run and any unmet checks or retrieval blockers.
+**Done when:** a search explains why each match fits or names the filter that
+prevented a match. For adaptation, report the selected source and provenance,
+changes, browser checks run and any unmet checks or retrieval blockers.
 
 [Upstream pin, hashes and license](UPSTREAM.json)

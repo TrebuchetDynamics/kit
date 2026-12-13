@@ -1,6 +1,6 @@
 ---
 name: goal
-description: "Keep one objective alive until evidence proves it done."
+description: "Track one objective and verify each completion criterion."
 license: MIT
 metadata:
   version: 0.1.0
@@ -8,14 +8,12 @@ metadata:
 
 # Goal
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
+Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
+[communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
-Use the [ASD-STE100 and project language rules](../shared/COMMUNICATION.md) for user-facing text.
-
-`/goal <objective>` keeps one objective in view, turns it into a completion
-contract, works in verified slices, and completes only when the contract's evidence
-proves the outcome. This is the Codex goal pattern without a hook,
-database or project file.
+Read the [command table](#1-read-the-command) before acting. A bare `/goal`
+reports status. A new objective starts work. Use `--` for a literal objective
+that starts with a control word.
 
 ## Host and state
 
