@@ -23,6 +23,7 @@ const workflows = {
   grilling: ['grilling', 'Stress-test an idea or plan in question rounds'],
   'grill-with-docs': ['grill-with-docs', 'Challenge a plan and record ADRs and glossary terms'],
   'improve-codebase-architecture': ['improve-codebase-architecture', 'Find weak module boundaries and publish warranted issues'],
+  repomix: ['repomix', 'Pack the repo and publish high-impact fixes as issues'],
   'bug-harvest': ['bug-harvest', 'Verify defects and publish warranted GitHub issues'],
   'autonomous-codebase-improver': ['autonomous-codebase-improver', 'Improve a repository in small, reviewed changes'],
   'split-folder': ['split-folder', 'Split one folder and verify behavior before and after'],

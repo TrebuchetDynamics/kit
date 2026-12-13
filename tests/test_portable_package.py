@@ -593,7 +593,7 @@ class PortablePackageTests(unittest.TestCase):
             'genjutsu', 'motion-graphics',
             'brand-identity', 'ui-ux-pro-max', 'procedural-drawing', 'genart',
             'ponytail', 'ponytail-review', 'ponytail-audit', 'ponytail-debt',
-            'ponytail-gain', 'ponytail-help', 'bug-harvest',
+            'ponytail-gain', 'ponytail-help', 'repomix', 'bug-harvest',
             'autonomous-codebase-improver', 'split-folder', 'unused-code',
             'test-optimizer', 'apk-get', 'playstore-listing', 'graphify', 'writing-for-agents', 'agents-md-generator',
             'grilling', 'grill-with-docs', 'improve-codebase-architecture', 'ask-kit',

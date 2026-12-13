@@ -379,6 +379,14 @@ The [online sources and example](../skills/state-machine/references/sources-and-
 explain the method. Offline packaging checks do not prove exhaustive discovery or
 live bug-finding effectiveness.
 
+## Repomix
+
+Use `/repomix` in Pi, `/kit:repomix` in Claude Code or `$kit:repomix` in Codex.
+The [workflow](../skills/repomix/SKILL.md) uses the Repomix CLI to create one local
+XML file and publishes verified high-impact fixes as GitHub issues for Orbi.
+Add `pack only` to stop after extraction or `report only` to analyze existing
+material without writes.
+
 ## Test optimizer
 
 `/test-optimizer` finds justified reductions in executed cases, test code and maintenance cost

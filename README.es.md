@@ -6,7 +6,7 @@
 
 <a id="a-toolset-of-skills-for-coding-agents"></a>
 
-**Kit es un conjunto de 48 skills para agentes de programación.** Funciona en **Pi**,
+**Kit es un conjunto de 49 skills para agentes de programación.** Funciona en **Pi**,
 **Claude Code** y **Codex**. Escribes un comando, como `/plan-with-me`, y el agente
 sigue los pasos y límites de esa skill.
 
@@ -190,6 +190,7 @@ corrección o sin escritura mantienen el alcance que describe cada skill.
 | [`/plan-with-me`](skills/plan-with-me/SKILL.md) | Aclara la intención en conjunto y luego publica GitHub Issues completos. |
 | [`/plan-for-me`](skills/plan-for-me/SKILL.md) | Investiga y publica GitHub Issues completos sin entrevista. |
 | [`/grill-me`](skills/plan-with-me/SKILL.md) | Cuestiona un plan existente. Pi conserva este alias por compatibilidad. En Claude Code, usa `/kit:plan-with-me challenge this plan`. En Codex, usa `$kit:plan-with-me challenge this plan`. |
+| [`/repomix`](skills/repomix/SKILL.md) | Empaqueta el repositorio y publica correcciones de alto impacto como issues de GitHub. |
 | [`/bug-harvest`](skills/bug-harvest/SKILL.md) | Busca defectos respaldados por evidencia, un candidato a la vez. |
 | [`/state-machine`](skills/state-machine/SKILL.md) | Mapea transiciones inseguras y publica los issues justificados. Pi: `/skill:state-machine`; consulta [otros hosts y uso](docs/workflows.md#state-machine). |
 | [`/test-optimizer`](skills/test-optimizer/SKILL.md) | Publica reducciones justificadas de la suite como issues de GitHub. |
