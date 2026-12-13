@@ -28,7 +28,9 @@ Start only when the user explicitly selects Forever.
 
    Search is offline and returns at most three records. Keep the index out of the
    conversation. Explain why the matches fit; if none fit, report which filter could
-   change without relaxing a project requirement. For search-only requests, stop here.
+   change without relaxing a project requirement. For search-only or no-write
+   requests, stop here. With no network, return the offline shortlist and identify
+   any source retrieval still needed.
 3. **Retrieve.** Choose only the best match(es). With network and write permission,
    fetch each selected file once into a new directory in authorized scratch space.
    Prefer the host runner's 45-second wall-clock limit. Otherwise check for `timeout`

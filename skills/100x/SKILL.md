@@ -20,6 +20,8 @@ Kit's limits below override the pinned upstream text.
    spellings), reply with one line and stop: “Kit does not run unattended 100x
    work; use Orbi (`/plan-for-me`) for queued delivery.” A short cutoff for a
    mockup or wrapup is a limit, not time to fill.
+   If a request combines a supported mode with unattended work, stop here.
+   Do not start the supported mode as a fallback.
 2. **Preflight without writes.** Run `command -v 100x`, then, only if found,
    `100x --version`. Expect `0.1.1` (the first field; checkout builds also print a
    commit). If absent, say “100x CLI not found on PATH; Kit requires 0.1.1.” If the

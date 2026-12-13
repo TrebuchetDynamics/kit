@@ -20,6 +20,12 @@ analysis needs isolation. Do not add another reviewer or repeat a completed gate
 merely because delivery moved from a worker to its parent. Verify the candidate
 identity and existing receipts first; unchanged evidence can satisfy that handoff.
 
+**Check restrictions first.** For audit or dry run, set `GIT_OPTIONAL_LOCKS=0`
+for Git probes and any inventory helper. Report the proposed actions, excluded
+work and freshness gaps. Stop before fetch, stage, commit, merge or push.
+For `all`, use the [sweep inventory](references/worktree-sweep.md#procedure).
+An explicit sweep changes which checkouts to inspect, never the write limit.
+
 ## When this applies
 
 - The user asks to commit, push, or ship ("commit and push", "ship it", "push that").
@@ -32,8 +38,7 @@ identity and existing receipts first; unchanged evidence can satisfy that handof
 - LGTM accepts a checkpoint that recommended or explicitly offered commit/push (see the
   `lgtm` skill). A generic LGTM after an implementation report that did not offer shipping
   never implies shipping.
-- Audit: the user asks for delivery status, a dry run, or "what would you commit". Do not
-  stage, commit, or push.
+- Treat delivery status and "what would you commit" as audits.
 - **Pull and merge only:** the user asks only to pull, sync, "update from origin/main" or
   merge a branch or PR into the current one, or the text after `/git-commit-push` starts with
   `pull`, `sync` or `merge` (for example `/git-commit-push merge agent/example/t_1234`). Follow
@@ -382,28 +387,12 @@ when explicitly authorized. Never change another writer's HEAD, index or dirty w
 
 ## Worktree sweep (`all`)
 
-`/git-commit-push all`, "merge all worktrees" or "clean up worktrees" also merges the
-finished worktrees into the base branch. A worktree that never merges holds planning and
-implementation that nobody can see, and every later decision is made without it. The
-[sweep procedure](references/worktree-sweep.md) owns the order, the safety rules and the
-report. Run these commands from the canonical checkout:
-
-```sh
-python3 "<skill-dir>/scripts/worktree_sweep.py" .                     # read-only inventory
-python3 "<skill-dir>/scripts/worktree_sweep.py" . --apply             # merge finished, clean ones
-```
-
-A merge candidate needs released ownership, completed eligible scope, required gates,
-commits not on the verified base branch **and** a clean tree. An open Orbi PR is
-not eligible, even in a clean idle worktree; its coordinator retains delivery.
-Read-only inventory is allowed; do not run `--apply` on an unfiltered inventory
-that includes owned/unknown worktrees. The
-sweep never commits, stashes, resets, rebases or discards another writer's work: a dirty
-worktree is reported for its owner. `--remove` requires `--closeout` with an existing
-[safety helper](references/worktree-closeout.md); Kit bundles none.
-Detached release checkouts and locked worktrees stay untouched. After the batch, re-run
-the repository check on the merged tree, and report a conflict as `Merge pending` for
-that branch while the rest continue.
+For `/git-commit-push all`, "merge all worktrees" or "clean up worktrees", use
+the [sweep procedure](references/worktree-sweep.md) from the canonical checkout.
+In an audit, stop after inventory and triage. For a merge, verify released
+ownership, completed eligible scope and passing gates. A dirty worktree is
+reported for its owner. Preserve busy, unknown and Orbi-owned checkouts.
+Removal has separate [closeout checks](references/worktree-closeout.md).
 
 ## Red lines
 

@@ -146,6 +146,35 @@ OpenAPI covers owned HTTP APIs; document event/WebSocket payloads separately whe
 Installation, compatibility, dependencies, updates and removal may warrant separate
 guides in plugin/tooling projects. Reuse existing guides before adding another layer.
 
+## Updating specialized documents
+
+ADRs cover significant hard-to-reverse choices, not routine edits/interview answers.
+Check current numbering; otherwise use unique zero-padded IDs and Proposed/Accepted/
+Rejected/Superseded statuses. Accepted requires approval. Preserve history; accepted
+replacement gets a new ADR and reciprocal supersession links. Do not backdate.
+
+OpenAPI applies to owned HTTP APIs, not CLI/library/third-party placeholders. Identify
+schema/code/generated authority; change input only within scope. When handlers or a
+service are retired, keep the task's original criteria, cite immutable history and
+defer it absent an accepted surviving contract; deletion is not met. Preserve supported
+versions/layouts/authentication/compatibility; report source changes outside scope.
+
+Bind service/revision/freshness and source versus deployed qualification. WebSocket
+contracts need post-upgrade messages, not only OpenAPI routes. Preserve actual wire
+semantics; label examples/gaps and omit secrets.
+
+For storage plans, reuse existing gates. Include metric units and decoding
+dependencies. Distinguish plans and offline checks from authorized remote
+recovery, activation and verified capacity changes.
+
+For whole-service claims, verify every supported combination on the named
+target and interval. Fixtures, a quiet log or a readiness probe alone cannot
+establish coverage. Tests name observable outcomes and distinguish
+run/existing/planned automation. Runbooks give prerequisites/action/signal/recovery
+limits and destructive boundaries. Do not invent production or supported recovery.
+
+CHANGELOG records implemented/released changes, not proposals or routine doc churn.
+
 ## Navigation and maintenance
 
 README links to the relevant owners. Add a docs index only when it improves navigation;

@@ -105,6 +105,15 @@ class PortablePackageTests(unittest.TestCase):
             spec.loader.exec_module(standard)
             shipped = standard.gui_entrypoint_routes(installed)
             self.assertEqual(set(shipped), set(standard.gui_entrypoint_routes(ROOT)))
+            # Moving a branch out of SKILL.md must keep it usable after installation.
+            for relative in shipped:
+                entry = ROOT / relative
+                for ref in re.findall(r'\]\((references/[^)#]+\.md)(?:#[^)]*)?\)', entry.read_text()):
+                    with self.subTest(skill=relative, reference=ref):
+                        target = installed / relative
+                        self.assertIn('](' + ref, target.read_text())
+                        self.assertEqual((target.parent / ref).read_bytes(),
+                                         (entry.parent / ref).read_bytes())
 
             skill = installed / 'skills/100x'
             upstream = skill / 'upstream'

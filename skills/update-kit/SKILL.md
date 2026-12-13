@@ -12,9 +12,10 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this scope and 
 
 ## Workflow
 
-1. **Scope.** Run only after explicit invocation. Read the caller's restrictions.
-   Before execution explain: default scope includes all available components, may
-   bootstrap Pi-Bolt, and may restart only proven affected active integrations.
+1. **Scope.** Run only after explicit invocation. For preview or read-only
+   requests, follow step 2 and stop. For execution, explain that the default
+   includes all available components, may bootstrap Pi-Bolt, and may restart
+   only proven affected active integrations.
    Every run checks for updates under source/pin policies. Healthy unchanged reruns
    request no service restarts. Selecting Orbi stops, updates and restarts verified
    local deployments, except ones stopped with `/orbi stop`, which stay stopped.

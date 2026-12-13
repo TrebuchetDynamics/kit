@@ -339,6 +339,10 @@ class WorktreeSweepTests(unittest.TestCase):
 
     def test_a_recently_active_worktree_is_skipped_until_it_is_idle(self):
         ahead = self.worktree('ahead', commit='in flight')
+        # Inventory exposes age. Only an apply attempt reports "skipped".
+        observed = self.inventory('--base', 'main', '--idle-minutes', '30')['ahead']
+        self.assertLess(observed['idle_minutes'], 30)
+        self.assertNotIn('result', observed)
         done = run(sys.executable, str(SCRIPT), str(self.repo), '--apply', '--idle-minutes', '30',
                    '--json', check=False)
         self.assertEqual(done.returncode, 0, done.stderr)

@@ -62,7 +62,11 @@ over the protocol's audit/apply defaults.
    record one reason: a retained equivalent detector and oracle, a retired product
    obligation, or evidence that the test protects no owned behavior or invariant.
    Do not invent a replacement for a test that had no meaningful detector.
+   Check startup, imports and fixture failures before calling an assertion
+   vacuous. Keep the only test that would catch a supported import breaking.
    Unproven removal candidates remain intact.
+   For authorized apply, go to [local apply](#authorized-local-apply) and skip
+   publication. For report-only, return the analysis inline and stop.
 5. **Publish and stop:** use the linked handoff to reconcile existing work, preview
    the supported batch in chat without waiting and publish it. Carry the
    detector/oracle mapping or retired/unowned evidence into each issue, with exact
@@ -70,7 +74,6 @@ over the protocol's audit/apply defaults.
    candidates intact with the missing evidence and resume condition. Use the shared
    publication receipt for verified links, held findings and partial/failed writes,
    or explain why no change is warranted. Do not implement the findings locally.
-   Report-only returns the same analysis inline without publication.
 
 ## Authorized local apply
 
@@ -85,8 +88,7 @@ reports actual changes and checks, not a new publication batch.
 ## High-value reduction targets
 
 - Delete unconditional checks such as `assert 0 == 0` when their setup/execution
-  also protects no product contract. Check for implicit startup/import or error
-  detection before declaring a test vacuous.
+  also protects no product contract.
 - Delete tests of retired features or unreachable obsolete paths after tracing
   supported callers, dynamic/external entrypoints and compatibility obligations.
 - Remove tests that only verify a mock's configured return value, language/framework

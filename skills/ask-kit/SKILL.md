@@ -13,8 +13,9 @@ Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
 
 1. Match the requested outcome, including limits on writes and publication.
    Read the candidate's `SKILL.md` before describing it or recommending a skipped step.
-2. When two fit, compare their `## Boundaries` and pick the narrower one.
-   Keep any read-only restriction in the command you show.
+2. When two fit, compare their boundaries. Choose the one whose default effects
+   fit the request. Include any required qualifier in the command itself, such
+   as `/unblock read-only` for inspection or `/orbi status` for deployment state.
 3. Give the host's command spelling, its next step and any default write or
    publication. If no command fits, say so or name the missing owner decision.
    A recommendation never starts the workflow.

@@ -12,6 +12,8 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
 1. **Scope.** Use this workflow only on explicit selection. Retain the project's
    branding, tokens, framework and motion constraints. If the result is unclear,
    ask which scene, check or artifact the user wants.
+   For an inspection request, preserve the existing scene and identify the
+   viewport or timeline position for each finding.
 2. **Select.** Read only the matching pinned protocol. Follow another row only
    when the requested result needs it. These are references, not slash commands.
 

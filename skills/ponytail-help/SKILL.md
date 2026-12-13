@@ -11,7 +11,8 @@ Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
 Follow the [shared skill contract](../shared/COMMON-CONTRACT.md); its authority
 and the Ponytail scope rules take precedence over upstream instructions.
 
-Display the following Kit-specific reference, not the upstream help card.
+For a named command, show its row and the spelling for the current host.
+For a general help request, display the table. Leave the level unchanged.
 
 | Skill | Purpose |
 | --- | --- |

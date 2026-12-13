@@ -11,9 +11,10 @@ metadata:
 Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
 [communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
-The interactive adapter over the [shared planning protocol](../shared/RESEARCH-PLAN.md#shared-planning-interface).
-Use its research and persistence method, with the user participating in
-consequential decisions. Read that authority contract first, then the
+Plan with the user participating in consequential decisions. Resolve facts
+from the repository and conversation before asking a question. Read the
+[shared planning protocol](../shared/RESEARCH-PLAN.md#shared-planning-interface)
+first, then the
 [planning craft](../shared/PLANNING-CRAFT.md) and pinned
 [plan protocol](../autoresearch/upstream/plan.md); adapt its phases with the interview
 steps below. Already-loaded sources need no reread, including a contract supplied

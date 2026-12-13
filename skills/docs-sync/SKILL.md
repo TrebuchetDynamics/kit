@@ -120,24 +120,11 @@ commands or convert its checklist into executable tasks.
 
 ## 4. Core document owners
 
-Bootstrap accounts for all applicable roles, reusing equivalent existing paths.
-Use [document scaffolding](references/document-scaffold.md) for role ownership,
-section templates and conditional documents. Roles need not be separate files.
-README, PRD, architecture, spec, test-plan, runbook and CHANGELOG are product/service baselines;
-other roles are conditional. Narrow Maintain updates only affected roles. Absence
-of a default filename alone does not establish inapplicability.
-
-| Role | Owns |
-| --- | --- |
-| README | Purpose, prerequisites, shortest supported setup/run/test and navigation. |
-| PRD | Why/what: users, approved goals/scope, constraints, measurable acceptance. |
-| architecture | Current system map, boundaries, data flow and source-backed relationships. |
-| ADR | One durable architectural choice, alternatives and consequences. |
-| spec | How: components/data/interfaces, failures, security, migration, rollout. |
-| OpenAPI | Exact owned HTTP contract, following authoritative input/generator. |
-| test-plan | Risk-based checks, observable outcomes, environments, coverage gaps. |
-| runbook | Operations, health, diagnosis, recovery/rollback/backup limits. |
-| CHANGELOG | Notable implemented/released changes under actual release conventions. |
+For a narrow repair, update the affected owners only. For bootstrap or unclear
+ownership, use the [role templates](references/document-scaffold.md#baseline-role-templates)
+and [conditional documents](references/document-scaffold.md#conditional-documents).
+Map all applicable roles to existing equivalents first. Several roles may share
+one file. A missing default filename alone never rules out a role.
 
 Record path and maintained, created, unchanged_verified, created_with_open_questions,
 conditional_not_applicable, or not_applicable with boundary reason. "Blocked" is not
@@ -152,27 +139,10 @@ finding. A pass does not prove content accuracy.
 Its optional [profile](references/document-scaffold.md#repository-type-profiles) sets
 the baseline roles for the repository type; choose it from what the repository ships.
 
-ADRs cover significant hard-to-reverse choices, not routine edits/interview answers.
-Check current numbering; otherwise use unique zero-padded IDs and Proposed/Accepted/
-Rejected/Superseded statuses. Accepted requires approval. Preserve history; accepted
-replacement gets a new ADR and reciprocal supersession links. Do not backdate.
-OpenAPI applies to owned HTTP APIs, not CLI/library/third-party placeholders. Identify
-schema/code/generated authority; change input only within scope. When handlers or a
-service are retired, keep the task's original criteria, cite immutable history and
-defer it absent an accepted surviving contract; deletion is not met. Preserve supported
-versions/layouts/authentication/compatibility; report source changes outside scope.
+For ADRs, service contracts, storage plans, operations or release records,
+check the [rules for that document](references/document-scaffold.md#updating-specialized-documents).
+For client API delivery also load the [client contract handoff](references/client-contract-handoff.md).
 
-For client API delivery load [client contract handoff](references/client-contract-handoff.md).
-Bind service/revision/freshness and source versus deployed qualification. WebSocket
-contracts need post-upgrade messages, not only OpenAPI routes. Preserve actual wire
-semantics; label examples/gaps and omit secrets. Storage plans must reuse existing
-gates, bind metrics/units, preserve decoding dependencies, and separate plans/offline
-checks from authorized remote recovery/activation/relief. Whole-service checks need
-per-supported-cell evidence bound to target/interval, not receipt-only fixtures,
-sparse silence or readiness probes. Tests name observable outcomes and distinguish
-run/existing/planned automation. Runbooks give prerequisites/action/signal/recovery
-limits and destructive boundaries. Do not invent production or supported recovery.
-CHANGELOG records implemented/released changes, not proposals or routine doc churn.
 On repeat passes, check newly landed scoped commits and update CHANGELOG and the
 affected test-plan together without rewriting earlier entries. Reconcile partial
 delivery explicitly: record implemented behavior under the actual Unreleased/version
@@ -181,13 +151,9 @@ coverage, and give the same live task one concrete next action. Keep its origina
 acceptance and open status when qualification remains; documentation reconciliation
 is not a rerun of historical tests. Anchor changelog edits to the enclosing release
 section and a unique neighboring entry, because headings such as `### Fixed` recur
-across versions. Stop the edit/check chain on a failed replacement so a later
-successful validator cannot mask an unapplied correction.
-Treat a failed preservation assertion the same way: chain shell checks with `&&`
-or use checked subprocess calls, not `;`, so a later successful validator cannot
-mask a failed conservation check. After a failure, inspect the affected bytes
-before resuming only the unapplied work.
-
+across versions. Stop on a failed replacement or preservation assertion.
+Use `&&` or checked subprocess calls so later success cannot hide a failure. Inspect the affected
+bytes and resume only the unapplied work.
 
 ## 5. Goal gaps and publication
 

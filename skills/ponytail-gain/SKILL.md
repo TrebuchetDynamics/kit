@@ -13,6 +13,8 @@ and the Ponytail scope rules take precedence over upstream instructions.
 
 Read the [pinned gain protocol](../ponytail/upstream/skills/ponytail-gain/PROTOCOL.md)
 and its bundled [benchmark report](../ponytail/upstream/benchmarks/results/2026-10-07-agentic.md).
+When asked about this repository, say that the report contains no local
+measurement. Keep the comparison groups and units with each figure.
 Attribute figures to the upstream author's benchmark at the
 [pinned revision](../ponytail/UPSTREAM.json), not Kit measurements or independently
 verified results. Do not run benchmarks, contact a provider, read session history

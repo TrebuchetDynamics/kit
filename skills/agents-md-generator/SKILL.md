@@ -85,7 +85,9 @@ Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
 4. **Apply and verify.** In bare mode write both root instruction surfaces directly;
    in update mode edit only the accepted scope; in audit mode return the proposal
    inline without writes. Preserve unrelated files, active work and recovery inputs.
-   Check referenced paths and command definitions, delegation, overrides and symlinks.
+   Check referenced paths and command definitions, delegation, overrides and
+   symlinks. When two names share one owner, read the result through each name
+   and confirm that both still resolve to that owner.
    Execute only safe checks allowed by the current mode. Separate inspected, run and unrun
    checks. Report actual changes and line delta, material dispositions with evidence,
    unresolved questions and remaining live gates inline, not in a permanent audit log.

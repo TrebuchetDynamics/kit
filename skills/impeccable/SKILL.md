@@ -9,6 +9,11 @@ license: Apache 2.0
 
 Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
 [communication rules](../shared/COMMUNICATION.md) to user-facing text.
+Choose the [mode](#modes) before opening an upstream playbook. For an audit,
+use inline findings when the caller restricts writes. Otherwise apply the
+default publication rules below.
+An audit alone does not authorize a UI edit.
+
 Read the [upstream Impeccable protocol](PROTOCOL.md) for the selected playbook.
 The local modes below take precedence over its menu and edit defaults. Its skill
 base directory remains this directory: read every `.hermes/skills/impeccable/` path

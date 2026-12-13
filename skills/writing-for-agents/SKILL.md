@@ -23,7 +23,6 @@ For a skill, resolve invocation before choosing metadata or applying the pinned
   Portable adapters retain `disable-model-invocation: true` and Codex
   `policy.allow_implicit_invocation: false` in `agents/openai.yaml`; descriptions
   remain human-facing summaries, not model trigger lists.
-  In a Kit checkout, follow the governing [skill standard](../../docs/skill-standard.md).
   These inline Kit rules also cover skills-only installations without that document
   and override upstream's advice to enable model invocation for composition.
 - For **non-Kit projects**, use upstream's invocation guidance under the target
@@ -41,10 +40,11 @@ and delivery rules.
   target; keep a prohibition only as a guardrail you cannot phrase positively.
 - One meaning, one home. The environment is a source of truth, so do not cache a
   one-command lookup; cache the convention, reason or gotcha it cannot show.
-- Hunt no-ops: a sentence the model already obeys pays load to say nothing. Delete
-  the sentence, not its words.
-- Prefer a pretrained **leading word** over a spelled-out triad. It recruits priors
-  and anchors the behaviour in fewer tokens.
+- Delete instructions that cannot change an action or a claim. Replace vague
+  cautions with the condition that changes the next step. Put the condition
+  before any command it restricts.
+- Prefer a familiar **leading word** when it captures the full rule. Keep the
+  explicit steps when a mistake would write, publish or discard data.
 - For a high-risk skill, name the excuses that skip the process and the observable
   red flags. Link the [Definition of Done](../shared/DEFINITION-OF-DONE.md); keep
   the skill's single completion line as the only criterion.
@@ -77,6 +77,8 @@ Use these steps only for an authorized edit.
    of Done link while you check the steps.
 5. Replay both requests. Check that each reaches its intended branch, each
    pointer resolves, and the receipt distinguishes a blocked step from success.
+   For example, compare an APK discovery request with a build that forbids
+   upload. Only the second may produce a local artifact. Neither may upload.
 6. Run the affected tests. Report lines removed and what stayed.
 
 ## Boundaries

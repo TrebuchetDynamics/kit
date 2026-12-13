@@ -27,6 +27,9 @@ Follow the [shared skill contract](../shared/COMMON-CONTRACT.md).
    with an independently supported expected result. Distinguish reproduced defects,
    source-supported unexecuted counterexamples and hypotheses. Hold undecided product
    rules with their reason and missing input; do not invent expected behavior.
+   Pair a suspect transition with the nearest allowed sequence. Identify
+   which guard or prior state changes the expected result. If the rule is
+   uncertain, keep both sequences as evidence for the unresolved decision.
    For definitions, online sources or a worked counterexample, read
    [references](references/sources-and-example.md).
 3. **Route and stop.** Use the default handoff above to reconcile and publish warranted

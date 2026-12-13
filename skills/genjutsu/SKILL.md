@@ -10,7 +10,9 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
 [communication rules](../shared/COMMUNICATION.md). Load the playbooks only
 when the user selects `/genjutsu`.
 
-1. **Ground.** Identify the interaction, the current stack and the requested scope.
+1. **Ground.** Identify the triggering action, the state change it communicates
+   and the current stack. Default to a brief. Resolve permission to edit
+   before adapting a playbook's implementation steps.
    Keep the project's branding, tokens, framework and motion constraints. Use the
    upstream playbooks as reference; Kit owns permissions, planning and delivery.
 2. **Select.** Read [cast](upstream/skills/cast/PROTOCOL.md) for existing UI motion,

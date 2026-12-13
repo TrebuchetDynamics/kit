@@ -10,13 +10,11 @@ license: MIT
 Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
 [communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
-`/beautify-github-readme` applies the pinned
-[Beautify GitHub README protocol](upstream/PROTOCOL.md) by oil-oil, MIT licensed
-([licence](upstream/LICENSE), [provenance](UPSTREAM.json)). This adapter controls
-host integration. Read the protocol, then apply the rules below, which take
-precedence over it where they differ. Its `references/` and `scripts/` paths resolve
-inside `upstream/`, except its README audit: run this skill's
-`scripts/audit_readme.py` instead.
+Choose the [invocation mode](#invocation-modes) before using oil-oil's
+[README protocol](upstream/PROTOCOL.md) ([MIT](upstream/LICENSE),
+[provenance](UPSTREAM.json)). Kit owns the audit and publication rules.
+Resolve upstream references and scripts under `upstream/`. For the README audit,
+use the [Kit checker](scripts/audit_readme.py) so reference-style images are included.
 
 ## Invocation modes
 

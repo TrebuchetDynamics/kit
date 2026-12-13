@@ -314,13 +314,15 @@ class SkillStandardTests(unittest.TestCase):
 
     def test_lgtm_accepts_recommended_batch_without_reopening_settled_rounds(self):
         skill = ' '.join((ROOT / 'skills/lgtm/SKILL.md').read_text().split())
+        self.assertIn('](references/checkpoints.md)', skill)
+        examples = ' '.join((ROOT / 'skills/lgtm/references/checkpoints.md').read_text().split())
         for rule in ('A numbered list is not ambiguity by itself',
                      'no second approval round',
                      'A new recommendation introduced after approval needs its own answer',
                      'accept retention and ask only about access',
                      'Explicit partial approval or corrections narrow acceptance'):
             owner = (ROOT / 'skills/shared/PLANNING-CRAFT.md').read_text()
-            self.assertIn(rule, skill + ' ' + ' '.join(owner.split()))
+            self.assertIn(rule, skill + ' ' + examples + ' ' + ' '.join(owner.split()))
         for threshold in ('at least $5 in settled paper profit per scheduled 24 hours',
                           'before modeled rebates', 'drawdown at most $50',
                           'fixed 72-hour test with no extension',
@@ -331,7 +333,7 @@ class SkillStandardTests(unittest.TestCase):
                           'accept both exactly as stated',
                           'or start the bot', 'Keep Round 1 settled'):
             with self.subTest(threshold=threshold):
-                self.assertIn(threshold, skill)
+                self.assertIn(threshold, examples)
 
     def test_shared_planning_acceptance_has_no_blanket_batch_rejection(self):
         craft = ' '.join((ROOT / 'skills/shared/PLANNING-CRAFT.md').read_text().split())

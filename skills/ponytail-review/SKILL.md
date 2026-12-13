@@ -19,12 +19,13 @@ A `Ship` verdict does not authorize delivery or replace required independent rev
 
 ## Finding routing and receipt
 
-1. **Bind.** For each change-specific finding, verify the current PR URL and head SHA
-   against the reviewed candidate, or identify the owning issue URL when no PR owns
-   the change. For uncommitted work, record `HEAD` plus "working tree" as the
-   revision, mark ownership local, and skip the owner lookup and posting. Record the reviewed revision, severity, concrete regression evidence
-   (source lines or reproducer), and required check with its expected result. Keep
-   the existing live owner and review lane; do not take over their work.
+1. **Bind.** For uncommitted work, record `HEAD` plus "working tree", mark
+   ownership local and return findings inline without owner lookup or posting.
+   For committed work, verify the current PR URL and head SHA against the
+   reviewed candidate, or identify the owning issue URL when no PR owns it.
+   Record the reviewed revision, severity, concrete regression evidence
+   (source lines or reproducer), and required check with its expected result.
+   Keep the existing live owner and review lane.
 2. **Reconcile.** Read the existing review/comments before any authorized post.
    Reuse the existing finding link for the same defect and evidence; unchanged
    evidence produces no duplicate post. A changed head requires rechecking affected

@@ -9,10 +9,10 @@ license: MIT
 Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
 [communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
-Use for open-ended improvement across correctness, security, performance, design,
-UI/accessibility, reliability, tests, delivery and docs. Not a second runner,
-scheduler or replacement for Orbi delivery. A known defect, fixed plan or audit-only
-request keeps its narrower workflow.
+Start with the requested outcome. For open-ended improvement, compare the
+evidence for competing changes and choose one independently verifiable slice.
+A known defect, fixed plan or audit-only request keeps its narrower workflow.
+Orbi retains automatic delivery.
 
 Read the [host and authority adaptations](../shared/PI-TOOLSET.md), then the pinned
 [campaign protocol](upstream/PROTOCOL.md) and relevant selection/recovery references.

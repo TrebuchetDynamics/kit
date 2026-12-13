@@ -1,9 +1,6 @@
 # Worktree sweep
 
-The inbound twin of a ship: bring every finished worktree back into the base branch.
-A worktree is cheap to create and easy to forget, and a forgotten one holds planning and
-implementation that no later decision can see. The sweep finds them, merges the finished
-ones, and leaves everything ambiguous exactly where it is.
+Inventory every linked worktree. Merge only finished work within the requested scope.
 
 Apply the [shared freshness/ownership contract](../../shared/COMMON-CONTRACT.md#source-freshness-and-delivery-ownership)
 before inventory. Read-only/audit never fetches or runs `--apply`. Resolve the
@@ -30,35 +27,43 @@ references; reading shared delivery rules does not authorize a sweep.
 | `unmerged-dirty` | commits are not on the base branch, and the tree has changes | report it to its owner; never commit it |
 | `detached` | release or review checkout with no branch | leave it |
 | `locked` | Git holds a worktree lock | leave it |
-| `orbi-delivery` | an `orbi-now-N` or `orbi/<owner>-<repo>-issue-N` branch | leave it: Orbi reviews and merges it through its PR; remove the worktree after that PR merges |
+| `orbi-delivery` | an `orbi-now-N` or `orbi/<owner>-<repo>-issue-N` branch | Leave delivery and cleanup to its coordinator. A merged PR alone does not release ownership. |
 | `prunable` | the directory is gone but the registration remains | report the exact `git worktree prune` command |
 
 ## Procedure
 
-1. **Inventory read-only.** Pass the canonical checkout (the first worktree in
-   `git worktree list --porcelain`) as `<repo>` to `worktree_sweep.py <repo>`.
-   The sweep refuses linked checkouts and names the canonical path to use instead.
-   The table lists each linked worktree, its branch, how far ahead of the base it is,
-   how many dirty paths it holds and how long its Git metadata has been quiet.
-   **Pass when:** each linked worktree has a state and no file has changed.
-2. **Triage.** Count the states. Recent activity (default 5 minutes) means another
-   session may still be writing, so the sweep reports it as `skipped` instead of merging;
-   verify actual ownership before applying; age alone proves no release. A dirty
-   worktree is the owner's call: report its paths and preserve it.
+1. **Inventory read-only.** Use the first checkout from `git worktree list --porcelain`.
+   Check that its current branch is the verified base. Report a mismatch without
+   switching branches. Run there with optional Git writes disabled.
+
+   ```sh
+   GIT_OPTIONAL_LOCKS=0 python3 "<skill-dir>/scripts/worktree_sweep.py" . --base "<verified-base>" --json
+   ```
+
+   **Pass when:** every linked worktree has a state. Inspect `idle_minutes`
+   in the JSON. A missing age or a zero count on an uninspected checkout
+   does not establish inactivity or cleanliness.
+2. **Triage.** Count the states and verify ownership separately. Recent activity
+   (default 5 minutes) can indicate a live writer. Inventory reports age, while
+   only an apply attempt can return `skipped`. Preserve dirty work and report
+   its paths to the owner.
    **Pass when:** each non-candidate names its reason and its next step.
+   **Audit or dry run:** go directly to step 6. Report the proposed dispositions.
 3. **Merge the eligible candidates.** Refresh relevant PR/ownership evidence and
    verify pinned source/base/destination immediately before integration. Include
    landed changes via verified upstream using [normal sync](pull-merge.md), then
    reconcile affected checks/review if inputs moved. Never use an open PR head.
    `--apply` is only usable when its entire selected inventory is eligible: the
-   helper's clean/age checks do not establish coordinator release. Otherwise use
-   the existing manual clean-candidate merge path on eligible pins only, leaving
-   worker checkouts untouched. It merges clean, unmerged ones one at a time,
+   helper's clean/age checks do not establish coordinator release.
+   Only for an authorized merge of a fully eligible inventory, run
+   `python3 "<skill-dir>/scripts/worktree_sweep.py" . --base "<verified-base>" --apply`.
+   For mixed eligibility, use the manual merge path on eligible pins only,
+   leaving worker checkouts untouched. Merge clean candidates one at a time,
    oldest commit first, with `git merge --no-ff <sha>` of the exact commit it classified.
-   A conflict aborts that merge (`git merge --abort`) and the sweep continues, so one
-   overlapping branch cannot block twenty independent ones.
-   **Pass when:** each candidate is `merged` or `conflict`, and the canonical checkout has
-   no merge in progress.
+   On conflict the helper attempts `git merge --abort`. Check that no merge is
+   pending before further work. Report `failed` with the actual diagnostic.
+   **Pass when:** every candidate has a recorded result (`merged`, `skipped`,
+   `conflict` or `failed`) and no merge is in progress.
 4. **Re-gate.** Run the repository's own check on the merged tree. Integrate only what
    passes; a regression caused by the batch is repaired or reverted with `git revert`
    against the merge commit that carried it, never by rewriting the base branch.
@@ -77,9 +82,9 @@ references; reading shared delivery rules does not authorize a sweep.
 
 ## Rules
 
-- Merge into the base branch only. The sweep refuses when the canonical checkout is on
-  another branch, has uncommitted changes, or already has a merge in progress; it never
-  moves your HEAD to make a merge possible.
+- Verify the base before inventory and again before applying. The helper uses
+  the current branch by default. Pass `--base` with the verified branch to
+  detect a mismatch. Applying also requires a clean, available checkout.
 - The sweep never commits, stashes, resets or discards another writer's
   uncommitted work. Dirty work stays with its owner.
 - No rebase, no force, no history rewrite, no automatic branch deletion. A supplied

@@ -12,10 +12,10 @@ for the default route. It owns reconciliation, preview, issue publication and re
 Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
 [communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
-Read the pinned [architecture review reference](upstream/PROTOCOL.md) and its
-[HTML report format](upstream/HTML-REPORT.md). They own the scan questions, the report
-cards and the visual guidance. This workflow owns scope, evidence and routing
-where they differ from the upstream report-and-interview sequence.
+Use the [architecture review reference](upstream/PROTOCOL.md) for scan questions.
+Read the [HTML report format](upstream/HTML-REPORT.md) only when producing a
+report file. Keep no-write findings inline. Apply Kit's scope and handoff
+rules before using the upstream report or interview steps.
 
 ## Vocabulary
 

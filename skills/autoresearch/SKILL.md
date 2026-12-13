@@ -10,15 +10,13 @@ license: MIT
 Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
 [communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
-Without an explicit subcommand, use the upstream router to select a protocol
-from the user's goal. Explicit Autoresearch subcommands select their own protocol.
+Resolve the caller's limits before [dispatch](#commands-and-dispatch).
+For `plan`, read the [planning adaptations](../shared/RESEARCH-PLAN.md) before
+the upstream protocol. With a supplied objective and read-only scope, return
+the plan inline. Skip setup writes, mutating verification and publication.
 
-Run the pinned Udit Goenka autoresearch protocols with this host's tools and the existing
-GitHub issue/PR handoff. Read this adapter first, then the
-selected upstream protocol. For `plan`, also apply the
-[planning adaptations](../shared/RESEARCH-PLAN.md) before following upstream phases.
-These integration rules govern host/tool substitutions,
-repository ownership and handoff; preserve upstream research methods and flags.
+Keep the selected upstream research method and flags. Kit owns host tools,
+repository ownership and the GitHub handoff.
 
 When called by an existing execution owner, investigate the named uncertainty and
 return to the same issue and candidate. Do not assume coordination of the repository, reopen settled plans,
@@ -182,22 +180,10 @@ task records; return proposed updates inline. `--dry-run` performs no mutations 
 and must not run a mutating Verify command. “Do not implement” remains binding
 despite `--chain fix`, upstream “execute immediately”, or an accepted backlog.
 
-## Measured planning configs
-
-Use observable acceptance, not a numeric config, for qualitative contract or
-workflow planning; mark not-yet-written tests as planned work. When a metric is
-meaningful, split independent failure boundaries into separate configs, dry-run each
-claimed Verify and Guard against pinned source, and mark unmeasured siblings
-unvalidated. Parse the gate's structured receipt, accept only documented exit
-states, and report process exit separately from the metric (exit zero can carry a
-nonzero failure count); a trailing successful command must not mask a failure. Fix
-case identity and cardinality so removing a check cannot improve the score. Guards
-need valid-path controls beside refusal tests, or disabling the capability yields a
-false zero; an injected-effect sentinel exception is an attempted effect. Consumer
-diagnostics, worker states and pending-decision counts measure handoff validity, not
-product completion; keep owner-gated tasks intact while driving them down. Persist
-self-contained harnesses/configs (hash, inputs, baseline, target, units, sanitized
-command with its variables) under the durable research owner, never expiring scratch.
+For a qualitative plan, specify observable acceptance and label unbuilt tests
+as planned. Before defining a numeric metric, use the
+[measured planning checks](references/measured-planning.md) for baselines,
+controls and verification.
 
 ## Execution, experiments and completion
 

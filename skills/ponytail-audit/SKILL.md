@@ -18,7 +18,9 @@ scope and publishes warranted GitHub issues without selection, confirmation or a
 ## Process
 
 1. **Select scope and mode.** Audit the named area; with no area, use the current
-   repository. Preserve the requested level and boundaries. Explicit report-only,
+   repository. For a narrow audit, follow callers beyond the named area only
+   to verify an in-scope finding. Preserve the requested level and boundaries.
+   Explicit report-only,
    read-only, no-write or dry-run means no writes. Return findings inline without
    GitHub, label, document or scratch writes. Keep an explicitly requested and
    authorized local fix/apply mode separate from default publication, under the

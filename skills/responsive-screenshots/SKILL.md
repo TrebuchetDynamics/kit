@@ -9,11 +9,10 @@ license: MIT
 Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
 [communication rules](../shared/COMMUNICATION.md) to user-facing text.
 
-Capture one or more pages at chosen viewport widths, then report what the capture
-proves: the file, its real pixel size, whether the page scrolls horizontally, console
-errors and failed requests. The bundled
-[capture script](scripts/capture.py) does the work; this file sets the scope, the
-matrix and the evidence rules. No upstream bytes are used; see [sources](SOURCES.md).
+Use the [capture script](scripts/capture.py) for the requested matrix.
+Track each page, viewport and color scheme separately. If one capture fails,
+keep the other results and identify the missing combination before retrying.
+See [sources](SOURCES.md) for provenance.
 
 ## Scope first
 

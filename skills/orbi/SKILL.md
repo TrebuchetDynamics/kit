@@ -12,7 +12,9 @@ scope. The [GitHub-native contract](../../docs/github-native.md) owns delivery g
 
 **Route first.** `/orbi now [#N | fix #P] [--max N]` is session delivery: follow
 [now.md](references/now.md) and skip the rest of this file. Every other action is a
-lifecycle action run through `scripts/orbi_control.py`.
+lifecycle action run through `scripts/orbi_control.py`. For inspection, use
+[status](#status). Preserve the explicit action when a check fails. A failed
+status lookup is never a request to set up or start a deployment.
 
 ## Intent and state: fast path
 

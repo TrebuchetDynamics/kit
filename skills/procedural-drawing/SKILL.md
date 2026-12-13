@@ -28,7 +28,9 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
    finds its libraries relative to its own file, so point its `sys.path.insert` line
    (or `PYTHONPATH`) at the absolute `<this-skill>/upstream/lib`, and pass an explicit
    output path instead of writing into the current folder. Check the
-   rendered result twice with identical inputs; compare decoded pixels. Use the
+   rendered result twice with identical inputs. Compare decoded pixels. If
+   they differ, check the seed, fonts and runtime versions before rerendering.
+   Use the
    [shared GUI decision](../shared/COMMON-CONTRACT.md#gui-actions-and-visual-evidence)
    and open the result before making visual claims. Report the scene, output,
    seed and results of the checks you ran.

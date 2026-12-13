@@ -20,11 +20,8 @@ Use this branch for an existing plan in `/plan-with-me` challenge mode
 
 Load [Grilling](../grilling/SKILL.md) first. It owns the design tree, the frontier,
 the numbered round with one recommendation per question, the fact-versus-decision
-rule, and the empty-frontier done condition. Do not restate or reshape that mechanic
-here.
-
-This skill adds the plan-specific branches below to that tree and the synthesis
-that ends the interview within the invoking workflow's scope.
+rule, and the empty-frontier done condition. Use the branches below to find
+gaps in this plan. Skip questions already answered by the evidence.
 
 ## Question Coverage (work these branches into the tree)
 

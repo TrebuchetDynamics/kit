@@ -40,7 +40,9 @@ An empty graph, a state other than `graphify_fresh`, zero inbound edges, `INFERR
 edges, low coverage and zero search matches never prove unreachability. The pinned protocol's Understand Anything
 graph pass applies only when a legacy `.understand-anything` graph is the sole index.
 
-For every candidate check:
+When relying on a negative search, test it against a known caller in the same
+area if one exists. If it misses a known consumer, correct the search or hold
+affected candidates. For every candidate check:
 - callers, imports, re-exports, public package/CLI/API entrypoints;
 - string/config/template references, runtime discovery, registries, reflection,
   dependency injection and serializers;

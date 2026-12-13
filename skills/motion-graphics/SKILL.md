@@ -12,8 +12,9 @@ capture procedure only when the user selects `/motion-graphics`.
 
 1. **Brief.** Agree on the subject, viewport, duration, loop or hold, deliverable
    and real content. Keep project branding, tokens, framework and motion constraints.
-   Select one [timeline recipe](references/recipes.md) for a new artifact; skip the
-   recipe for a check of existing HTML. Upstream sizes, timings and tools are advice.
+   Stop here for a brief. For existing HTML, go directly to step 3 unless
+   edits were requested. For a new artifact, choose one
+   [timeline recipe](references/recipes.md). Project constraints take priority.
 2. **Build.** For an authorized build, deliver self-contained HTML. Implement
    `window.seek(seconds)` to update the whole frame synchronously from the requested
    time alone, in any order. Freeze all playback under `?render`; use no independent

@@ -39,7 +39,8 @@ or service activation.
    source", never as an issue asking someone to edit pinned bytes.
    The default scan covers `#`, `//` and `/*` comments and respects ignore rules;
    it can miss other comment styles and tracked-but-ignored files. Disclose relevant
-   limits. No-marker output is evidence only for the scanned scope.
+   limits. No-marker output is evidence only for the scanned scope. If markers
+   exist but none has reached its trigger, report that distinction.
 2. **Check triggers.** Compare each marker's stated revisit trigger with current
    source, supported configuration or measured evidence. Record the evidence and
    revision, not just the comment's existence. A reached trigger with an unmet

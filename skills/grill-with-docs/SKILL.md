@@ -19,7 +19,9 @@ Use the interview and documentation steps below on Kit hosts.
    identify the current behavior and test the proposed difference with a WHEN/THEN
    example. If two interpretations still fit, ask about the case where their outcomes
    differ. Use the existing spec when one exists; do not create one for the interview.
-2. After the owner confirms the shared understanding, record each durable decision. For an explicitly read-only interview, show the proposed records inline and stop without writing:
+2. Wait for the owner to confirm the summary. In read-only mode, show the
+   proposed records inline and stop. Otherwise skip ephemeral or self-evident
+   points and use the existing owners for durable decisions.
 
    - a decision with alternatives, a chosen option and a reason becomes an ADR in the
      repository's ADR folder, following its existing numbering and template;
@@ -28,8 +30,8 @@ Use the interview and documentation steps below on Kit hosts.
 3. Follow [Docs Sync](../docs-sync/SKILL.md) for the write rules: source-backed
    claims, the existing owners, and its validation and report contract. Create a missing
    glossary or ADR folder once, lazily, and say you did.
-4. Skip a record when it would be ephemeral ("not worth it now") or self-evident. Never
-   reverse an accepted ADR silently; surface the conflict and let the owner decide.
+4. If a decision conflicts with an accepted ADR, show the conflict before
+   writing a replacement. Leave the choice to the owner.
 
 One message per settled decision group, not a document per question. Keep the ADR and
 glossary vocabulary out of code identifiers unless the repository already uses it.

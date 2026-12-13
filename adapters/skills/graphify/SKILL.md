@@ -30,7 +30,9 @@ Kit scope, evidence, limit and reporting rules that follow.
 
 ## Build or reuse a graph
 
-1. Inspect repository instructions, `git status --short --branch` and existing output.
+1. Read repository instructions. Inspect existing output and run
+   `GIT_OPTIONAL_LOCKS=0 git status --short --branch` to avoid refreshing the
+   index during inspection.
 2. Reuse `graphify-out/graph.json` only with readable `graph.schema_version` and
    `graph.graphify_version`. Compare `built_at_commit` to `git rev-parse HEAD`
    and check local changes even when the revisions match. For different revisions,

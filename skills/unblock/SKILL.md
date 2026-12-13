@@ -15,7 +15,9 @@ only the repositories in local Orbi deployment configs.
 For inspection only, `/unblock read-only` returns the cause, evidence and proposed
 repair inline. Skip comments, label changes and service operations. For a stalled
 PR, use the [owner checks](#blocked-prs-owner-first-repair-records) before attributing it.
-Editing this skill does not invoke recovery.
+Start with [inventory and diagnosis](#recover-verify-continue). Use the repair
+sections below only for causes that the inventory identifies. Editing this skill
+does not invoke recovery.
 
 GitHub Issues and Orbi are the only executable backlog and delivery executor.
 Preserve existing tasks, worktrees, attempts and
