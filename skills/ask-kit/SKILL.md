@@ -63,6 +63,7 @@ Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
 | [Identify the release app without building or uploading](../apk-get/SKILL.md) | `/apk-get read-only` |
 | [Build, verify and upload an ARM64 release APK](../apk-get/SKILL.md) | `/apk-get` |
 | [Create local Google Play copy and artwork in every listing language](../playstore-listing/SKILL.md) | `/playstore-listing` |
+| [Publish explicitly requested Google Play listing changes and verify them](../playstore-listing/SKILL.md) | `/playstore-listing publish` |
 
 ## Design and writing
 

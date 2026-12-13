@@ -28,6 +28,10 @@ asset. Use authorized brand material, original artwork and sanitized demo data.
 
 ## Show actual use
 
+- Check for the project's capture manifest before designing frames. Verify
+  original digests, app version and crop boundaries. When composing a caption
+  band, compare the exported UI region pixel for pixel with the source. Keep
+  source language, capture date, device and unresolved version gaps in the report.
 - Capture the released app with permitted tools or use matching supplied
   captures. Lead with the result, then the key action, then distinct proof.
   Prioritize real UI in the first three frames. Keep game footage authentic.
