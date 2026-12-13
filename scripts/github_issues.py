@@ -14,6 +14,7 @@ per batch; the GitHub create API does not provide atomic deduplication.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import re
 import subprocess
@@ -21,9 +22,14 @@ import sys
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'skills/orbi/scripts'))
+try:
+    import orbi_policy
+finally:
+    sys.path.pop(0)
+
 FIELDS = ('outcome', 'scope', 'exclusions', 'acceptance', 'verification', 'sources')
-OWNED = {'ai-in-progress', 'ai-pr-opened', 'ai-fix-needed', 'ai-awaiting-merge',
-         'ai-merged', 'ai-blocked', 'ai-needs-detail', 'ai-paused'}
+OWNED = orbi_policy.ACTIVE | {'ai-merged', 'ai-blocked', 'ai-needs-detail', 'ai-paused'}
 OWNER_TASK = 'owner-task'
 LABELS = {'ai-planning': 'Planning incomplete or explicitly undispatched',
           'ai-ready': 'Ready for Orbi delivery', 'ai-epic': 'Coordination only',
@@ -37,6 +43,18 @@ class PublicationError(Exception):
 class GitHub:
     def __init__(self, repo: str):
         self.root = f'repos/{repo}'
+        self.repo = repo
+        self.host = {}
+
+    def policy(self):
+        def read(path):
+            entry = self.api(f'contents/{path}', missing_ok=True)
+            if entry is None:
+                return None
+            if not isinstance(entry, dict) or entry.get('encoding') != 'base64' or 'content' not in entry:
+                raise PublicationError(f'cannot verify repository policy at {path}')
+            return base64.b64decode(''.join(entry['content'].split()), validate=True).decode()
+        return orbi_policy.resolve(self.repo, read, self.host)
 
     def api(self, path: str, method: str = 'GET', data: Any = None,
             *, missing_ok: bool = False) -> Any:
@@ -164,17 +182,19 @@ def dispatches(spec: dict) -> bool:
     return spec.get('kind', 'task') == 'task' and spec.get('ready', True)
 
 
-def safe_existing(issue: dict, kind=None) -> None:
+def safe_existing(issue: dict, kind=None, queue=orbi_policy.DEFAULT_QUEUE) -> None:
     row_labels = labels(issue)
-    if kind == OWNER_TASK and (OWNER_TASK not in row_labels
+    if kind == OWNER_TASK and (OWNER_TASK not in row_labels or queue in row_labels
                                or any(name.startswith('ai-') for name in row_labels)):
         raise PublicationError(f"#{issue['number']}: expected owner-task without ai-* labels; reconcile manually")
     if 'pull_request' in issue or issue.get('state') != 'open' or row_labels & OWNED:
         raise PublicationError(f"#{issue['number']}: closed, owned or recovery work; reconcile manually")
     if kind != OWNER_TASK:
+        if issue.get('assignees'):
+            raise PublicationError(f"#{issue['number']}: issue has an assignee; reconcile manually")
         if OWNER_TASK in row_labels:
             raise PublicationError(f"#{issue['number']}: changed owner-task classification; reconcile manually")
-        if not row_labels & {'ai-planning', 'ai-ready'}:
+        if not row_labels & {'ai-planning', queue}:
             raise PublicationError(f"#{issue['number']}: readiness withdrawn; reconcile manually")
 
 
@@ -186,6 +206,7 @@ class PublicationProgress:
             'creation': 'not_attempted', 'attempted_phase': 'not_started',
             'last_verified': None, 'readiness': 'unknown', 'unverified_write': False,
         } for spec in specs}
+        self.queue = orbi_policy.DEFAULT_QUEUE
         self.active = None
 
     def attempt(self, spec, phase, *, write=False):
@@ -203,7 +224,7 @@ class PublicationProgress:
         row = self.rows[spec['key']]
         row.update(number=issue['number'], url=issue['html_url'], creation='saved',
                    last_verified={'state': issue['state'], 'labels': sorted(labels(issue))},
-                   readiness='ready' if 'ai-ready' in labels(issue) else 'not_ready')
+                   readiness='ready' if self.queue in labels(issue) else 'not_ready')
         # An issue GET cannot verify an interrupted native-graph write.
         if row['attempted_phase'] not in ('dependencies_post', 'epic_post'):
             row['unverified_write'] = False
@@ -259,6 +280,28 @@ def publish(api: GitHub, batch: Any) -> list[dict]:
 
 
 def publish_batch(api: GitHub, specs: list[dict], progress: PublicationProgress) -> list[dict]:
+    policy = api.policy()
+    progress.queue = queue = policy['dispatch_label']
+    milestone = None
+    if policy['active_milestone'] and any(dispatches(spec) for spec in specs):
+        matches = [m['number'] for m in api.pages('milestones?state=open')
+                   if m['title'] == policy['active_milestone']]
+        if len(matches) != 1:
+            raise PublicationError('active milestone does not match exactly one open milestone')
+        milestone = matches[0]
+
+    def check_contract(row, spec):
+        number = row['number']
+        safe_existing(row, spec.get('kind'), queue)
+        if row['body'] != body(spec) or row['title'] != spec['title']:
+            raise PublicationError(f'#{number}: contract changed during publication')
+        if (spec.get('kind') == 'epic') != ('ai-epic' in labels(row)):
+            raise PublicationError(f'#{number}: changed epic classification')
+        if not dispatches(spec) and queue in labels(row):
+            raise PublicationError(f'#{number}: already dispatched; cannot make pending')
+        if dispatches(spec) and milestone and (row.get('milestone') or {}).get('number') != milestone:
+            raise PublicationError(f'#{number}: outside active milestone; reconcile manually')
+
     # Read all states rather than GitHub search (index lag can duplicate a retry).
     existing = api.pages('issues?state=all')
     saved = {}
@@ -276,7 +319,7 @@ def publish_batch(api: GitHub, specs: list[dict], progress: PublicationProgress)
             published = 'pull_request' not in row and (
                 row['state'] == 'closed' or (kind != OWNER_TASK and not OWNED.isdisjoint(row_labels)))
             if not published:
-                safe_existing(row, kind)
+                safe_existing(row, kind, queue)
             if row['title'] != spec['title'] or row['body'] != body(spec):
                 raise PublicationError(f"#{row['number']}: saved contract changed; reconcile manually")
             saved[spec['key']] = row
@@ -284,10 +327,7 @@ def publish_batch(api: GitHub, specs: list[dict], progress: PublicationProgress)
                 # Keep its identity for other rows, but do not replay its publication.
                 already_published.add(spec['key'])
                 continue
-            if (spec.get('kind') == 'epic') != ('ai-epic' in row_labels):
-                raise PublicationError(f"#{row['number']}: changed epic classification")
-            if not spec.get('ready', True) and 'ai-ready' in row_labels:
-                raise PublicationError(f"#{row['number']}: already dispatched; cannot make pending")
+            check_contract(row, spec)
     external = {}
     for spec in specs:
         for dep in spec.get('blocked_by', []):
@@ -300,7 +340,9 @@ def publish_batch(api: GitHub, specs: list[dict], progress: PublicationProgress)
                 external[dep] = row
     known_labels = {row['name'] for row in api.pages('labels')}
     has_owner_tasks = any(spec.get('kind') == OWNER_TASK for spec in specs)
-    for name, description in LABELS.items():
+    required = LABELS.copy()
+    required[queue] = required.pop('ai-ready')
+    for name, description in required.items():
         if name not in known_labels and (name != OWNER_TASK or has_owner_tasks):
             api.api('labels', 'POST', {'name': name, 'color': 'bfdadc', 'description': description})
     for spec in specs:
@@ -309,14 +351,17 @@ def publish_batch(api: GitHub, specs: list[dict], progress: PublicationProgress)
             initial = [OWNER_TASK] if spec.get('kind') == OWNER_TASK else ['ai-planning']
             if spec.get('kind') == 'epic':
                 initial.append('ai-epic')
-            saved[spec['key']] = api.api('issues', 'POST', {
-                'title': spec['title'], 'body': body(spec), 'labels': initial})
+            payload = {'title': spec['title'], 'body': body(spec), 'labels': initial}
+            if milestone and dispatches(spec):
+                payload['milestone'] = milestone
+            saved[spec['key']] = api.api('issues', 'POST', payload)
             progress.observe(spec, saved[spec['key']])
 
     def expected_dependencies(spec):
         return {(external[d] if type(d) is int else saved[d])['id']
                 for d in spec.get('blocked_by', [])}
 
+    by_key = {spec['key']: spec for spec in specs}
     mutable_specs = [spec for spec in specs if spec['key'] not in already_published]
 
     # Never modify the graph of an already-dispatched retry; only exact reuse.
@@ -324,17 +369,18 @@ def publish_batch(api: GitHub, specs: list[dict], progress: PublicationProgress)
         progress.attempt(spec, 'dependencies')
         row = api.api(f"issues/{saved[spec['key']]['number']}")
         progress.observe(spec, row)
-        safe_existing(row, spec.get('kind'))
+        check_contract(row, spec)
         wanted = expected_dependencies(spec)
         path = f"issues/{row['number']}/dependencies/blocked_by"
         actual = {dep['id'] for dep in api.pages(path)}
-        if actual - wanted or ('ai-ready' in labels(row) and actual != wanted):
+        if actual - wanted or (queue in labels(row) and actual != wanted):
             raise PublicationError(f"#{row['number']}: dependency drift; reconcile manually")
         if row['id'] in wanted:
             raise PublicationError(f"#{row['number']}: self dependency")
         for dep_id in sorted(wanted - actual):
             progress.attempt(spec, 'dependencies_post', write=True)
             api.api(path, 'POST', {'issue_id': dep_id})
+
     def parent_of(number):
         return api.api(f'issues/{number}/parent', missing_ok=True)
 
@@ -343,19 +389,24 @@ def publish_batch(api: GitHub, specs: list[dict], progress: PublicationProgress)
         progress.attempt(spec, 'epic')
         child = api.api(f"issues/{saved[spec['key']]['number']}")
         progress.observe(spec, child)
-        safe_existing(child, spec.get('kind'))
+        check_contract(child, spec)
         current_parent = parent_of(child['number'])
         parent = saved.get(spec.get('epic'))
         if current_parent and (not parent or current_parent['id'] != parent['id']):
             raise PublicationError(f"#{child['number']}: epic parent drift; reconcile manually")
         if parent and not current_parent:
             # A skipped epic cannot receive a write through another row either.
-            safe_existing(parent if spec['epic'] in already_published
-                          else api.api(f"issues/{parent['number']}"))
-            if 'ai-ready' in labels(child):
+            check_contract(parent if spec['epic'] in already_published
+                           else api.api(f"issues/{parent['number']}"), by_key[spec['epic']])
+            if queue in labels(child):
                 raise PublicationError(f"#{child['number']}: dispatched issue missing epic link")
             progress.attempt(spec, 'epic_post', write=True)
             api.api(f"issues/{parent['number']}/sub_issues", 'POST', {'sub_issue_id': child['id']})
+
+    def picked_up(row):
+        names = labels(row)
+        return (queue not in names and bool(names & orbi_policy.ACTIVE)
+                and not names & {'owner-task', 'ai-paused', 'ai-epic', 'ai-blocked', 'ai-needs-detail'})
 
     def verify(spec):
         number = saved[spec['key']]['number']
@@ -364,13 +415,7 @@ def publish_batch(api: GitHub, specs: list[dict], progress: PublicationProgress)
         except (PublicationError, OSError, ValueError, subprocess.SubprocessError) as exc:
             raise PublicationError(f'#{number}: issue readback failed: {exc}') from exc
         progress.observe(spec, row)
-        safe_existing(row, spec.get('kind'))
-        if row['body'] != body(spec) or row['title'] != spec['title']:
-            raise PublicationError(f'#{number}: contract changed during publication')
-        if (spec.get('kind') == 'epic') != ('ai-epic' in labels(row)):
-            raise PublicationError(f'#{number}: changed epic classification')
-        if not spec.get('ready', True) and 'ai-ready' in labels(row):
-            raise PublicationError(f'#{number}: already dispatched; cannot make pending')
+        check_contract(row, spec)
         try:
             actual = {dep['id'] for dep in api.pages(f'issues/{number}/dependencies/blocked_by')}
         except (PublicationError, OSError, ValueError, subprocess.SubprocessError) as exc:
@@ -398,19 +443,31 @@ def publish_batch(api: GitHub, specs: list[dict], progress: PublicationProgress)
             # Earlier readiness writes may have interleaved with foreign edits.
             # Refresh without repairing drift; reads and the label POST are not atomic.
             progress.attempt(spec, 'verify_dispatch')
+            if dispatches(spec) and api.policy() != policy:
+                raise PublicationError(f'#{number}: repository policy changed during publication')
             row = verify(spec)
             if dispatches(spec):
-                if 'ai-ready' not in labels(row):
+                if queue not in labels(row):
                     progress.attempt(spec, 'ready_post', write=True)
-                    api.api(f'issues/{number}/labels', 'POST', {'labels': ['ai-ready']})
-                if 'ai-planning' in labels(row):
-                    progress.attempt(spec, 'remove_planning', write=True)
-                    api.api(f'issues/{number}/labels/ai-planning', 'DELETE')
+                    api.api(f'issues/{number}/labels', 'POST', {'labels': [queue]})
+                    row = api.api(f'issues/{number}')
+                    progress.observe(spec, row)
+                # The engine can remove the queue label immediately on pickup.
+                # Never change a worker's labels, even to tidy up planning.
+                if not picked_up(row):
+                    check_contract(row, spec)
+                    if queue not in labels(row):
+                        raise PublicationError(f'#{number}: readiness not confirmed')
+                    if 'ai-planning' in labels(row):
+                        progress.attempt(spec, 'remove_planning', write=True)
+                        api.api(f'issues/{number}/labels/ai-planning', 'DELETE')
             progress.attempt(spec, 'readback')
             current = api.api(f'issues/{number}')
             progress.observe(spec, current)
-            if spec.get('kind') == OWNER_TASK:
-                safe_existing(current, OWNER_TASK)
+            if not (dispatches(spec) and picked_up(current)):
+                check_contract(current, spec)
+                if dispatches(spec) and (queue not in labels(current) or 'ai-planning' in labels(current)):
+                    raise PublicationError(f'#{number}: incomplete readiness transition')
         progress.attempt(spec, 'complete')
         results.append({'key': spec['key'], 'url': current['html_url'],
                         'state': current['state'], 'labels': sorted(labels(current))})
@@ -421,6 +478,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--repo', required=True)
     parser.add_argument('--batch', required=True, type=Path)
+    parser.add_argument('--config', type=Path, help='deployment config for the target repository')
     parser.add_argument('--apply', action='store_true')
     args = parser.parse_args(argv)
     try:
@@ -428,11 +486,21 @@ def main(argv=None) -> int:
             raise PublicationError('--repo must be OWNER/REPO')
         batch = json.loads(args.batch.read_text())
         specs = validate(batch)
-        result = publish(GitHub(args.repo), batch) if args.apply else {
-            'preview': True, 'remote_checked': False, 'repo': args.repo,
-            'issues': [{'key': s['key'], 'title': s['title'], 'body': body(s),
-                        'blocked_by': s.get('blocked_by', []),
-                        'dispatch': dispatches(s)} for s in specs]}
+        if args.apply:
+            api = GitHub(args.repo)
+            if args.config:
+                import tomllib
+                api.host = tomllib.loads(args.config.read_text())
+                sources = api.host.get('source_repos')
+                if not isinstance(sources, list) or args.repo not in sources:
+                    raise PublicationError('deployment config does not own --repo')
+            result = publish(api, batch)
+        else:
+            result = {
+                'preview': True, 'remote_checked': False, 'repo': args.repo,
+                'issues': [{'key': s['key'], 'title': s['title'], 'body': body(s),
+                            'blocked_by': s.get('blocked_by', []),
+                            'dispatch': dispatches(s)} for s in specs]}
         print(json.dumps(result, indent=2))
         return 0
     except (PublicationError, OSError, ValueError, subprocess.SubprocessError) as exc:

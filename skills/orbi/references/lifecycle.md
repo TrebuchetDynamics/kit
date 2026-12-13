@@ -798,9 +798,15 @@ prerequisite. A missing policy (HTTP 404) or key uses the default; other read
 errors or invalid queue policy leave readiness unknown, not zero.
 `queue.pending_count` counts all observed open issues, not PRs.
 `queue.pending` groups them into `actionable_blocker`, `active_owned`,
-`native_dependency`, `planning_paused`, `epic`, `ready` and `unknown`. Each row
+`native_dependency`, `planning_paused`, `epic`, `human_owned`, `delivered`,
+`outside_milestone`, `special_delivery`, `ready` and `unknown`. Each row
 includes number, title, URL, labels, observed owners, native prerequisites, reason
 and next action. Ownership labels/assignees are not proof of a running worker.
+The bound deployment supplies the policy path and fallback active milestone.
+Repository policy wins. Inspect `conflicting_labels` before acting on a queue
+label combined with a hold or delivery state. A merged label alone does not
+prove acceptance. Compare with the engine's read-only `orbi status --config PATH`
+when available. Its next candidate can also reflect worker slots and recovery.
 Epics are coordination, not executable work. Planning/paused issues point to their
 owner for the recorded decision/input; when not evidenced here, that input is
 explicitly unknown. Dependencies come only from native `blockedBy`, never issue

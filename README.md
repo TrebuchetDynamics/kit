@@ -17,7 +17,8 @@ criteria and checks.
 
 **[Orbi](https://github.com/orbi-build/orbi)** is a separate, optional project that
 delivers those issues. It runs on your Linux machine and checks GitHub every few
-minutes. It takes the oldest issue labeled `ai-ready`, uses Pi and your model to write and test
+minutes. It picks eligible `ai-ready` issues in priority order (`p0`, then `bug`,
+then the rest), oldest first within each group. It uses Pi and your model to write and test
 the code, and opens a PR. A separate review run checks the PR, and Orbi merges it when CI
 passes. **By default, no human approves the merge.** Read
 [safety](#safety-before-installing) before you let Orbi work on a repository.

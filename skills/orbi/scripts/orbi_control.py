@@ -65,6 +65,12 @@ import time
 from pathlib import Path
 from xml.parsers.expat import ExpatError
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    import orbi_policy
+finally:
+    sys.path.pop(0)
+
 try:
     import tomllib
 except ModuleNotFoundError:  # pragma: no cover - the guard reports it before mutations
@@ -96,7 +102,6 @@ MAX_INSTANCES = 5
 NODE_FLOOR = (22, 19)
 PROBE_TIMEOUT = 20
 HOST_WORK_LIMIT = 1000  # GitHub search result ceiling
-DEFAULT_DISPATCH_LABEL = 'ai-ready'
 MUTATION_TIMEOUT = 600
 CHECK_TIMEOUT = 300
 START_JOB_TYPES = frozenset({'start', 'restart', 'reload-or-start'})
@@ -1728,7 +1733,7 @@ QUEUE_QUERY = '''query($owner:String!, $name:String!, $cursor:String) {
     issues(first:100, after:$cursor, states:OPEN,
            orderBy:{field:CREATED_AT,direction:ASC}) {
       nodes {
-        __typename number title url state
+        __typename number title url state milestone { title }
         labels(first:100) { nodes { name } pageInfo { hasNextPage } }
         assignees(first:10) { nodes { login } pageInfo { hasNextPage } }
         blockedBy(first:20) {
@@ -1756,12 +1761,12 @@ def github_read(ctx, argv):
         return None
 
 
-def repository_dispatch_label(ctx, repo):
-    path = f'{repo}/.github/orbi.toml'
+def read_repository_policy(ctx, repo, relative):
+    path = f'{repo}/{relative}'
     fix = 'check gh auth status, repository access, GitHub API limits and connectivity'
     try:
         proc = ctx.run(['gh', 'api', '-H', 'Accept: application/vnd.github.raw+json',
-                        f'repos/{repo}/contents/.github/orbi.toml'], allow_failure=True)
+                        f'repos/{repo}/contents/{relative}'], allow_failure=True)
     except ControlError as exc:
         raise ControlError('repository_policy_unavailable', f'cannot read {path}: {exc.message}',
                            fix=exc.fix) from exc
@@ -1771,21 +1776,22 @@ def repository_dispatch_label(ctx, repo):
         # gh puts the HTTP status at the end of its error line. Do not echo child output.
         status = re.search(r'\(HTTP (\d{3})\)\s*$', proc.stderr)
         if status and status[1] == '404':
-            return DEFAULT_DISPATCH_LABEL
+            return None
         detail = f'HTTP {status[1]}' if status else f'gh exit {proc.returncode}'
         raise ControlError('repository_policy_unavailable', f'cannot read {path} ({detail})', fix=fix)
-    fix = f'fix the repository policy in {path} and rerun status'
+    return proc.stdout
+
+
+def repository_policy(ctx, repo, target=None):
     try:
-        policy = tomllib.loads(proc.stdout)
-    except tomllib.TOMLDecodeError as exc:
-        raise ControlError('repository_policy_invalid', f'{path} is invalid TOML', fix=fix) from exc
-    label = policy.get('dispatch_label', DEFAULT_DISPATCH_LABEL)
-    if not isinstance(label, str) or not label:
-        raise ControlError('repository_policy_invalid', f'{path}: dispatch_label must be a non-empty string', fix=fix)
-    return label
+        return orbi_policy.resolve(repo, lambda path: read_repository_policy(ctx, repo, path),
+                                   target.data if target else None)
+    except ValueError as exc:
+        raise ControlError('repository_policy_invalid', f'{repo}: invalid TOML or policy: {exc}',
+                           fix='fix the repository policy and rerun status') from exc
 
 
-def pending_classification(issue, dispatch_label):
+def pending_classification(issue, dispatch_label, milestone=None):
     labels = {node['name'] for node in issue['labels']['nodes']}
     owners = [node['login'] for node in issue['assignees']['nodes']]
     deps = [node for node in issue['blockedBy']['nodes'] if node['state'] == 'OPEN']
@@ -1793,24 +1799,33 @@ def pending_classification(issue, dispatch_label):
                      for field in ('labels', 'assignees', 'blockedBy'))
     item = {key: issue[key] for key in ('number', 'title', 'url')}
     item.update(labels=sorted(labels), owners=owners, prerequisites=deps)
-    if 'ai-blocked' in labels:
+    conflict = dispatch_label in labels and labels & (orbi_policy.HOLDS | orbi_policy.TERMINAL | orbi_policy.ACTIVE)
+    if 'owner-task' in labels:
+        group, reason, action = ('human_owned', 'owner-task requires a human', 'Leave this task with its owner.')
+    elif 'ai-merged' in labels:
+        group, reason, action = ('delivered', 'ai-merged reported', 'Verify the merged PR and acceptance evidence.')
+    elif 'ai-blocked' in labels:
         group, reason, action = ('actionable_blocker', 'ai-blocked; recovery diagnosis required',
                                 'Use /unblock deliberately with the existing owner; preserve retained work, '
                                 'inspect the blocker before any retry; do not blindly requeue.')
-    elif labels & {'ai-in-progress', 'ai-pr-opened', 'ai-fix-needed',
-                   'ai-awaiting-merge'} or owners:
+    elif labels & orbi_policy.ACTIVE or owners:
         group, reason, action = ('active_owned', 'ownership/active label or assignee; worker activity unverified',
                                 'Consult the existing owner and linked PR/checks; do not start a competing attempt.')
     elif 'ai-epic' in labels:
         group, reason, action = ('epic', 'ai-epic coordination; not executable',
                                 'Inspect child issue outcomes with the planning owner; do not dispatch the epic.')
-    elif labels & {'ai-planning', 'ai-paused', 'ai-needs-detail'}:
+    elif labels & orbi_policy.HOLDS:
         group, reason, action = ('planning_paused', 'planning/paused label; not dispatchable',
                                 'Next required input is unknown from status evidence; consult the issue and '
                                 'planning owner for the recorded decision or pause gate.')
     elif deps:
         group, reason, action = ('native_dependency', 'open native blockedBy prerequisite',
                                 'Follow the linked prerequisites to verified completion; issue ordering is not a dependency.')
+    elif milestone and (issue.get('milestone') or {}).get('title') != milestone:
+        group, reason, action = ('outside_milestone', f'outside active milestone {milestone}',
+                                'Check the milestone with the planning owner.')
+    elif labels & orbi_policy.SPECIAL:
+        group, reason, action = ('special_delivery', 'special Orbi delivery type', 'Inspect the Orbi delivery route.')
     elif dispatch_label is not None and dispatch_label in labels and not incomplete:
         group, reason, action = ('ready', f'{dispatch_label} with no observed ownership, hold or open native prerequisite',
                                 'Ready is not pickup: inspect scheduler/owner evidence and existing pauses; '
@@ -1818,14 +1833,19 @@ def pending_classification(issue, dispatch_label):
     else:
         group, reason, action = ('unknown', 'readiness not evidenced or nested evidence incomplete',
                                 'Inspect the issue with its owner; resolve missing readiness/dependency evidence without guessing.')
+    if conflict:
+        item['conflicting_labels'] = sorted(conflict | {dispatch_label})
+        action = 'Conflicting dispatch labels. Reconcile with the owner before claiming. ' + action
     item.update(reason=reason, next_action=action)
     return group, item, incomplete
 
 
-def queue_evidence(ctx, repo):
+def queue_evidence(ctx, repo, target=None):
+    milestone = None
     policy_failure = None
     try:
-        dispatch_label = repository_dispatch_label(ctx, repo.full)
+        policy = repository_policy(ctx, repo.full, target)
+        dispatch_label, milestone = policy['dispatch_label'], policy['active_milestone']
     except ControlError as exc:
         policy_failure, dispatch_label = exc, None
     issues, gaps, cursor, seen_cursors = {}, [], None, set()
@@ -1852,7 +1872,7 @@ def queue_evidence(ctx, repo):
                 # Validate the contract before retaining a row as evidence.
                 if not isinstance(issue['number'], int):
                     raise ValueError
-                pending_classification(issue, dispatch_label)
+                pending_classification(issue, dispatch_label, milestone)
                 issues[issue['number']] = issue
             pages += 1
             if not info['hasNextPage']:
@@ -1872,10 +1892,11 @@ def queue_evidence(ctx, repo):
         gaps.append(policy_failure.message)
 
     groups = {name: [] for name in ('actionable_blocker', 'active_owned', 'native_dependency',
-                                   'planning_paused', 'epic', 'ready', 'unknown')}
+                                   'planning_paused', 'epic', 'human_owned', 'delivered',
+                                   'outside_milestone', 'special_delivery', 'ready', 'unknown')}
     details_left, pr_cache = QUEUE_DETAIL_LIMIT, {}
     # Prioritize blockers for the bounded detail budget, retaining list order within groups.
-    classified = [pending_classification(issue, dispatch_label) for issue in issues.values()]
+    classified = [pending_classification(issue, dispatch_label, milestone) for issue in issues.values()]
     classified.sort(key=lambda row: list(groups).index(row[0]))
     for group, item, incomplete in classified:
         groups[group].append(item)
@@ -2336,7 +2357,7 @@ def orphaned_claims_evidence(activity, queue):
 
 def status_linux(ctx, repo, explicit_config):
     target = select_target(ctx, repo, explicit_config)
-    queue = queue_evidence(ctx, repo)
+    queue = queue_evidence(ctx, repo, target)
     if target is None:
         return {'action': 'status', 'platform': 'linux', 'repo': repo.full,
                 'repo_dir': str(repo.path),
@@ -2415,7 +2436,7 @@ def activity_darwin(ctx, target):
 
 def status_darwin(ctx, repo, explicit_config):
     target = select_target(ctx, repo, explicit_config)
-    queue = queue_evidence(ctx, repo)
+    queue = queue_evidence(ctx, repo, target)
     if target is None:
         return {'action': 'status', 'platform': 'darwin', 'repo': repo.full,
                 'repo_dir': str(repo.path),
@@ -6734,7 +6755,7 @@ def github_budget(ctx):
 def host_work_count(ctx, repo):
     if not re.fullmatch(r'[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+', repo):
         return None
-    label = repository_dispatch_label(ctx, repo)
+    label = repository_policy(ctx, repo)['dispatch_label']
     # --label filters are ANDed. The comma in the search qualifier means OR.
     quoted = label if re.fullmatch(r'[\w-]+', label) else json.dumps(label, ensure_ascii=False)
     issues = github_read(ctx, ['issue', 'list', '--repo', repo, '--state', 'open',

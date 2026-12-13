@@ -37,7 +37,12 @@ class FakeGitHub:
         self.readback_fails = False
         self.failed = False
 
+    def policy(self):
+        return publisher.orbi_policy.resolve('example/repo', lambda _: getattr(self, 'policy_text', None))
+
     def pages(self, path):
+        if path == 'milestones?state=open':
+            return [{'number': 4, 'title': 'v2'}]
         if path == 'issues?state=all':
             return copy.deepcopy(list(self.issues.values()))
         if path == 'labels':
@@ -65,7 +70,7 @@ class FakeGitHub:
                 raise subprocess.TimeoutExpired('gh api', 60)
             self.issues[number] = dict(number=number, id=1000 + number, state='open',
                                        html_url=f'https://github.com/example/repo/issues/{number}',
-                                       title=data['title'], body=data['body'],
+                                       title=data['title'], body=data['body'], milestone={'number': data.get('milestone')},
                                        labels=[{'name': label} for label in data['labels']])
             if self.create_timeout == (number, True):
                 self.failed = True
@@ -122,6 +127,86 @@ class PublicationTests(unittest.TestCase):
                     redirect_stdout(stdout), redirect_stderr(stderr):
                 status = publisher.main(['--repo', 'example/repo', '--batch', str(path), '--apply'])
         return status, stdout.getvalue(), stderr.getvalue()
+
+    def test_custom_queue_and_milestone_apply_and_retry(self):
+        api = FakeGitHub()
+        api.policy_text = 'dispatch_label = "go"\nactive_milestone = "v2"'
+        batch = {'issues': [task('a'), owner_task(), task('e', kind='epic')]}
+        result = publisher.publish(api, batch)
+        self.assertEqual(result[0]['labels'], ['go'])
+        self.assertEqual(api.issues[1]['milestone']['number'], 4)
+        self.assertNotIn('ai-ready', api.label_names)
+        self.assertEqual(publisher.publish(api, batch), result)
+        api.issues[1]['milestone'] = None
+        with self.assertRaisesRegex(publisher.PublicationError, 'outside active milestone'):
+            publisher.publish(api, batch)
+
+    def test_policy_resolves_repository_over_host_and_rejects_unusable_routes(self):
+        api = publisher.GitHub('example/repo')
+        api.host = {'active_milestone': 'host', 'dispatch_label': 'ignored',
+                    'repositories': [{'github': 'example/repo', 'config_path': 'ops/queue.toml'}]}
+        with patch.object(api, 'api', return_value=None) as read:
+            policy = api.policy()
+            read.assert_called_once_with('contents/ops/queue.toml', missing_ok=True)
+            self.assertEqual((policy['dispatch_label'], policy['active_milestone']), ('ai-ready', 'host'))
+        with patch.object(api, 'api', return_value={'encoding': 'base64', 'content':
+                publisher.base64.b64encode(b'dispatch_label = "go"').decode()}):
+            self.assertEqual(api.policy()['dispatch_label'], 'go')
+        for text in ('dispatch_label = "owner-task"', 'dispatch_label = "ai-merged"',
+                     'active_milestone = "missing"', 'dispatch_label = ['):
+            fake = FakeGitHub()
+            fake.policy_text = text
+            with self.assertRaises(publisher.PublicationError):
+                publisher.publish(fake, {'issues': [task('a')]})
+            self.assertFalse(fake.events)
+
+    def test_silent_label_failures_keep_partial_receipt_and_stop_next_dispatch(self):
+        for method in ('POST', 'DELETE'):
+            api = FakeGitHub()
+            call = api.api
+
+            def drop(path, verb='GET', data=None, **kw):
+                if verb == method and path.startswith('issues/1/labels'):
+                    return []
+                return call(path, verb, data, **kw)
+
+            api.api = drop
+            status, out, err = self.apply_cli(api, {'issues': [task('a'), task('b')]})
+            self.assertEqual((status, out), (1, ''))
+            receipt = self.partial_receipt(err)
+            self.assertEqual(receipt['a']['creation'], 'saved')
+            self.assertIn('ai-planning', publisher.labels(api.issues[1]))
+            self.assertEqual(publisher.labels(api.issues[2]), {'ai-planning'})
+            self.assertEqual(receipt['a']['readiness'], 'not_ready' if method == 'POST' else 'ready')
+
+    def test_immediate_worker_pickup_preserves_owned_labels(self):
+        api = FakeGitHub()
+        call = api.api
+
+        def pickup(path, verb='GET', data=None, **kw):
+            result = call(path, verb, data, **kw)
+            if path == 'issues/1/labels' and verb == 'POST':
+                api.issues[1]['labels'] = [{'name': 'ai-in-progress'}]
+            return result
+
+        api.api = pickup
+        result = publisher.publish(api, {'issues': [task('a'), task('b')]})
+        self.assertEqual([row['labels'] for row in result], [['ai-in-progress'], ['ai-ready']])
+        self.assertFalse(any(v == 'DELETE' and p.startswith('issues/1/') for v, p, _ in api.events))
+
+    def test_changed_contract_prevents_native_graph_mutation(self):
+        api = FakeGitHub()
+        call = api.api
+
+        def drift(path, verb='GET', data=None, **kw):
+            if path == 'issues/2' and verb == 'GET':
+                api.issues[2]['body'] = 'edited'
+            return call(path, verb, data, **kw)
+
+        api.api = drift
+        with self.assertRaisesRegex(publisher.PublicationError, 'contract changed'):
+            publisher.publish(api, {'issues': [task('a'), task('b', blocked_by=['a'])]})
+        self.assertEqual(api.dependencies, {})
 
     def test_cli_publishes_owner_task_without_dispatch_and_reuses_it(self):
         api = FakeGitHub()

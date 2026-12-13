@@ -12,8 +12,9 @@ Apply the [Ponytail method](../shared/PONYTAIL.md) and the
 ## Boundaries
 
 - Use `/bug-harvest` to investigate a specific defect.
-- Compare packages across one repository. Stop at GitHub Issues for Orbi.
-  Never implement findings or start Orbi.
+- The invoking repository owns the improvements. An optional upstream URL
+  supplies comparison evidence only. Never publish to that upstream, implement
+  findings or start Orbi.
 
 ## Usage
 
@@ -24,6 +25,11 @@ Select the mode before running tools. Show this table in the host's command spel
 | `/repomix` | Pack, review and publish verified fixes as GitHub issues for Orbi. |
 | `/repomix report` | Create one local XML file and return its path and ranked findings without publishing issues. |
 | `/repomix help` | Show usage and stop without inspecting the repository or running Repomix. |
+
+Append a GitHub repository URL to either review command to compare upstream
+with the invoking repository. For example, `/repomix report https://github.com/orbi-build/orbi`
+reviews Orbi for improvements to the current project. Keep the same URL when
+using `/repomix https://github.com/orbi-build/orbi` to publish warranted issues.
 
 Treat `pack` as an alias for `report`. Preserve explicit limits below.
 Treat `hel` as `help`. For an unknown mode, show help and stop.
@@ -37,7 +43,11 @@ For `pack only` or `pack-only`, stop after checking coverage.
    Only the default mode uses the
    [single-invocation specialist handoff](../shared/PLAN-HANDOFF.md#single-invocation-specialist-handoff).
    With no-dispatch, retain `ai-planning` and omit readiness.
-2. **Pack.** Record the target root, revision and local differences. Inspect
+   Before changing directories, verify the invoking checkout's GitHub identity
+   and revision. Preserve them as the destination. If the destination is
+   ambiguous, hold publication. For a URL, follow the
+   [upstream comparison](references/upstream.md) for steps 2–5.
+2. **Pack locally** when no URL was supplied. Record the target root, revision and local differences. Inspect
    Repomix configuration and ignore rules before running the
    [Repomix CLI](https://github.com/yamadashy/repomix). Use a trusted installation
    or an allowed versioned runner. From the root, use a private directory outside
@@ -69,10 +79,11 @@ For `pack only` or `pack-only`, stop after checking coverage.
    Prefer high confidence, broad benefit and a small reversible change. Drop
    cosmetic churn and guesses based on file size. Group shared causes and name
    the smallest regression check for each fix.
-6. **Reconcile and publish.** Apply the handoff to verified high-return outcomes
-   only. Search existing work by outcome, preview the batch and publish through
+6. **Reconcile and publish.** Use the verified destination for issue searches,
+   preview and the publisher's `--repo`. Apply the handoff to verified
+   high-return outcomes only. Search existing work by outcome, preview the batch and publish through
    the [shared helper](../../scripts/github_issues.py) with native dependencies.
-   For dispatchable work, publish `ai-ready` last. If coverage
+   Publish the configured queue label last (default `ai-ready`). If coverage
    cannot establish a finding or its uniqueness, hold it with the missing
    evidence. Zero qualifying findings means zero new issues.
 

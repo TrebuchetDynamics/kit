@@ -156,6 +156,15 @@ class PortablePackageTests(unittest.TestCase):
             self.assertEqual(canonical.read_bytes(),
                              (ROOT / 'skills/writing-for-agents/SKILL.md').read_bytes())
 
+            repomix = installed / 'skills/repomix'
+            workflow = (repomix / 'SKILL.md').read_text()
+            self.assertIn('references/upstream.md', workflow)
+            self.assertIn('stop before publication', workflow)
+            upstream = (repomix / 'references/upstream.md').read_text()
+            self.assertIn('--remote-branch "$source_sha"', upstream)
+            self.assertIn('A report ends here.', upstream)
+            self.assertTrue((installed / 'skills/orbi/scripts/orbi_policy.py').is_file())
+
             batch = foreign / 'batch.json'
             batch.write_text(json.dumps({'issues': [{
                 'key': 'example', 'title': 'Example bounded task',

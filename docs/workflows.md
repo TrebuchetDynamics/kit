@@ -385,7 +385,10 @@ Use `/repomix` in Pi, `/kit:repomix` in Claude Code or `$kit:repomix` in Codex.
 The [workflow](../skills/repomix/SKILL.md) uses the Repomix CLI to create one local
 XML file and publishes verified high-impact fixes as GitHub issues for Orbi.
 Use `report` to get the XML file and ranked findings without publishing issues.
-Use `help` for [command usage](../skills/repomix/SKILL.md#usage).
+Append a GitHub URL to compare upstream with the current project. From Kit,
+`/repomix report https://github.com/orbi-build/orbi` proposes improvements to Kit.
+Omitting `report` publishes qualifying issues in Kit. Use `help` for
+[command usage](../skills/repomix/SKILL.md#usage).
 
 ## Test optimizer
 

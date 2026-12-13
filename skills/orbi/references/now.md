@@ -49,6 +49,10 @@ Only repository policy sets `dispatch_label`: use the repository's `.github/orbi
 (or its configured repository policy path). An absent policy or key defaults to
 `ai-ready`; a `dispatch_label` in the host `orbi.toml` is ignored.
 
+The picker queries each priority oldest first, expanding from 200 to 1,000
+results and skipping duplicates. At the search ceiling it reports incomplete
+coverage. It skips assigned issues and `owner-task` even with a queue label.
+
 Repeat steps 1–6 for one issue at a time. Keep a list of the issues this run
 released and pass it to `pick --skip`.
 

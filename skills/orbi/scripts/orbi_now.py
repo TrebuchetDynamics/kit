@@ -36,15 +36,20 @@ import argparse
 import importlib.util
 import json
 import os
-from pathlib import Path
 import re
 import secrets
 import subprocess
 import sys
-import tomllib
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
-READY = 'ai-ready'
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    import orbi_policy
+finally:
+    sys.path.pop(0)
+
+READY = orbi_policy.DEFAULT_QUEUE
 IN_PROGRESS = 'ai-in-progress'
 BLOCKED = 'ai-blocked'
 FIX_NEEDED = 'ai-fix-needed'
@@ -52,15 +57,10 @@ PR_OPENED = 'ai-pr-opened'
 # The opened-PR states a session may repair, in repair order.
 REPAIRABLE = (BLOCKED, FIX_NEEDED, PR_OPENED)
 # States in which the PR's issue is not the session's to repair.
-NOT_REPAIRABLE = frozenset({IN_PROGRESS, 'ai-merged', 'ai-awaiting-merge', 'ai-epic', 'ai-paused',
-                            'ai-human-review', 'owner-task'})
+NOT_REPAIRABLE = orbi_policy.HOLDS | {IN_PROGRESS, 'ai-merged', 'ai-awaiting-merge', 'ai-epic', 'ai-human-review'}
 # Delivery states and task types an interactive session must not take:
 # Orbi owns them, a human holds them, or they are not code deliveries.
-NOT_CLAIMABLE = frozenset({
-    IN_PROGRESS, 'ai-pr-opened', 'ai-fix-needed', 'ai-merged', 'ai-blocked',
-    'ai-awaiting-merge', 'ai-epic', 'ai-release', 'ai-content-only', 'ai-ops-only',
-    'ai-planning', 'ai-needs-detail', 'ai-paused',
-})
+NOT_CLAIMABLE = orbi_policy.ACTIVE | orbi_policy.TERMINAL | orbi_policy.HOLDS | orbi_policy.SPECIAL
 CLAIM_MARKER = '<!-- kit:orbi-now claimed -->'
 HANDOFF_MARKER = '<!-- kit:orbi-now handed-off -->'
 RELEASE_MARKER = '<!-- kit:orbi-now released -->'
@@ -172,36 +172,23 @@ def deployment_config(repo, path=None):
     if deployment:
         data = dict(deployment.data)
         data.setdefault('base_branch', 'main')  # Orbi's default when the config omits it
-    policy = repository_policy(repo, policy_path(data, repo))
-    return {'config': str(deployment.config_path) if deployment else None,
-            'base': policy.get('base_branch', data.get('base_branch')),
-            'milestone': policy.get('active_milestone', data.get('active_milestone')),
-            'label': policy.get('dispatch_label') or READY}
 
-
-def policy_path(config, repo):
-    """`[[repositories]].config_path` for this repository, else `.github/orbi.toml`."""
-    for entry in config.get('repositories') or []:
-        if isinstance(entry, dict) and str(entry.get('github', '')).casefold() == repo.casefold():
-            return entry.get('config_path') or '.github/orbi.toml'
-    return '.github/orbi.toml'
-
-
-def repository_policy(repo, path='.github/orbi.toml'):
-    """Delivery keys from the repository's policy file, or {} when it has none."""
-    proc = run(['gh', 'api', '-H', 'Accept: application/vnd.github.raw',
-                f'repos/{repo}/contents/{path}'], check=False)
-    if proc.returncode:
-        if 'HTTP 404' in (proc.stderr or '') or 'Not Found' in (proc.stderr or ''):
-            return {}
-        # A rate limit or auth error must not silently drop the repository's overrides.
+    def read(path):
+        proc = run(['gh', 'api', '-H', 'Accept: application/vnd.github.raw+json',
+                    f'repos/{repo}/contents/{path}'], check=False)
+        if not proc.returncode:
+            return proc.stdout
+        if re.search(r'\(HTTP 404\)\s*$', proc.stderr or ''):
+            return None
         raise NowError(f'cannot read {repo}/{path}: {(proc.stderr or "").strip()[-200:]}',
                        'check gh authentication and the API budget, then retry')
     try:
-        data = tomllib.loads(proc.stdout)
-    except tomllib.TOMLDecodeError as error:
-        raise NowError(f'{repo}/.github/orbi.toml is not valid TOML: {error}', 'fix the repository policy file')
-    return {key: data[key] for key in ('base_branch', 'active_milestone', 'dispatch_label') if key in data}
+        policy = orbi_policy.resolve(repo, read, data)
+    except ValueError as error:
+        raise NowError(f'invalid policy for {repo}: {error}', 'fix the repository policy file') from error
+    return {'config': str(deployment.config_path) if deployment else None,
+            'base': policy['base_branch'], 'milestone': policy['active_milestone'],
+            'label': policy['dispatch_label']}
 
 
 def current_repo():
@@ -241,6 +228,8 @@ def ineligible(issue):
         return f'issue is not {ready_label()}'
     if held := sorted(labels & NOT_CLAIMABLE):
         return 'issue carries ' + ', '.join(held)
+    if issue.get('assignees'):
+        return 'issue has an assignee'
     if (milestone := SETTINGS.get('milestone')) and (issue.get('milestone') or {}).get('title') != milestone:
         return f'issue is outside the active milestone {milestone!r}'
     if blockers := open_blockers(issue):
@@ -250,7 +239,7 @@ def ineligible(issue):
     return ''
 
 
-FIELDS = 'number,title,url,state,labels,blockedBy,createdAt,milestone,body'
+FIELDS = 'number,title,url,state,labels,blockedBy,createdAt,milestone,body,assignees'
 
 
 def read_issue(repo, number):
@@ -259,13 +248,22 @@ def read_issue(repo, number):
 
 def ready_issues(repo):
     scope = ['--milestone', SETTINGS['milestone']] if SETTINGS.get('milestone') else []
-    issues = gh_json('issue', 'list', '--repo', repo, '--state', 'open', '--label', ready_label(),
-                     *scope, '--limit', '200', '--json', FIELDS)
-    # Orbi's pickup order: p0, then bug, then the rest; oldest first in each.
-    def rank(issue):
-        labels = labels_of(issue)
-        return (0 if 'p0' in labels else 1 if 'bug' in labels else 2, issue['createdAt'], issue['number'])
-    return sorted(issues, key=rank)
+    seen = set()
+    for priority in ('p0', 'bug', None):
+        extra = ['--label', priority] if priority else []
+        for limit in (200, 400, 800, 1000):
+            issues = gh_json('issue', 'list', '--repo', repo, '--state', 'open', '--label', ready_label(),
+                             *scope, *extra, '--search', 'sort:created-asc', '--limit', str(limit), '--json', FIELDS)
+            for issue in sorted(issues, key=lambda row: (row['createdAt'], row['number'])):
+                if issue['number'] in seen or (priority and priority not in labels_of(issue)):
+                    continue
+                seen.add(issue['number'])
+                yield issue
+            if len(issues) < limit:
+                break
+        else:
+            raise NowError('queue scan reached the 1000-result search limit',
+                           'inspect remaining work or name an issue explicitly')
 
 
 def recent_orbi_start(issue, now):
@@ -343,6 +341,9 @@ def claim(repo, args):
              f'started this issue at {started}. Orbi owns it; this session leaves its labels alone.'])
         return {'status': 'conflict', **summary(repo, after), 'orbi_started': started,
                 'next_action': 'an Orbi worker claimed it at the same time; do not implement or release it'}
+    if (labels & (NOT_CLAIMABLE - {IN_PROGRESS}) or after.get('assignees')
+            or after.get('state') != 'OPEN' or open_blockers(after)):
+        raise NowError(f'#{args.number}: eligibility changed during claim', 'inspect the issue before doing work')
     if IN_PROGRESS not in labels or ready_label() in labels:
         raise NowError(f'#{args.number}: claim labels did not read back ({", ".join(sorted(labels))})',
                        'inspect the issue labels before doing any work')
@@ -357,6 +358,8 @@ def require_session_claim(repo, issue, marker=CLAIM_MARKER):
     labels = labels_of(issue)
     if issue.get('state') != 'OPEN':
         raise NowError(f"#{issue['number']}: issue is not open")
+    if issue.get('assignees') or labels & (orbi_policy.HOLDS | {'ai-merged', 'ai-epic'}):
+        raise NowError(f"#{issue['number']}: held or completed issue", 'leave the labels alone')
     if IN_PROGRESS not in labels:
         raise NowError(f"#{issue['number']}: issue is not {IN_PROGRESS}; nothing to hand back")
     bodies = [c.get('body') or '' for c in issue.get('comments') or []]
@@ -543,6 +546,8 @@ def repair_reason(issue, pr, now, named=False):
     if issue.get('state') != 'OPEN':
         return '', 'issue is not open'
     labels = labels_of(issue)
+    if issue.get('assignees'):
+        return '', 'issue has an assignee'
     if held := sorted(labels & NOT_REPAIRABLE):
         return '', 'issue carries ' + ', '.join(held)
     states = [label for label in REPAIRABLE if label in labels]
@@ -628,6 +633,8 @@ def claim_pr(repo, args):
                 'orbi_started': started,
                 'next_action': 'an Orbi worker took it at the same time; do not repair or release it'}
     labels = labels_of(after)
+    if after.get('assignees') or labels & (NOT_REPAIRABLE - {IN_PROGRESS}):
+        raise NowError(f'#{number}: eligibility changed during PR claim', 'inspect the issue before doing work')
     if not {IN_PROGRESS, BLOCKED} <= labels or labels & set(removed):
         raise NowError(f'#{number}: PR claim labels did not read back ({", ".join(sorted(labels))})',
                        'inspect the issue labels before doing any work')
