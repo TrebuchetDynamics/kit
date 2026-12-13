@@ -62,6 +62,7 @@ Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
 | One engineering method is missing (TDD, review, debugging) | Read [engineering](../engineering/REFERENCE.md) directly; no command |
 | [Identify the release app without building or uploading](../apk-get/SKILL.md) | `/apk-get read-only` |
 | [Build, verify and upload an ARM64 release APK](../apk-get/SKILL.md) | `/apk-get` |
+| [Create local Google Play copy and artwork in every listing language](../playstore-listing/SKILL.md) | `/playstore-listing` |
 
 ## Design and writing
 

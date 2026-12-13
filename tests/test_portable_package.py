@@ -116,6 +116,20 @@ class PortablePackageTests(unittest.TestCase):
                         self.assertEqual((target.parent / ref).read_bytes(),
                                          (entry.parent / ref).read_bytes())
 
+            # Exercise the installed helper and its locale snapshot from a client folder.
+            listing = installed / 'skills/playstore-listing'
+            drafts = foreign / 'listing drafts'
+            drafts.mkdir()
+            sample = json.dumps({'title': 'Leaf', 'short': 'Plant log', 'full': 'Log watering.'})
+            locales = (listing / 'locales.txt').read_text().split()
+            for code in locales:
+                (drafts / f'{code}.json').write_text(sample)
+            result = subprocess.run(
+                [sys.executable, '-B', str(listing / 'scripts/check.py'), str(drafts), '--copy-only'],
+                cwd=foreign, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn(f'{len(locales)}/{len(locales)} passed', result.stdout)
+
             skill = installed / 'skills/100x'
             upstream = skill / 'upstream'
             files = json.loads((skill / 'UPSTREAM.json').read_text())['files']
@@ -581,7 +595,7 @@ class PortablePackageTests(unittest.TestCase):
             'ponytail', 'ponytail-review', 'ponytail-audit', 'ponytail-debt',
             'ponytail-gain', 'ponytail-help', 'bug-harvest',
             'autonomous-codebase-improver', 'split-folder', 'unused-code',
-            'test-optimizer', 'apk-get', 'graphify', 'writing-for-agents', 'agents-md-generator',
+            'test-optimizer', 'apk-get', 'playstore-listing', 'graphify', 'writing-for-agents', 'agents-md-generator',
             'grilling', 'grill-with-docs', 'improve-codebase-architecture', 'ask-kit',
             'responsive-screenshots', 'state-machine', 'ladybird', 'heurisma'})
         for source in folder.rglob('*.md'):

@@ -318,6 +318,19 @@ expiry and deletion window are returned. Upload failures retain the verified loc
 APK and report the failed delivery. Explicit no-network/no-upload restrictions
 remain binding. Device installation and app-store publication are not authorized.
 
+## Google Play listing
+
+Use `/playstore-listing` in Pi, `/kit:playstore-listing` in Claude Code or
+`$kit:playstore-listing` in Codex. The [workflow](../skills/playstore-listing/SKILL.md)
+chooses a message and visual direction, then creates local drafts for every Play
+listing language. Specify locales to narrow the run, for example
+`/playstore-listing ar pt-BR`. A `read-only` review stays in chat.
+
+Artwork needs an available image generator or local renderer. The optional
+[checker](../skills/playstore-listing/references/checks.md) uses Python 3 and
+Pillow for image checks. No Play Console credentials or publishing access are
+required.
+
 ## pi-toolset specialists
 
 Four instruction-only specialists from [pi-toolset](https://github.com/TrebuchetDynamics/pi-toolset)

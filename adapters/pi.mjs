@@ -12,6 +12,7 @@ const workflows = {
   'update-kit': ['update-kit', 'Refresh Kit from upstream and rerun the installer'],
   autoresearch: ['autoresearch', 'Run experiments and publish actionable findings as issues'],
   'apk-get': ['apk-get', 'Build, verify and upload an ARM64 release APK'],
+  'playstore-listing': ['playstore-listing', 'Create localized Google Play copy and images'],
   'test-optimizer': ['test-optimizer', 'Verify redundant tests and publish removal issues'],
   graphify: ['graphify', 'Trace code relationships in a local Graphify graph'],
   'writing-for-agents': ['writing-for-agents', 'Edit skills and agent docs for clear steps and checks'],
