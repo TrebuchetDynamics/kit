@@ -119,14 +119,14 @@ def destination():
 
 
 def parse(argv):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('--dry-run', '--read-only', '--questions-only', '--list',
                         dest='preview', action='store_true', help='no-write path/argv preview; no host probes')
     parser.add_argument('--no-restarts', action='store_true', help='refuse: installer cannot honor this restriction')
     selection = parser.add_mutually_exclusive_group()
-    selection.add_argument('--only')
+    selection.add_argument('--only', action='append', default=[])
     selection.add_argument('--all', '--full', action='store_true')
-    parser.add_argument('--skip')
+    parser.add_argument('--skip', action='append', default=[])
     verbosity = parser.add_mutually_exclusive_group()
     verbosity.add_argument('--verbose', '-v', action='store_true')
     verbosity.add_argument('--quiet', '-q', action='store_true')
@@ -139,8 +139,8 @@ def parse(argv):
         raise Hold('No-restarts restriction cannot be honored: the installer restarts proven affected services; no changes made')
     if args.menu:
         raise Hold('Menu scope cannot be checked before mutation; use --only/--skip, or the unrestricted full suite')
-    for value in (args.only, args.skip):
-        if value and set(value.split(',')) - COMPONENTS - {''}:
+    for value in args.only + args.skip:
+        if any(key.strip() not in COMPONENTS for key in value.split(',')):
             raise Hold('Unknown component; choose from ' + ','.join(sorted(COMPONENTS)))
     # Keep literal caller tokens (including spaces) and order; strip only helper-owned flags.
     stripped = {'--dry-run', '--read-only', '--questions-only', '--list', '--no-pull'}

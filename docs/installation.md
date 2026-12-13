@@ -59,6 +59,10 @@ when that component is selected; it does not qualify live delivery.
 ## Full suite from a checkout
 
 `./install.sh` installs the full suite for every available host with live progress.
+Use Python 3.11 or newer. Repeat `--only` to combine selections and `--skip`
+to combine exclusions. Exclusions win, including when you select all in the
+menu. Empty names and unknown components fail before checkout preparation.
+If exclusions leave no components, the installer leaves the checkout alone.
 Use `--menu` when you want to select components interactively:
 
 ```sh
@@ -242,10 +246,12 @@ on the next run, and a skill folder a release added (for example `orbi`) appears
 its `/skill:<name>` and command. The reason line names what is out of date — an
 update request, a missing skill folder, or the ordinary refresh. A refresh that
 cannot reach the source fails the Pi item with its cause and a nonzero exit, and the
-next install retries it. An unreadable package directory is not reported as
-incomplete by the post-refresh check. Empty package filters are still reconciled so
-skills and commands remain enabled. `./install.sh --only pi` does the same for one
-component.
+next install retries it. An unreadable inventory permits a refresh attempt.
+If the installer still cannot verify the installed skills, it leaves filters
+untouched and reports failure. When skills are missing and Git revisions
+differ, compare the reported package and installer revisions. Pi installs from
+upstream, so unpublished local skills become available after they reach main.
+Then retry `./install.sh --only pi`.
 
 After Pi-Bolt reports success, Kit reads the package registration again and checks for
 every shipped skill folder. Missing registration or skills makes installation fail

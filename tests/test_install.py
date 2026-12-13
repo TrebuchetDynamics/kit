@@ -18,6 +18,13 @@ class InstallTests(unittest.TestCase):
             return subprocess.run(['bash', str(repo / name), '--only', 'tx', '--skip', '/tmp/value with spaces'],
                                   cwd=tmp, capture_output=True, text=True)
 
+    def test_missing_python_explains_requirement(self):
+        result = subprocess.run(['bash', str(ROOT / 'install.sh'), '--list'],
+                                env={'PATH': '/nonexistent'}, executable=shutil.which('bash'),
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 127)
+        self.assertIn('Python 3.11', result.stderr)
+
     def test_install_sh_runs_the_menu_with_every_flag(self):
         result = self.entry('install.sh', 'scripts/install_menu.py')
         self.assertEqual(result.returncode, 7, result.stderr)

@@ -62,6 +62,10 @@ import sys
 import textwrap
 import tempfile
 import time
+
+if sys.version_info < (3, 11):
+    sys.exit('Kit requires Python 3.11 or newer. Update python3 and retry.')
+
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1815,16 +1819,18 @@ def skill_folders(folder):
         return None   # unreadable: cannot prove what it ships
 
 
-def missing_package_skills(package):
+def missing_package_skills(package, *, verify=False):
     """Skill folders this checkout ships that the installed package checkout lacks.
 
     Every install runs `pi-bolt update`, so this is the post-refresh proof: a package that
     still lacks a shipped folder has not reached Pi, and the skill has no
-    `/skill:<name>` and no command. It stays the only local freshness signal, so an
-    unreadable package directory is never treated as stale.
+    `/skill:<name>` and no command. An unreadable inventory permits a repair
+    attempt but cannot prove that a refresh succeeded.
     """
     shipped, present = skill_folders(ROOT / 'adapters/skills'), skill_folders(package / 'adapters/skills')
     if not shipped or present is None:
+        if verify:
+            raise OSError('cannot verify Kit skill inventory; check access to both adapters/skills directories')
         return []
     return sorted(shipped - present)
 
@@ -1881,9 +1887,14 @@ def install_pi_package(output=None, mode='install'):
             raise OSError(f'Pi package {action} failed (exit {code}): {failure_summary(text)}; '
                           'repair the reported cause and retry ./install.sh --only pi')
         package = pi_package(binary=binary)
-        missing = missing_package_skills(package) if package else []
+        missing = missing_package_skills(package, verify=True) if package else []
         if not package or missing:
             detail = f'skills still missing: {", ".join(missing)}' if package else 'package is not registered at an existing directory'
+            if missing:
+                local, installed = git_short_head(ROOT), git_short_head(package)
+                if local and installed and local != installed:
+                    detail += (f'; package at {installed}, installer at {local}. '
+                               'Check that the missing skills have reached upstream main')
             raise OSError(f'Pi package {action} did not complete: {detail}; '
                           'check Pi-Bolt output and PI_OFFLINE (offline mode skips package updates), '
                           'then retry ./install.sh --only pi')
@@ -2279,11 +2290,12 @@ def install(all_items, chosen, dry_run=False, output=None, mode='install', basel
 def installer_lock(output, before_pull=False):
     # Resolve aliases so checkouts targeting the same binary directory share one
     # persistent inode. Never unlink it: that would allow two independent locks.
-    binary_dir = BIN.resolve()
-    lock_path = binary_dir.with_name(binary_dir.name + '.kit-install.lock')
     lock = None
+    lock_path = BIN
     placement_error = None
     try:
+        binary_dir = BIN.resolve()
+        lock_path = binary_dir.with_name(binary_dir.name + '.kit-install.lock')
         if before_pull:
             # Git must not replace the lock entry or change which inode BIN selects.
             bin_alias = Path(os.path.abspath(BIN))
@@ -2300,8 +2312,13 @@ def installer_lock(output, before_pull=False):
             lock = os.fdopen(os.dup(int(inherited)), 'a+', encoding='utf-8')
         else:
             # If a lock already exists, preserve the usual contention diagnostic.
-            lock = lock_path.open('r+' if placement_error else 'a+', encoding='utf-8')
-        actual, expected = os.fstat(lock.fileno()), lock_path.stat()
+            def open_lock(path, flags):
+                return os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+            lock = open(lock_path, 'r+' if placement_error else 'a+', encoding='utf-8',
+                        errors='replace', opener=open_lock)
+        actual, expected = os.fstat(lock.fileno()), lock_path.lstat()
+        if not stat.S_ISREG(actual.st_mode) or actual.st_nlink != 1 or actual.st_uid != os.getuid():
+            raise OSError('expected a regular, single-link lock file owned by this user')
         if (actual.st_dev, actual.st_ino) != (expected.st_dev, expected.st_ino):
             raise OSError('inherited installer lock does not match the binary directory')
     except (OSError, RuntimeError, ValueError) as exc:
@@ -2877,14 +2894,14 @@ def installed_baseline(keys, output):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False, formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog='Claude/Codex: automatically replace one source-qualified writable wrong-name Kit-only '
                'Git marketplace and its affected plugin; refuse ambiguous/managed/foreign ownership. '
                'Dry-run performs no registry probes or mutations. See docs/cross-host.md.')
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument('--all', '--full', action='store_true', help='install the full suite for every available host (default)')
-    selection.add_argument('--only', help=f'comma-separated items to install ({",".join(ITEM_KEYS)})')
-    parser.add_argument('--skip', help='comma-separated items to leave out')
+    selection.add_argument('--only', action='append', help=f'comma-separated items to install (repeatable): ({",".join(ITEM_KEYS)})')
+    parser.add_argument('--skip', action='append', help='comma-separated items to leave out, including in menus (repeatable)')
     parser.add_argument('--list', action='store_true', help='show the items and whether each is available')
     parser.add_argument('--dry-run', action='store_true', help='print each command instead of running it')
     parser.add_argument('--menu', action='store_true', help='choose components using the checkbox menu')
@@ -2899,28 +2916,43 @@ def main(argv=None):
     parser.add_argument('command', nargs='?', choices=('install', 'update'), default='install',
                         help='install (default) or update the installed suite in place; both run the same items')
     args = parser.parse_args(argv)
-    for given in (args.only, args.skip):
-        if 'hermes' in (given or '').split(','):
+
+    def components(flag, values):
+        names = [key.strip() for value in values or [] for key in value.split(',')]
+        if '' in names:
+            parser.error(f'{flag} requires a non-empty list of components (see --list)')
+        if 'hermes' in names:
             parser.error('Kit no longer supports Hermes; drop hermes from --only/--skip')
-        unknown = [k for k in (given or '').split(',') if k and k not in ITEM_KEYS]
+        unknown = [key for key in names if key not in ITEM_KEYS]
         if unknown:
             parser.error(f'unknown item(s): {", ".join(unknown)}; choose from {", ".join(ITEM_KEYS)}')
+        return set(names)
+
+    allowed = components('--only', args.only) or set(ITEM_KEYS)
+    args.selected = allowed - components('--skip', args.skip)
+    if not args.list:
+        if not args.selected:
+            print('Nothing installed.')
+            return 0
+        if (args.menu and not (sys.stdin.isatty() and sys.stdout.isatty())
+                and os.environ.get('KIT_INSTALL_UI') != 'text'):
+            parser.error('no terminal for the menu; choose with --all, --only or --skip (see --list)')
 
     output = Output(args.color, 0 if args.quiet else 2, verbose=args.verbose)
     if (args.no_pull or args.list or args.dry_run or os.environ.get('KIT_INSTALL_PULLED')
             or os.environ.get('KIT_INSTALL_NO_PULL') or not has_checkout(ROOT)):
-        result = run_suite(args, parser, output)
+        result = run_suite(args, output)
     else:
         with installer_lock(output, before_pull=True) as lock:
             if lock is None:
                 return 1
-            result = run_suite(args, parser, output, lock=lock, argv=argv)
+            result = run_suite(args, output, lock=lock, argv=argv)
     if not (args.list or args.dry_run) and has_checkout(ROOT):
         report_installer_stashes(ROOT, output)
     return result
 
 
-def run_suite(args, parser, output, lock=None, argv=None):
+def run_suite(args, output, lock=None, argv=None):
     baseline = {}
     inherited = os.environ.pop('KIT_INSTALL_BASELINE_FD', None)
     if inherited:
@@ -2933,10 +2965,7 @@ def run_suite(args, parser, output, lock=None, argv=None):
     if lock is not None:  # checkout preparation is enabled and already owns the lock
         try:
             def snapshot():
-                keys = set(args.only.split(',') if args.only and not args.menu else ITEM_KEYS)
-                if not args.menu:  # menu selection may include initially skipped candidates
-                    keys -= set((args.skip or '').split(','))
-                baseline.update(installed_baseline(keys, output))
+                baseline.update(installed_baseline(args.selected, output))
             changed = pull_checkout(ROOT, write=output.line, before_change=snapshot)
         except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
             output.line(f'FAILED: checkout preparation: {exc}', 'failed')
@@ -2962,25 +2991,17 @@ def run_suite(args, parser, output, lock=None, argv=None):
             text = item.label + (f' ({describe(item)})' if describe(item) else '')
             output.line(list_row(item.key, status, text), 'installed' if item.available else 'skipped')
         return 0
-    chosen = {i.key for i in all_items if i.available}
-    if args.only:
-        chosen = {k for k in args.only.split(',') if k}
-    skipped = set((args.skip or '').split(','))
-    chosen -= skipped
-    menu = args.menu
-    if menu and not (sys.stdin.isatty() and sys.stdout.isatty()) and os.environ.get('KIT_INSTALL_UI') != 'text':
-        parser.error('no terminal for the menu; choose with --all, --only or --skip (see --list)')
-    if menu:
+    candidates = [item for item in all_items if item.key in args.selected]
+    chosen = {item.key for item in candidates if args.only or item.available}
+    if args.menu:
         try:
-            go = choose_curses(all_items, chosen) if os.environ.get('KIT_INSTALL_UI') != 'text' \
-                else choose_text(all_items, chosen, write=output.line)
+            go = choose_curses(candidates, chosen) if os.environ.get('KIT_INSTALL_UI') != 'text' \
+                else choose_text(candidates, chosen, write=output.line)
         except Exception:  # no usable terminal for curses: the numbered menu
-            go = choose_text(all_items, chosen, write=output.line)
+            go = choose_text(candidates, chosen, write=output.line)
         if not go:
             print('Nothing installed.')
             return 0
-    if 'orbi' in skipped:
-        chosen.discard('orbi')
     return install(all_items, chosen, dry_run=args.dry_run, output=output, mode=args.command, baseline=baseline,
                    lock=lock)
 
@@ -2988,6 +3009,11 @@ def run_suite(args, parser, output, lock=None, argv=None):
 if __name__ == '__main__':
     try:
         raise SystemExit(main())
+    except BrokenPipeError:
+        # Redirect the final interpreter flush as well when a pipeline reader exits early.
+        with open(os.devnull, 'w') as sink:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
+        raise SystemExit(141)
     except KeyboardInterrupt:
         print('\nInstallation interrupted; completed steps remain installed.', file=sys.stderr)
         raise SystemExit(130)
