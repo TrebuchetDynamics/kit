@@ -3799,6 +3799,54 @@ exit 0
         self.assertEqual(self.calls('pi-bolt update'), [f'pi-bolt update {NEW}'])
         self.assertRegex(result.stdout, r'pi\s+(?:installed|current|updated)')
 
+    def test_missing_pi_skill_reports_checkout_and_package_revisions(self):
+        package = self.installed_package(only=['plan-with-me'])
+        with patch.object(install_menu, 'pi_bolt_version'), patch.object(
+                install_menu, 'pi_package', return_value=package), patch.object(
+                install_menu, 'run_command', return_value=(0, '')), patch.object(
+                install_menu, 'git_short_head', side_effect=lambda path: '12345678' if path == package else 'abcdef12'):
+            with self.assertRaisesRegex(OSError, 'package at 12345678, installer at abcdef12.*upstream main'):
+                install_menu.install_pi_package(install_menu.Output('never', 0))
+
+    def test_unreadable_pi_inventory_permits_refresh_but_cannot_prove_success(self):
+        with patch.object(install_menu, 'skill_folders', return_value=None):
+            self.assertEqual(install_menu.missing_package_skills(self.home), [])
+            with self.assertRaisesRegex(OSError, 'cannot verify Kit skill inventory'):
+                install_menu.missing_package_skills(self.home, verify=True)
+
+    def test_selection_never_widens_on_empty_repeated_or_menu_flags(self):
+        for args in (('--only', ''), ('--skip', 'orbi,'), ('--only', 'tx,,pi'), ('--on', 'tx')):
+            with self.subTest(args=args):
+                result = self.install('--dry-run', *args)
+                self.assertEqual(result.returncode, 2)
+                self.assertNotIn('Selected:', result.stdout)
+        for args in (('--only', 'tx', '--only', 'pi, codex', '--skip', 'codex'),
+                     ('--only', 'tx,pi,orbi,codex', '--skip', 'orbi', '--skip', 'codex')):
+            result = self.install('--dry-run', *args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('Selected: pi, tx\n', result.stdout)
+        result = self.install('--menu', '--dry-run', '--only', 'pi,tx', '--skip', 'pi',
+                              stdin='a\n\n', env={'KIT_INSTALL_UI': 'text'})
+        self.assertIn('Selected: tx\n', result.stdout)
+        self.assertEqual(self.calls(), [])
+
+    def test_lock_alias_does_not_truncate_another_file(self):
+        target = self.home / 'existing'
+        lock = self.home / '.local/bin.kit-install.lock'
+        for kind in ('symlink', 'hardlink'):
+            with self.subTest(kind=kind):
+                target.write_text('keep')
+                if kind == 'symlink':
+                    lock.symlink_to(target)
+                else:
+                    lock.hardlink_to(target)
+                result = self.install('--only', 'tx')
+                lock.unlink()
+                self.assertEqual(target.read_text(), 'keep')
+                self.assertEqual(result.returncode, 1)
+                self.assertIn('installer lock', result.stdout)
+                self.assertNotIn('Traceback', result.stderr)
+
     def test_menu_toggles_items_and_needs_a_terminal(self):
         result = self.install('--dry-run', '--menu', stdin='3 5 6\n\n', env={'KIT_INSTALL_UI': 'text'})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -4905,6 +4953,16 @@ def restart_services(output, observations=None, settled=None):
         self.assertEqual((self.head(self.clone), self.stashes(), self.git('status', '--porcelain')), before)
         self.assertTrue(alias.is_symlink())
         self.assertFalse(Path(self.entry_env['KIT_BIN_DIR']).with_name('bin.kit-install.lock').exists())
+
+    def test_invalid_or_empty_selection_leaves_checkout_alone(self):
+        self.installer_fixture()
+        self.dirty()
+        before = (self.head(self.clone), self.stashes(), self.git('status', '--porcelain'))
+        for args, code in ((('--menu',), 2), (('--only', ''), 2), (('--only', 'tx', '--skip', 'tx'), 0)):
+            with self.subTest(args=args):
+                result = self.entry(*args)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertEqual((self.head(self.clone), self.stashes(), self.git('status', '--porcelain')), before)
 
     def test_unknown_item_refuses_before_stashing_or_pulling(self):
         self.installer_fixture()

@@ -207,7 +207,8 @@ class UpdateKitTests(unittest.TestCase):
                                                     'update', '--no-pull', flag, 'ladybird'])
 
     def test_incompatible_restrictions_refuse_before_mutation(self):
-        cases = [('--no-restarts',), ('--only', 'hermes'), ('--only', 'pi,hermes'), ('--menu',), ('--sudo',)]
+        cases = [('--no-restarts',), ('--only', 'hermes'), ('--only', 'pi,hermes'), ('--menu',), ('--sudo',),
+                 ('--only', ''), ('--skip', 'orbi,'), ('--only', 'bad', '--only', 'pi')]
         for args in cases:
             with self.subTest(args=args), patch.object(updater, 'run', side_effect=AssertionError('probe')):
                 code, out = self.invoke(*args)

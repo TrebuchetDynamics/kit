@@ -4,5 +4,9 @@
 # `install.sh update` runs the same items as an in-place update of what is installed.
 # Live progress and terminal colors: scripts/install_menu.py. See: install.sh --help
 set -euo pipefail
-script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+if ! command -v python3 >/dev/null; then
+    echo 'Kit requires Python 3.11 or newer. Install python3 and retry.' >&2
+    exit 127
+fi
+script_dir=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 exec python3 "$script_dir/scripts/install_menu.py" "$@"
