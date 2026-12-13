@@ -1,4 +1,5 @@
 """Exercise the shipped draft checker without Console access."""
+from hashlib import sha256
 import json
 from pathlib import Path
 import subprocess
@@ -80,6 +81,9 @@ class ListingTests(unittest.TestCase):
         self.save('en-US', **art)
         self.check('--locales', 'ar')
         self.check('--images-only', '--locales', 'ar', 'en-US')
+        self.save('en-US', **dict(art, tablet=['bad.png']))
+        report = self.check('--images-only', '--locales', 'en-US', status=1)
+        self.assertIn('tablet', report)
         self.save('en-US', **dict(art, alt={}))
         report = self.check('--images-only', '--locales', 'en-US', status=1)
         self.assertIn('missing alt text', report)
@@ -89,3 +93,83 @@ class ListingTests(unittest.TestCase):
         report = self.check('--locales', 'ar', status=1)
         for failure in ('feature', 'icon', 'phone'):
             self.assertIn(failure, report)
+
+    def test_readback_requires_the_exact_locales_text_video_and_image_order(self):
+        self.save('ar', **COPY)
+        current = dict(language='ar', title=COPY['title'], shortDescription=COPY['short'],
+                       fullDescription=COPY['full'], video='preserve')
+        shots = [{'sha256': sha256(x).hexdigest()} for x in (b'first', b'second')]
+        groups = dict(icon=[], featureGraphic=[], phoneScreenshots=shots,
+                      sevenInchScreenshots=[], tenInchScreenshots=[])
+        state = {'listings': [current], 'images': {'ar': groups}}
+        before = self.root / 'before.json'
+        after = self.root / 'after.json'
+        before.write_text(json.dumps(state))
+        args = ('--copy-only', '--locales', 'ar', '--before', str(before), '--readback', str(after))
+        after.write_text(json.dumps(state))
+        self.check(*args)
+        current['shortDescription'] = 'wrong'
+        current.pop('video')
+        shots.reverse()
+        after.write_text(json.dumps(state))
+        result = self.check(*args, status=1)
+        for field in ('shortDescription', 'video', 'phoneScreenshots'):
+            self.assertIn(field, result)
+        state['listings'].append(dict(current, language='fr-FR'))
+        after.write_text(json.dumps(state))
+        self.assertIn('fr-FR', self.check(*args, status=1))
+
+    def test_compare_both_tablet_groups_and_preserve_unrelated_images(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest('Image checks require Pillow')
+        tablets = [f'{i}.png' for i in range(4)]
+        art = dict(icon='icon.png', feature='art.png', phone=['a.png', 'b.png'], tablet=tablets)
+        paths = [art['icon'], art['feature'], *art['phone'], *tablets]
+        art['alt'] = {path: path for path in paths}
+        self.save('ar', **art)
+        hashes = []
+        for i, path in enumerate(paths):
+            size = [(512, 512), (1024, 500)][i] if i < 2 else (1080, 1920)
+            Image.new('RGBA' if i == 0 else 'RGB', size, (i, 1, 2)).save(self.root / path)
+            hashes.append({'sha256': sha256((self.root / path).read_bytes()).hexdigest()})
+        groups = dict(icon=[], featureGraphic=[], phoneScreenshots=[], sevenInchScreenshots=[],
+                      tenInchScreenshots=[], tvScreenshots=hashes[2:4])
+        record = dict(language='ar', title=COPY['title'], shortDescription=COPY['short'],
+                      fullDescription=COPY['full'])
+        state = dict(listings=[record], images={'ar': groups})
+        before, after = self.root / 'before.json', self.root / 'after.json'
+        before.write_text(json.dumps(state))
+        args = ('--images-only', '--locales', 'ar', '--before', str(before), '--readback', str(after))
+        groups.update(icon=hashes[:1], featureGraphic=hashes[1:2], phoneScreenshots=hashes[2:4],
+                      sevenInchScreenshots=hashes[4:], tenInchScreenshots=hashes[4:])
+        after.write_text(json.dumps(state))
+        self.check(*args)
+        groups['sevenInchScreenshots'].reverse()
+        groups.pop('tvScreenshots')
+        after.write_text(json.dumps(state))
+        result = self.check(*args, status=1)
+        self.assertIn('sevenInchScreenshots', result)
+        self.assertIn('tvScreenshots', result)
+
+    def test_scoped_update_compares_other_locales_to_before_without_extra_drafts(self):
+        self.save('ar', **COPY)
+        record = dict(language='ar', title=COPY['title'], shortDescription=COPY['short'],
+                      fullDescription=COPY['full'])
+        groups = dict(icon=[], featureGraphic=[], phoneScreenshots=[], sevenInchScreenshots=[],
+                      tenInchScreenshots=[])
+        state = dict(listings=[record, dict(record, language='en-US', title='Preserve')],
+                     images={'ar': groups, 'en-US': groups.copy()})
+        before, after = self.root / 'before.json', self.root / 'after.json'
+        args = ('--copy-only', '--locales', 'ar', '--before', str(before), '--readback', str(after))
+        before.write_text(json.dumps(state))
+        after.write_text(json.dumps(state))
+        self.check(*args)
+        state['listings'][1]['title'] = 'Unexpected'
+        after.write_text(json.dumps(state))
+        self.assertIn('en-US', self.check(*args, status=1))
+        state['images']['en-US'] = {'unused': []}
+        before.write_text(json.dumps(state))
+        after.write_text(json.dumps(state))
+        self.assertIn('inventory', self.check(*args, status=1))

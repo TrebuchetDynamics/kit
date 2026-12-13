@@ -328,8 +328,9 @@ listing language. Specify locales to narrow the run, for example
 
 Artwork needs an available image generator or local renderer. The optional
 [checker](../skills/playstore-listing/references/checks.md) uses Python 3 and
-Pillow for image checks. No Play Console credentials or publishing access are
-required.
+Pillow for image checks. Drafts need no Play Console access.
+Only an explicit listing publication request uses the project's existing
+publishing access and [verification procedure](../skills/playstore-listing/references/publish.md).
 
 ## pi-toolset specialists
 
