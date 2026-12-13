@@ -26,17 +26,32 @@ implementation:
 
 ## Arguments
 
+For `now help` or `now --help`, show the table and stop without running tools.
+Reject unknown options, missing targets after `fix`, multiple targets and
+nonpositive or noninteger limits before any claim. Accept a number, `#N` or a
+GitHub link for the current repository. Pass links intact to the helper and
+quote targets in the shell so `#` stays literal.
+
 | Public skill arguments | Meaning |
 | --- | --- |
 | `now` | Work through the ready queue in Orbi's order (`p0`, then `bug`, then the rest, oldest first). When it is empty, run the unblock pass and the repair pass, then pick again, until none of the three has work. |
 | `now --max N` | Stop after N issues or PRs are handed off or released. |
-| `now #N` | Do only issue N. |
+| `now #N` | Do only issue N, starting at step 2. |
 | `now fix #P` or `now fix <PR link>` | Repair only PR P (the [repair pass](#repair-pass) for one PR). |
 | `now --no-repair` | Work only the ready queue, as before: no unblock or repair pass. |
-| `now --dry-run` | Run only `pick` and `pick-pr` and show what comes next; change nothing. |
+| `now --dry-run` | Preview the next action or the exact target without writing. |
 
-A read-only, no-write or no-push restriction allows only `pick` and `pick-pr`. The
-user can stop the loop at any time; finish or release the current issue or PR first.
+For `--dry-run` or any read-only, no-write or no-push restriction, use only
+the read commands below. Show the target, link and reason to proceed or stop.
+Never claim, unblock, prepare a worktree or fall back from a named target.
+
+- `/orbi now #42 --dry-run` runs `pick '#42'`.
+- `/orbi now fix #75 --dry-run` runs `pick-pr '#75'`. Naming a PR allows a
+  review fix even when checks are green.
+- `/orbi now --dry-run` runs `pick`. On `empty`, unless `--no-repair` is set,
+  explain that unblocking comes first and show the repair candidate from `pick-pr`.
+
+The user can stop the loop at any time. Finish or release the current claim first.
 
 ## Steps
 
@@ -69,7 +84,7 @@ released and pass it to `pick --skip`.
    start; if one is missing, release N (step 6) and continue. Read the repository instructions (`AGENTS.md`, `CLAUDE.md`). Create a
    worktree with the host's own tool and the user's placement rules, on a local
    branch named `orbi-now-N`:
-   `git fetch origin <base> && git switch -C orbi-now-N origin/<base>`.
+   `git fetch origin <base> && git switch -c orbi-now-N origin/<base>`.
 4. **Implement.** Stay inside Scope and Exclusions. Each Acceptance item gets a
    test that goes **red** on the base commit and green with the change: run it
    against the original file before you trust it. Then run the issue's
@@ -89,15 +104,17 @@ released and pass it to `pick --skip`.
 
 After step 5 or 6, go back to step 1, unless the run was for one `#N` or has
 reached `--max`. While only the current issue's full test suite is still
-running, you may claim and prepare the next issue: hold at most two claims, and
-publish them in claim order.
+running, prepare a second claim only if both fit under `--max` and the user
+did not name a target. Count active claims against the remaining limit.
+Publish in claim order. If a local branch already exists, preserve it and its
+worktree. Stop to verify ownership before resuming any work there.
 
 **Re-check ownership before each heavy step.** Orbi keeps running while the
 session works. Before you start a full test run, repair a PR or rebuild on a new
 base, re-read the issue's labels and open PRs (`gh issue view N --json labels,state`
 and `gh pr list --head <delivery-branch> --state all`). If the issue is closed,
 labelled `ai-merged`, or has an Orbi-opened PR you did not hand off, stop: the work
-is Orbi's. Drop the local change, push nothing and report it. Repair a PR the
+is Orbi's. Preserve the local change, push nothing and report it. Repair a PR the
 session did not publish only after `claim-pr` holds it (see the
 [repair pass](#repair-pass)), and never rebase or force-push it.
 
@@ -124,7 +141,9 @@ Then run `pick` again. If the pass made an issue ready, go back to step 2.
 
 ### Repair pass
 
-Run it after the unblock pass, or for one PR with `now fix #P`. Repeat for one PR
+For `now fix #P`, skip step 1 and run `claim-pr P --named` directly. Stop on
+refusal or conflict and report the reason. For queue work, start at step 1 after
+the unblock pass. Repeat for one PR
 at a time and keep a list of PRs this run released, for `pick-pr --skip`.
 
 1. **Pick.** Run `pick-pr --skip <released PRs>`. It returns the oldest open PR
@@ -138,10 +157,10 @@ at a time and keep a list of PRs this run released, for `pick-pr --skip`.
    review finding on a green PR can be fixed). The claim adds `ai-in-progress`
    and `ai-blocked` and records the issue's earlier labels: every Orbi scan
    (ready, restart and opened-PR resume) skips `ai-blocked`, so no worker takes
-   the PR while the session works. On `refused` or `conflict`, add P to the skip
+   the PR while the session works. In queue mode only, on `refused` or `conflict`, add P to the skip
    list and go back to step 1.
 3. **Repair.** Create a worktree on a local branch `orbi-now-N` (N is the issue)
-   from the PR head: `git fetch origin <branch> && git switch -C orbi-now-N origin/<branch>`.
+   from the PR head: `git fetch origin <branch> && git switch -c orbi-now-N origin/<branch>`.
    Read the failing checks' logs, the conflict, or the latest review and failure
    comments, and fix the cause inside the issue's Scope. Resolve a conflict with
    `git merge origin/<base>`, not a rebase. Each fix of behavior gets a test that
@@ -166,10 +185,10 @@ After step 4 or 5, go back to step 1 unless the run was `now fix #P` or reached
 | Symptom | Cause and action |
 | --- | --- |
 | `GraphQL: API rate limit already exceeded` while the budget shows room | GitHub refuses bursts from this account (Orbi deployments share it). `publish` uses REST; for other reads wait a few minutes, then retry once. |
-| `cannot force update the branch … used by worktree` in Orbi's failure comment | A local worktree holds the delivery branch. Rename it to `orbi-now-N` or remove the worktree, then put `ai-ready` back. |
+| `cannot force update the branch … used by worktree` in Orbi's failure comment | A local worktree holds the delivery branch. Check ownership and preserve any active worktree. Use a separate local branch for session work. |
 | `PR body is missing the stable run marker` in Orbi's failure comment | The PR body lacks the claim's marker or `Fixes #N`. Run `publish N` again, or add both lines by hand. |
 | `Connection reset by peer` from `claim` | The branch check failed before any write. Retry once. |
-| Orbi merged the issue while the session was still repairing it | The session worked on an issue it had not claimed, or skipped the ownership re-check. Drop the local work, push nothing, and claim only through `claim N`. |
+| Orbi merged the issue while the session was still repairing it | The session worked on an issue it had not claimed, or skipped the ownership re-check. Preserve the local work, push nothing, and claim only through `claim N`. |
 | A worktree guard refuses a `git commit` | It cannot verify a long inline message. Write the message to a file and use `git commit -F FILE`, one Git command per call. |
 
 ## Receipt

@@ -4,7 +4,7 @@
 `/orbi now` lets an interactive session deliver an issue the way an Orbi
 worker would, without a second implementation:
 
-  pick      show the issue Orbi would claim next (read-only)
+  pick [N]  preview issue N or show the issue Orbi would claim next (read-only)
   claim N   take issue N: ai-ready -> ai-in-progress, plus a claim comment
   publish N push this checkout's HEAD to Orbi's branch for N, open its PR (with
             `Fixes #N` and the claim's run marker) and hand it off
@@ -15,7 +15,7 @@ worker would, without a second implementation:
 
 When no issue is ready, the session can repair a stalled Orbi PR instead:
 
-  pick-pr       show the stalled delivery PR to repair next (read-only)
+  pick-pr [P]   preview PR P or show the stalled delivery PR to repair next (read-only)
   claim-pr P    hold PR P's issue for this session (ai-blocked + ai-in-progress)
   publish-pr N  push the repair on orbi-now-N to the PR branch, then hand the
                 PR back to Orbi's review loop with ai-fix-needed
@@ -243,7 +243,10 @@ FIELDS = 'number,title,url,state,labels,blockedBy,createdAt,milestone,body,assig
 
 
 def read_issue(repo, number):
-    return gh_json('issue', 'view', str(number), '--repo', repo, '--json', FIELDS + ',comments')
+    issue = gh_json('issue', 'view', str(number), '--repo', repo, '--json', FIELDS + ',comments')
+    if issue['url'].casefold() != f'https://github.com/{repo}/issues/{number}'.casefold():
+        raise NowError(f'#{number} resolved to {issue["url"]}', 'verify the repository and issue number')
+    return issue
 
 
 def ready_issues(repo):
@@ -295,6 +298,9 @@ def summary(repo, issue, **extra):
 
 
 def pick(repo, args):
+    if args.number is not None:
+        issue, _ = check_issue(repo, args.number)
+        return {'status': 'ready', **summary(repo, issue), 'skipped': []}
     skipped = []
     tried = set(getattr(args, 'skip', None) or ())
     for issue in ready_issues(repo):
@@ -302,6 +308,9 @@ def pick(repo, args):
         reason = 'skipped by this run' if issue['number'] in tried else ineligible(issue)
         if not reason and remote_branch_exists(repo, delivery_branch(repo, issue['number'])):
             reason = 'delivery branch already exists'
+        if not reason:
+            issue = read_issue(repo, issue['number'])
+            reason = issue_hold(issue)
         if reason:
             skipped.append({'issue': issue['number'], 'reason': reason})
             continue
@@ -310,19 +319,29 @@ def pick(repo, args):
             'next_action': f'no claimable {ready_label()} issue; run the unblock pass, then pick-pr'}
 
 
-def claim(repo, args):
-    issue = read_issue(repo, args.number)
+def issue_hold(issue):
     if reason := ineligible(issue):
-        raise NowError(f'#{args.number}: {reason}; not claimed',
-                       'pick another issue with `/orbi now`, or use /unblock for held work')
-    branch = delivery_branch(repo, args.number)
+        return reason
+    if started := recent_orbi_start(issue, datetime.now(timezone.utc)):
+        return f'an Orbi worker started it at {started}'
+    return ''
+
+
+def check_issue(repo, number):
+    issue = read_issue(repo, number)
+    if reason := issue_hold(issue):
+        raise NowError(f'#{number}: {reason}; not claimed',
+                       'leave active work to its owner, or use /unblock for held work')
+    branch = delivery_branch(repo, number)
     if remote_branch_exists(repo, branch):
-        raise NowError(f'#{args.number}: {branch} already exists; Orbi or another session may own it',
+        raise NowError(f'#{number}: {branch} already exists; Orbi or another session may own it',
                        'inspect the branch and its PR; do not start a second implementation')
+    return issue, branch
+
+
+def claim(repo, args):
+    _, branch = check_issue(repo, args.number)
     now = datetime.now(timezone.utc)
-    if started := recent_orbi_start(issue, now):
-        raise NowError(f'#{args.number}: an Orbi worker started it at {started}; not claimed',
-                       'let Orbi finish, or pick another issue')
     run(['gh', 'issue', 'edit', str(args.number), '--repo', repo,
          '--add-label', IN_PROGRESS, '--remove-label', ready_label()])
     marker = f'<!-- orbi:run={secrets.token_hex(4)} -->'
@@ -567,7 +586,15 @@ def repair_reason(issue, pr, now, named=False):
                      + (['merge conflict'] if conflict else [])), ''
 
 
+def pr_preview(repo, pr, number, reason, skipped):
+    return {'status': 'ready', 'repo': repo, 'pr': pr['number'], 'url': pr['url'], 'title': pr['title'],
+            'issue': number, 'branch': pr['headRefName'], 'reason': reason, 'skipped': skipped}
+
+
 def pick_pr(repo, args):
+    if args.number is not None:
+        pr, issue, reason = check_pr(repo, args.number, named=True)
+        return pr_preview(repo, pr, issue['number'], reason, [])
     issues = {}
     for label in REPAIRABLE:
         for item in gh_json('issue', 'list', '--repo', repo, '--state', 'open', '--label', label,
@@ -576,41 +603,52 @@ def pick_pr(repo, args):
     prs = gh_json('pr', 'list', '--repo', repo, '--state', 'open', '--limit', '200', '--json', PR_FIELDS)
     tried = set(getattr(args, 'skip', None) or ())
     now = datetime.now(timezone.utc)
-    ready, skipped = [], []
+    candidates, skipped = [], []
     for pr in prs or []:
         number = issue_of_branch(repo, pr.get('headRefName') or '')
         if number is None or number not in issues:
             continue
-        # The list has no comments: the claim re-reads the issue with them.
-        reason, why_not = ('', 'skipped by this run') if pr['number'] in tried else \
-            repair_reason(issues[number], pr, now)
+        _, why_not = repair_reason(issues[number], pr, now)
+        if pr['number'] in tried:
+            why_not = 'skipped by this run'
         if why_not:
             skipped.append({'pr': pr['number'], 'issue': number, 'reason': why_not})
             continue
         rank = min(REPAIRABLE.index(label) for label in labels_of(issues[number]) & set(REPAIRABLE))
-        ready.append((rank, pr['createdAt'], pr, number, reason))
-    if not ready:
-        return {'status': 'empty', 'repo': repo, 'skipped': skipped,
-                'next_action': 'no stalled Orbi PR to repair; nothing to do now'}
-    _, _, pr, number, reason = min(ready, key=lambda item: item[:2])
-    return {'status': 'ready', 'repo': repo, 'pr': pr['number'], 'url': pr['url'], 'title': pr['title'],
-            'issue': number, 'branch': pr['headRefName'], 'reason': reason, 'skipped': skipped}
+        candidates.append((rank, pr['createdAt'], pr, number))
+    # List responses omit comments. Check worker starts and red-base holds in priority order.
+    for _, _, pr, number in sorted(candidates, key=lambda item: item[:2]):
+        reason, why_not = repair_reason(read_issue(repo, number), pr, now)
+        if not why_not:
+            return pr_preview(repo, pr, number, reason, skipped)
+        skipped.append({'pr': pr['number'], 'issue': number, 'reason': why_not})
+    return {'status': 'empty', 'repo': repo, 'skipped': skipped,
+            'next_action': 'no stalled Orbi PR to repair; nothing to do now'}
 
 
-def claim_pr(repo, args):
-    pr = gh_json('pr', 'view', str(args.number), '--repo', repo, '--json', PR_FIELDS)
+def check_pr(repo, target, named):
+    pr = gh_json('pr', 'view', str(target), '--repo', repo, '--json', PR_FIELDS)
+    if pr['url'].casefold() != f'https://github.com/{repo}/pull/{target}'.casefold():
+        raise NowError(f'PR #{target} resolved to {pr["url"]}', 'verify the repository and PR number')
     if pr.get('state') != 'OPEN':
-        raise NowError(f'PR #{args.number} is not open; not claimed', 'pick another PR with `pick-pr`')
+        raise NowError(f'PR #{target} is not open; not claimed', 'pick another PR with `pick-pr`')
     number = issue_of_branch(repo, pr.get('headRefName') or '')
     if number is None:
-        raise NowError(f"PR #{args.number} is not on an Orbi delivery branch ({pr.get('headRefName')}); "
+        raise NowError(f"PR #{target} is not on an Orbi delivery branch ({pr.get('headRefName')}); "
                        'not claimed', 'repair it as an ordinary PR, outside `/orbi now`')
     issue = read_issue(repo, number)
     now = datetime.now(timezone.utc)
-    reason, why_not = repair_reason(issue, pr, now, named=args.named)
+    reason, why_not = repair_reason(issue, pr, now, named=named)
     if why_not:
-        raise NowError(f'PR #{args.number} (issue #{number}): {why_not}; not claimed',
+        raise NowError(f'PR #{target} (issue #{number}): {why_not}; not claimed',
                        'leave it to Orbi, or use /unblock for held work')
+    return pr, issue, reason
+
+
+def claim_pr(repo, args):
+    pr, issue, reason = check_pr(repo, args.number, args.named)
+    number = issue['number']
+    now = datetime.now(timezone.utc)
     prior = [label for label in REPAIRABLE if label in labels_of(issue)]
     removed = [label for label in prior if label != BLOCKED]
     edit = ['gh', 'issue', 'edit', str(number), '--repo', repo, '--add-label', IN_PROGRESS, '--add-label', BLOCKED]
@@ -642,7 +680,7 @@ def claim_pr(repo, args):
     return {'status': 'claimed', 'repo': repo, 'pr': pr['number'], 'url': pr['url'], 'title': pr['title'],
             'issue': number, 'branch': branch, 'reason': reason, 'prior_labels': prior,
             'base': base_branch(repo), 'issue_body': after.get('body') or '',
-            'next_action': f'git fetch origin {branch} && git switch -C orbi-now-{number} origin/{branch}; '
+            'next_action': f'git fetch origin {branch} && git switch -c orbi-now-{number} origin/{branch}; '
                            f'repair, commit, then publish-pr {number}'}
 
 
@@ -711,45 +749,54 @@ ACTIONS = {'pick': pick, 'claim': claim, 'publish': publish, 'handoff': handoff,
            'pick-pr': pick_pr, 'claim-pr': claim_pr, 'publish-pr': publish_pr, 'release-pr': release_pr}
 
 
+def target_number(text, repo, kind):
+    text = text.strip()
+    if re.fullmatch(r'#?[1-9][0-9]{0,18}', text):
+        return int(text.lstrip('#'))
+    link = re.fullmatch(r'https://github[.]com/([^/\s]+/[^/\s]+)/(issues|pull)/([1-9][0-9]{0,18})(?:[/?#]\S*)?',
+                        text, re.IGNORECASE)
+    if link and link[1].casefold() == repo.casefold() and link[2].lower() == kind:
+        return int(link[3])
+    what = 'PR' if kind == 'pull' else 'issue'
+    raise NowError(f'expected a positive {what} number or a {what} link for {repo}',
+                   f'use 12, #12 or https://github.com/{repo}/{kind}/12')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='orbi_now.py', description=__doc__.split('\n\n')[0])
     parser.add_argument('--repo', help='OWNER/NAME; default: the origin of the current checkout')
     parser.add_argument('--json', action='store_true', help='print the receipt as JSON')
-    parser.add_argument('--config', help="the Orbi deployment config to follow (base branch, active milestone, "
-                        "queue label); default: the installed one whose source_repos names the repository")
+    parser.add_argument('--config', help='deployment config for base branch and active milestone')
     sub = parser.add_subparsers(dest='action', required=True)
-    sub.add_parser('pick', help='show the issue Orbi would claim next (read-only)').add_argument(
-        '--skip', type=lambda text: [int(n.lstrip('#')) for n in text.split(',') if n],
-        default=[], help='comma-separated issue numbers to pass over, such as ones this run released')
-    def number(text):  # 12, #12, or a GitHub PR or issue link such as …/pull/12/files
-        found = re.search(r'(?:^#?|/(?:pull|issues)/)(\d+)(?:[/?#]|$)', text.strip())
-        if not found:
-            raise argparse.ArgumentTypeError(f'{text!r} is not a number, #N or a GitHub PR link')
-        return int(found[1])
-    sub.add_parser('pick-pr', help='show the stalled Orbi PR to repair next (read-only)').add_argument(
-        '--skip', type=lambda text: [int(n.lstrip('#')) for n in text.split(',') if n],
-        default=[], help='comma-separated PR numbers to pass over, such as ones this run released')
+    for name, kind in (('pick', 'issue'), ('pick-pr', 'PR')):
+        picker = sub.add_parser(name, help=f'preview the next or a named {kind} (read-only)')
+        selection = picker.add_mutually_exclusive_group()
+        selection.add_argument('number', nargs='?', help=f'{kind} number or link')
+        selection.add_argument('--skip', type=lambda text: [int(n.lstrip('#')) for n in text.split(',') if n],
+                               default=[], help=f'comma-separated {kind} numbers to pass over')
     claimed = sub.add_parser('claim-pr', help="hold PR P's issue so this session can repair the PR")
-    claimed.add_argument('number', type=number, help='PR number or link')
+    claimed.add_argument('number', help='PR number or link')
     claimed.add_argument('--named', action='store_true',
                          help='the user named this PR: allow it while Orbi reviews it with nothing red')
     repaired = sub.add_parser('publish-pr', help="push the repair to N's PR branch and hand the PR back")
-    repaired.add_argument('number', type=number, help='issue number')
+    repaired.add_argument('number', help='issue number')
     repaired.add_argument('--body-file', required=True, help='the repair note for the hand-back comment')
     sub.add_parser('release-pr', help="give N's PR back to Orbi without a repair").add_argument(
-        'number', type=number, help='issue number')
-    published = sub.add_parser('publish',help="push HEAD to N's delivery branch, open its PR and hand it off")
-    published.add_argument('number', type=lambda text: int(text.lstrip('#')))
+        'number', help='issue number')
+    published = sub.add_parser('publish', help="push HEAD to N's delivery branch, open its PR and hand it off")
+    published.add_argument('number')
     published.add_argument('--body-file', required=True, help='the PR description; the required lines are added')
     published.add_argument('--title', help='PR title; default: the issue title')
     for name, text in (('claim', 'take issue N for this session'),
                        ('handoff', "hand N's open PR to Orbi for review and merge"),
                        ('release', 'give N back to Orbi without a PR')):
-        sub.add_parser(name, help=text).add_argument(
-            'number', type=lambda text: int(text.lstrip('#')))
+        sub.add_parser(name, help=text).add_argument('number', help='issue number or link')
     args = parser.parse_args(argv)
     try:
         repo = args.repo or current_repo()
+        if args.number is not None:
+            kind = 'pull' if args.action in ('pick-pr', 'claim-pr') else 'issues'
+            args.number = target_number(args.number, repo, kind)
         SETTINGS.update(deployment_config(repo, args.config))
         receipt = ACTIONS[args.action](repo, args)
         code = 0 if receipt['status'] != 'conflict' else 3

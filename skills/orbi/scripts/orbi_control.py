@@ -7009,9 +7009,9 @@ def command_help(ctx, args):
                                           if flag in entry['applies']]}
                     for flag, effect in options.items()},
         'quickstart': [
-            '/orbi now [#N] [--max N] [--dry-run] delivers ready issues from this host session the way an Orbi '
-            'worker would: claim, implement, open the PR and hand it to Orbi for review and merge '
-            '(skills/orbi/references/now.md; scripts/orbi_now.py).',
+            '/orbi now [#N | fix #P] [--max N] [--no-repair] [--dry-run] delivers issues or repairs PRs '
+            'from this session. Use /orbi now help for options or add --dry-run to preview the next action '
+            'without claiming work (skills/orbi/references/now.md, scripts/orbi_now.py).',
             '/orbi status all shows local deployments and the GitHub CLI account API budget. '
             'No checkout required; local inventory survives unavailable GitHub data. '
             'Add --work for per-repo labeled issue counts; use --verbose for per-unit text or --json for structured inventory. '

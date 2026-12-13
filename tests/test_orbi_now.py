@@ -30,6 +30,8 @@ if args[:2] == ['issue', 'list']:
     rows = [i for i in state['issues'] if i['state'] == 'OPEN'
             and labels <= {l['name'] for l in i['labels']}]
     rows.sort(key=lambda row: row['createdAt'])
+    if 'comments' not in args[args.index('--json') + 1].split(','):
+        rows = [dict(item, comments=[]) for item in rows]
     print(json.dumps(rows[:int(args[args.index('--limit') + 1])]))
 elif args[:2] == ['issue', 'view']:
     print(json.dumps(issue(args[2])))
@@ -274,6 +276,33 @@ class OrbiNowTests(OrbiNowHarness):
         self.assertEqual(doc['status'], 'empty')
         reasons = {s['issue']: s['reason'] for s in doc['skipped']}
         self.assertEqual(reasons, {3: 'issue carries ai-epic', 4: 'blocked by open issue #9'})
+
+    def test_named_preview_never_falls_back_to_the_queue(self):
+        code, doc = self.run_helper('pick', f'https://github.com/{REPO.upper()}/issues/1#issuecomment-3')
+        self.assertEqual((code, doc['status'], doc['issue']), (0, 'ready', 1))
+        code, doc = self.run_helper('pick', '#4')
+        self.assertEqual((code, doc['status']), (2, 'refused'))
+        self.assertIn('blocked by open issue #9', doc['error'])
+        self.assertEqual(self.writes(), [])
+
+    def test_claim_refuses_a_redirected_issue(self):
+        state = self.state()
+        state['issues'][0]['url'] = 'https://github.com/another/repo/issues/1'
+        self.write(state)
+        code, doc = self.run_helper('claim', '1')
+        self.assertEqual((code, doc['status']), (2, 'refused'))
+        self.assertIn('resolved to', doc['error'])
+        self.assertEqual(self.writes(), [])
+
+    def test_pick_skips_a_recent_worker(self):
+        state = self.state()
+        state['issues'][4]['comments'].append({'body': '<!-- orbi:comment=started -->',
+                                              'createdAt': datetime.now(timezone.utc).isoformat()})
+        self.write(state)
+        code, doc = self.run_helper('pick')
+        self.assertEqual((code, doc['issue']), (0, 2))
+        self.assertIn('worker', doc['skipped'][0]['reason'])
+        self.assertEqual(self.writes(), [])
 
     def test_claim_swaps_labels_and_records_the_session(self):
         code, doc = self.run_helper('claim', '#1')
@@ -630,6 +659,25 @@ class OrbiNowRepairTests(OrbiNowHarness):
         self.assertEqual((doc['pr'], doc['reason']), (23, 'ai-fix-needed; merge conflict'))
         code, doc = self.run_helper('pick-pr', '--skip', '24,23')
         self.assertEqual((doc['pr'], doc['reason']), (22, 'ai-pr-opened; failing tests'))
+        self.assertEqual(self.writes(), [])
+
+    def test_named_pr_preview_matches_explicit_claim_policy(self):
+        code, doc = self.run_helper('pick-pr', f'https://github.com/{REPO}/pull/21/files')
+        self.assertEqual((code, doc['pr'], doc['issue']), (0, 21, 11))
+        code, doc = self.run_helper('pick-pr', '#26')
+        self.assertEqual((code, doc['status']), (2, 'refused'))
+        self.assertIn('red base', doc['error'])
+        self.assertEqual(self.writes(), [])
+
+    def test_target_validation_precedes_writes(self):
+        for action, target in [('claim-pr', 'https://github.com/other/demo/pull/23'),
+                               ('claim-pr', f'https://github.com/{REPO}/issues/23'),
+                               ('claim', f'https://github.com/{REPO}/pull/1'),
+                               ('release-pr', f'https://github.com/{REPO}/pull/23'),
+                               ('claim-pr', '23/files'), ('claim', '#0')]:
+            with self.subTest(target=target):
+                code, doc = self.run_helper(action, target)
+                self.assertEqual((code, doc['status']), (2, 'refused'))
         self.assertEqual(self.writes(), [])
 
     def test_claim_pr_holds_the_issue_from_every_orbi_scan_and_records_its_labels(self):
