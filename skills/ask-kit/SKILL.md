@@ -50,8 +50,8 @@ Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
 | [One objective needs many turns and an evidence audit](../goal/SKILL.md) | `/goal` |
 | [Inspect a stalled Orbi PR without repairs](../unblock/SKILL.md) | `/unblock read-only` |
 | [Recover blocked GitHub work within the existing ownership rules](../unblock/SKILL.md) | `/unblock` |
-| [Inspect the deployment without changing it](../orbi/SKILL.md) | `/orbi status` |
-| [Set up and activate one Orbi deployment after checks](../orbi/SKILL.md) | `/orbi` |
+| [Inspect the deployment without changing it](../orbi/SKILL.md) | `/orbi status` (also `/orbi`) |
+| [Set up and activate one Orbi deployment after checks](../orbi/SKILL.md) | `/orbi setup` |
 | [Deliver ready issues from this session, the way Orbi would](../orbi/SKILL.md) | `/orbi now` |
 | [Fix a stalled Orbi PR (red checks, conflict, `ai-fix-needed`) from this session](../orbi/SKILL.md) | `/orbi now fix #P` |
 | [Preview the installer without changing the installation](../update-kit/SKILL.md) | `/update-kit --dry-run` |

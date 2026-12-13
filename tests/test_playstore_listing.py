@@ -58,6 +58,13 @@ class ListingTests(unittest.TestCase):
         report = self.check('--copy-only', '--locales', 'ar', status=1)
         self.assertIn('short', report)
 
+    def test_bad_image_path_keeps_checking_the_batch(self):
+        self.save('ar', **COPY, icon='broken\0name.png', phone=[])
+        report = self.check('--locales', 'ar', 'en-US', status=1)
+        self.assertIn('icon: invalid path', report)
+        self.assertIn('en-US: missing draft', report)
+        self.assertIn('0/2 passed', report)
+
     def test_shared_artwork_and_real_file_checks(self):
         try:
             from PIL import Image

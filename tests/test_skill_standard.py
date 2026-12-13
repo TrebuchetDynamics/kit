@@ -442,6 +442,11 @@ class SkillStandardTests(unittest.TestCase):
         known = {p.parent.name for p in self.skills('skills')} | {'graphify'}
         self.assertEqual(sorted(listed - known), [], 'router names a missing skill')
 
+    def test_router_distinguishes_orbi_status_and_activation(self):
+        router = (ROOT / 'skills/ask-kit/SKILL.md').read_text()
+        self.assertRegex(router, r'\[Inspect the deployment[^\]]*\]\(\.\./orbi/SKILL.md\) \| `/orbi status`')
+        self.assertRegex(router, r'\[Set up and activate[^\]]*\]\(\.\./orbi/SKILL.md\) \| `/orbi setup`')
+
     def test_portable_adapters_point_at_the_native_skill(self):
         for path in self.skills('adapters/skills'):
             name = path.parent.name

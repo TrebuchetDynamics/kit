@@ -84,7 +84,11 @@ def issues(root, locale, args):
         alt = descriptions.get(name) if isinstance(descriptions, dict) else None
         if not isinstance(alt, str) or not alt.strip():
             yield f'{kind}: missing alt text ({name})'
-        path = (root / name).resolve()
+        try:
+            path = (root / name).resolve()
+        except (OSError, RuntimeError, ValueError):
+            yield f'{kind}: invalid path'
+            continue
         if root not in path.parents or not path.is_file():
             yield f'{kind}: missing or outside draft folder ({name})'
         elif path in seen:
