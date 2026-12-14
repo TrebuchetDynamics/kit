@@ -1,6 +1,6 @@
 ---
 name: unblock
-description: "Repair stalled Orbi PRs and issues unless read-only."
+description: "Resolve issue decisions, fix PRs and merge eligible PRs."
 license: MIT
 ---
 
@@ -10,7 +10,7 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md),
 [communication rules](../shared/COMMUNICATION.md) and
 [GitHub handoff](../shared/PLAN-HANDOFF.md).
 
-`/unblock [repo|all]` diagnoses the current repository by default. `all` means
+`/unblock [repo|all]` recovers the current repository by default. `all` means
 only the repositories in local Orbi deployment configs.
 For inspection only, `/unblock read-only` returns the cause, evidence and proposed
 repair inline. Skip comments, label changes and service operations. For a stalled
@@ -26,9 +26,16 @@ pause or starting another implementer.
 
 ## Act by default
 
-Invoking `/unblock` authorizes routine recovery decisions, same-issue recovery comments
-and scoped label changes using the caller’s existing GitHub access. Do the repair in
-this run; do not ask “may I fix or requeue it?” Read-only restrictions still win.
+Standalone `/unblock` authorizes in-scope decisions, issue updates, comments,
+scoped labels, PR repairs, normal pushes to the existing PR branch and eligible
+merges using the caller's existing access. Apply repository policy, ownership and
+caller limits first. Read-only, audit, dry-run, planning-only and questions-only
+return proposals without writes, claims, reruns or merges. Apply no-push,
+no-dispatch and no-merge limits to indirect effects too. Withhold answer markers,
+labels, pushes or handoffs that could trigger a prohibited dispatch or automatic
+merge. A supporting pass inherits its caller's limits. The
+[Orbi unblock pass](../orbi/references/now.md#unblock-pass)
+returns PR work to that coordinator without claiming, reviewing or merging it here.
 Inventory all pages of open issues and PRs, not just `ai-blocked`: missing labels,
 failed checks and unresolved prerequisites can hide stalled work. Fix an actionable
 prerequisite first and keep moving on independent issues.
@@ -45,12 +52,12 @@ or `ai-blocked`:
   dependencies, and the complete batch if publication is in progress. Do not race
   the publishing planner. Unresolved intent or an explicit no-dispatch request holds publication.
 - `ai-blocked` → `ai-ready`: verify the cause was fixed and the same-issue retry
-  is safe. Requeue as Orbi does: replace `ai-blocked` with `ai-fix-needed` when a
-  delivery PR is open, otherwise with the queue label (`ai-ready`); preserve its
-  recovery evidence.
+  is safe. Without a delivery PR, restore the queue label (`ai-ready`).
+  For an open Orbi PR use the same delivery's `ai-fix-needed` handoff after
+  repair. Preserve recovery evidence.
   If the fix is an owner's local-only commit, use the [candidate handoff](#hand-off-a-local-candidate)
   instead of changing the labels by hand.
-- If both labels apply, require both conditions. For each eligible unowned issue,
+- If both labels apply, require both conditions. For each eligible unowned issue without a PR,
   publish `ai-ready` last, after the eligibility checks. Confirm readiness before
   removing resolved state labels. Preserve unrelated labels; read back the result
   and check for pickup. If a gate remains,
@@ -69,36 +76,55 @@ the owner. A timeout alone neither proves the push failed nor authorizes force-p
 
 ## Decide, don't defer
 
-Invoking `/unblock` makes this session the decision-maker for routine choices;
-an argument such as "make decisions" confirms it, and a read-only request still
-wins. End the run with nothing waiting on a question you can answer, a check you
-can wait for or a review you can do.
+Invoking `/unblock` makes this session the decision-maker for routine choices
+within the accepted outcome. No extra delegation is needed for reversible
+technical or product choices. As always, a read-only request still wins.
 
-- **Open questions.** Answer each `ai-planning` question and unresolved worker
-  decision now: from accepted decisions and issue history first, then repository
-  policy and code, then engineering judgment that prefers the smaller, reversible
-  option, inside accepted scope. When the inventory shows an Orbi `open_question`,
-  answer it in the form Orbi reads, a trusted comment with
-  `<!-- orbi:answer:v1 {"q":"<id>","action":"accept","value":"<option label>","by":"<login>"} -->`,
-  so Orbi amends the ticket and requeues it; a plain comment is ignored. For Kit's own
-  `ai-planning` questions, post one issue comment that starts with `Decision:` and gives the choice,
-  the reason and how to reverse it; update the acceptance if it changes, then
-  promote under the `ai-planning` → `ai-ready` rules above.
+- **Decide now.** Resolve every delegated choice inside accepted scope, including
+  choices filed as `owner-task` or described as needing a human. Apply explicit
+  answers and standing delegations first. Check the issue history, dependent
+  work, policy, code and tests. When several options fit, choose the smallest
+  reversible one that meets acceptance. A recommendation alone is no grant.
+  If binding decisions conflict, hold only the affected choice.
+- **Record once.** Refresh the issue, question, answers, dependencies, PR and
+  owner before writing. Reuse a matching answer without reposting. For Orbi
+  questions check the marker rules below before writing. Post one comment that starts
+  with `Decision:` and gives the choice, evidence, effect and how to reverse it.
+  Identify a delegated decision as the agent's call. Cite actual owner approval
+  separately. For an unowned issue without an Orbi question, update affected
+  criteria and checks. Verify the saved result before routing remaining work.
+  If the decision itself completes the issue, close it with evidence and
+  recheck its dependents. Never queue a decision already made.
+- **Orbi questions.** For `open_question`, read the latest trusted question,
+  full options and their effects, including any later answer or rejection.
+  Leave contract edits to Orbi. A pending answer needs readback, not a duplicate.
+  For an authorized `amend_requeue` choice, put this marker on its own line in the
+  trusted decision comment (a plain comment is ignored). Use the exact ID,
+  option label and actual authenticated login. Encode the values as JSON.
+
+  `<!-- orbi:answer:v1 {"q":"<id>","action":"accept","value":"<option label>","by":"<login>"} -->`
+
+  For an authorized confirmation use JSON `true`. For text use the actual
+  answer. Check the resulting action before sending any marker. Only automate
+  in-scope amendments. Cancellation, PR closure, branch deletion and human
+  attestations require separate authority. On timeout read back before retrying.
+  Verify the comment and matching success receipt, amended contract and actual
+  transition. Until then do not requeue by hand, claim, push, hand off, close
+  or merge this delivery. On rejection resolve its cause before answering again.
 - **Owner-only gates.** Only these stay with a person: credentials and secrets,
   spending or plan changes, licence or legal acceptance, production deployment
   or data deletion, explicit pauses, merges that repository policy reserves for a
   named person, and a new product direction or unaccepted proposal (it keeps
   `ai-planning` until the owner accepts it). Do every preparatory step, then name the exact action left.
-- **PRs that wait on the user.** Review each one now with an independent,
-  fresh-context reviewer where the host has one: current head, checks and diff
-  against the issue's acceptance. Post the findings. Route a failing review to the
-  PR's delivery owner; put a clean, green PR in the batched question with a merge
-  recommendation.
-- **Ask once, batched.** Collect every remaining owner-only decision into one
+- **PRs.** Follow [owner-first repair](#blocked-prs-owner-first-repair-records)
+  through the merge result. Use an independent, fresh-context reviewer for
+  the exact candidate. Only a remaining human gate belongs in the question.
+- **Ask once, batched.** If any remain, collect the owner-only decisions into one
   question at the end of the run (the host's structured question tool when it has
   one), each with a recommendation, its effect on dependent work and the action a
   "yes" starts. Carry out the answers in the same session; each answer authorizes
-  only its own item.
+  only its own item. Refresh the evidence and resume the affected path immediately.
+  An answer cannot substitute for a required signature or actual external action.
 - **Running checks.** While a check or operation runs, do independent work, then
   wait for it with a bounded background watch (at most 30 minutes) and act on the
   result: on a pass, take the next step (evidence comment, label, dependents); on
@@ -106,24 +132,24 @@ can wait for or a review you can do.
   watch is actually running, and name it.
 - **Critical path first.** Order repairs by how many issues each one unblocks.
   Take a shared prerequisite (such as the PR that turns the base green) through
-  its whole path, then cascade in the same run: update the dependents' PRs and
-  requeue them under the rules above.
+  its whole path, then cascade in the same run. Refresh dependents and their
+  native blockers before resuming the existing PR or requeueing eligible issues.
 
 ## Owner tasks and untriaged issues
 
 Every open issue should end the run `ai-ready`, delivered, closed with evidence, or
 holding only an owner-only action. Triage each owner task and each open issue with
 no `ai-*` label: read its body, comments, linked PRs and native dependencies, plus
-the repository code and history it names. Pick the first disposition that fits:
+the repository code and history it names. Apply [decision authority](#decide-dont-defer)
+first. Classify only the work that remains:
 
 1. **Already done.** If merged work or recorded evidence meets the acceptance, post
    that evidence and close the issue.
-2. **Agent-doable.** If an agent with this repository and the deployment's tools
-   can do the whole action (code, documents, configuration, CI, research, GitHub
-   operations, evidence from systems the deployment can reach), make it worker
+2. **Agent-doable.** If an authorized agent can finish the action with the
+   repository and deployment tools, make it worker
    work: write the contract under the [GitHub handoff](../shared/PLAN-HANDOFF.md),
-   replace `owner-task` (if present) with `ai-planning`, post a `Decision:` comment
-   that says why and that restoring `owner-task` reverses it, then promote under
+   replace `owner-task` (if present) with `ai-planning`, explain in the `Decision:`
+   comment why and that restoring `owner-task` reverses it, then promote under
    the `ai-planning` → `ai-ready` rules above.
 3. **Mixed.** Split it. Publish the agent-doable part (a check that detects the
    human step is done, a script, documentation, a parts list with exact part
@@ -141,8 +167,11 @@ issue whose intent no evidence or judgment can settle goes into the batched ques
 
 Orbi's other stops get the same treatment. For `ai-needs-detail` (Orbi asked for
 missing pieces), add them to the issue contract under the rules above, then
-replace `ai-needs-detail` with `ai-ready`, as Orbi's label says. For `ai-human-review` and
-`ai-awaiting-merge`, review the PR as a [PR that waits on the user](#decide-dont-defer).
+apply the eligibility checks before replacing `ai-needs-detail` with `ai-ready`
+for unowned work without a PR. Route existing PRs and `ai-awaiting-merge`
+through [owner-first repair](#blocked-prs-owner-first-repair-records).
+Verify the actual human checklist and evidence. Never add or remove the
+human confirmation label `ai-human-review` on someone's behalf.
 
 ## Stale issue state
 
@@ -303,7 +332,8 @@ on the revised requirement. A comment or label alone is not evidence of resumpti
    results and actual ownership. Use read-only `orbi status` and
    `orbi doctor` with the target's configuration if installed. A failed read is
    unavailable evidence, not an empty queue. Include every unresolved worker
-   decision, not only the dashboard's displayed questions. For open PRs, follow
+   decision, not only the dashboard's displayed questions. Check current issue
+   comments even for stops omitted by the fleet summary. For open PRs, follow
    [owner-first repair records](#blocked-prs-owner-first-repair-records) below.
 2. **Diagnose.** Read repository policy, accepted scope, latest attempts and failed
    operation logs. Distinguish dependency, active ownership, failed check,
@@ -374,7 +404,13 @@ blocker instead of creating or relabeling a repair issue.
    evidence/contract update after fresh readback. This path creates no second
    tracking issue or worker. Closed repair records require evidence reconciliation,
    not automatic reopening or replacement. Ambiguous ownership stays Unknown.
-4. **Cover gaps.** For an uncovered actionable repair, create one linked repair issue
+4. **Repair and merge.** For every open PR, including a green one, follow
+   [PR delivery](references/pr-delivery.md) under the ownership and write
+   checks in this section. Repair an eligible branch now. Keep a live delivery
+   with its owner. Skip gap publication for repaired, waiting or held work.
+5. **Cover gaps.** Only when a repair cannot proceed on the existing line
+   and executable work lacks an owner, record the remaining scope.
+   For an uncovered actionable repair, create one linked repair issue
    under the [existing publication contract](../shared/PLAN-HANDOFF.md#publication-and-dependencies).
    Include Outcome, Scope, Exclusions, Acceptance, Verification and Sources, the
    first executable action, head-bound evidence and owner/branch handoff. Name the
@@ -387,7 +423,7 @@ blocker instead of creating or relabeling a repair issue.
    Use the existing publisher's stable keys and ai-planning construction, verify
    contracts/edges, then publish ai-ready last only for eligible unowned work.
    Keep explicit pauses and human gates held, and preserve a live issue's contract.
-5. **Recheck and deduplicate.** Use a repository-scoped stable PR/blocker key across
+6. **Recheck and deduplicate.** Use a repository-scoped stable PR/blocker key across
    invocations; head SHA belongs in evidence, not the issue identity. Match semantic
    repair scope as well as keys so pre-existing unmarked work is reused. Identify
    evidence by PR/blocker/head and evidence URLs/conclusions; unchanged evidence is
@@ -399,11 +435,12 @@ blocker instead of creating or relabeling a repair issue.
    hold the write. GitHub creation/comment writes are not atomic deduplication.
    After a timed-out write, read back before retrying; unavailable readback leaves
    the write Unknown, not failed or permission to create a replacement.
-6. **Verify and receipt.** After publication, read back issue content, PR links, native
+7. **Verify and receipt.** After publication, read back issue content, PR links, native
    edges and readiness under the shared handoff contract. Verify subsequent
    PR/check/run movement separately against the current head: issue creation is not
    recovery. Observe pending movement within a bounded wait, then report its exact
-   unfinished gate. Report one disposition per PR (unblocked, owned repair, newly
+   unfinished gate. Report one disposition per PR (merged, queued, repaired,
+   handed back, unblocked, owned repair, newly
    covered repair, prerequisite wait, pending, Held or Unknown), with every blocker,
    repair issue or owner, head-bound evidence, actual writes or no-op, and next input.
    Publication is discoverability, not pickup; retain the recovery claim limits below.
@@ -416,6 +453,7 @@ blocker instead of creating or relabeling a repair issue.
 | "I saved the answer, so it is unblocked." | An issue edit is not executed recovery. |
 | "Orbi is paused, so use the old runner." | The executor is removed; there is no fallback. |
 | "The user should decide this." | Decide routine choices with a `Decision:` comment; batch only owner-only gates into one question. |
+| "The PR is green, so ask for a merge." | Check authority and current gates. Merge an eligible PR in this run. |
 | "I'll report when the check finishes." | Wait in a bounded background watch and act on the result in this run. |
 
 ## Red Flags
@@ -423,6 +461,7 @@ blocker instead of creating or relabeling a repair issue.
 - Clearing ownership, retry history or failed evidence to make status green.
 - Releasing an explicit pause or weakening acceptance to remove a blocker.
 - Starting a competing session for an owned issue.
+- Counting a repair ticket, a push or queue admission as a merge.
 - Claiming live qualification from an offline test.
 
 ## Boundaries
@@ -435,19 +474,21 @@ blocker instead of creating or relabeling a repair issue.
 - Preserve deliberately paused, disabled or stopped services and other writers.
   Do not kill competing sessions, delete runtime state or change credentials,
   approval policy, model/spend grants or security defaults.
-- Production operations, fleet deployment and remote publication need their own
-  applicable authority.
+- Production operations, fleet deployment and publication outside this
+  recovery scope need their own applicable authority.
 
 **Done when:** every scoped cause has an observed disposition, every routine
-decision is made and recorded, and what remains is owner-only gates asked once with
-recommendations, or checks under a named running watch.
-Report **Recovered** only when work consumed the repair and continued;
-**Idle** only for a confirmed Orbi queue with no outstanding worker work; otherwise
-**Blocked**, naming the missing input, active owner or unfinished operation.
-If no task resumed, say "No work resumed."
+decision is made and recorded, each eligible PR has a verified merge or an
+exact outstanding gate, and remaining owner decisions were asked once where
+interaction is available. For a wait, identify the watch or its expired bound.
+Report **Resolved** for a completed decision and **Merged** for a verified merge.
+Report **Recovered** only when work consumed the repair and continued. Use
+**Idle** only for a confirmed empty Orbi queue and **Blocked** for unfinished
+work with its exact gate. If no task resumed, say "No work resumed."
 
-**Receipt:** outcomes per repository, actual transitions, repairs, checks and
-commits, plus exact remaining gates. Report `Owner tasks: N` separately, adding the
+**Receipt:** outcomes per repository, issue decisions and their sources,
+actual transitions, repairs, checks and commits. Give PR links, reviewed
+heads, verified merge SHAs or gate, owner and next action. Report `Owner tasks: N` separately, adding the
 oldest issue link and creation date if any, and give each triaged issue its
 disposition (closed, converted, split or owner-only with its exact action). If open issue inventory failed,
 report coverage unavailable rather than a zero count. Distinguish local commit,

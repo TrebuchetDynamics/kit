@@ -147,7 +147,8 @@ get one relevant question and no file changes. Not sure which skill fits? Ask
    session as well, use `/orbi now`: it takes the ready issues one at a time.
 4. **Watch.** GitHub Issues and PRs are the record. `/orbi status` shows what each
    deployment is doing.
-5. **Recover.** `/unblock` finds stuck issues and PRs and fixes what it safely can.
+5. **Recover.** `/unblock` decides delegated questions, fixes stalled PRs and
+   merges eligible PRs. Use `/unblock read-only` to inspect without changes.
 
 <a id="your-work-queue"></a>
 
@@ -180,7 +181,7 @@ session.
 | Command | What it does |
 | --- | --- |
 | [`/orbi`](skills/orbi/SKILL.md) | Inspect or explicitly manage local Orbi deployments. `/orbi now` works the ready queue from this session and hands each PR to Orbi. |
-| [`/unblock`](skills/unblock/SKILL.md) | Diagnose blocked GitHub work and repair authorized causes without releasing pauses. |
+| [`/unblock`](skills/unblock/SKILL.md) | Resolve issue decisions, fix PRs and merge eligible PRs within ownership and review rules. |
 
 For GitHub Issues and Orbi diagnostics, see [delivery setup](docs/github-native.md).
 

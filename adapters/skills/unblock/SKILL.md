@@ -1,6 +1,6 @@
 ---
 name: unblock
-description: "Repair stalled Orbi PRs and issues unless read-only."
+description: "Resolve issue decisions, fix PRs and merge eligible PRs."
 disable-model-invocation: true
 ---
 

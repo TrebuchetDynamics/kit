@@ -219,9 +219,44 @@ class UnblockSkillTests(unittest.TestCase):
         self.assertIn('every routine decision is made and recorded', done)
         self.assertIn('(#decide-dont-defer)', text)
 
+    def test_decision_only_issue_and_unconsumed_answer_have_distinct_outcomes(self):
+        text = ' '.join((ROOT / 'skills/unblock/SKILL.md').read_text().split())
+        for rule in ('including choices filed as `owner-task`', 'delegated decision',
+                     'If the decision itself completes the issue', 'close it with evidence',
+                     'latest trusted question', 'actual authenticated login',
+                     'pending answer', 'success receipt', 'do not requeue by hand',
+                     'Leave contract edits to Orbi', '**Resolved**', '**Merged**'):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, text)
+
+    def test_answer_and_dispatch_gates_precede_orbi_claim(self):
+        skill = ' '.join((ROOT / 'skills/unblock/SKILL.md').read_text().split())
+        delivery = ' '.join((ROOT / 'skills/unblock/references/pr-delivery.md').read_text().split())
+        limits = skill.split('## Act by default', 1)[1].split('**Reconcile labels', 1)[0]
+        for effect in ('no-dispatch', 'no-merge', 'answer markers', 'handoffs', 'automatic merge'):
+            self.assertIn(effect, limits)
+        before_claim = delivery.split('claim-pr P', 1)[0]
+        for gate in ('pending answer', 'success receipt', 'amended contract',
+                     'fresh ownership', 'claim, push or handoff'):
+            self.assertIn(gate, before_claim)
+
+    def test_pr_repair_precedes_gap_publication_and_routes_by_ownership(self):
+        phase = self.pr_phase()
+        link = '](references/pr-delivery.md)'
+        self.assertLess(phase.index(link), phase.index('**Cover gaps.**'))
+        delivery = ' '.join((ROOT / 'skills/unblock/references/pr-delivery.md').read_text().split())
+        for rule in ('standalone `/unblock`', 'read-only', 'no-merge',
+                     '../../orbi/references/now.md#repair-pass', 'claim-pr P',
+                     'publish-pr N', 'release-pr N', 'Orbi owns review and merge',
+                     'same-repository', 'fast-forward', 'independent review',
+                     'expected head SHA', 'merge queue', 'merged state', 'base branch',
+                     'recheck dependents'):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, delivery)
+
     def test_workflow_reference_links_exist(self):
         for name in ('skills/unblock/SKILL.md', 'skills/unblock/references/services.md',
-                     'adapters/skills/unblock/SKILL.md'):
+                     'skills/unblock/references/pr-delivery.md', 'adapters/skills/unblock/SKILL.md'):
             source = ROOT / name
             for link in re.findall(r'\[[^\]]*\]\(([^)]+)\)', source.read_text()):
                 if '://' not in link and not link.startswith('#'):

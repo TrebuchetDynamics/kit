@@ -140,8 +140,9 @@ usar? Pregunta a `/ask-kit`. Después prueba el
    issues en tu propia sesión, usa `/orbi now`: toma los issues listos uno a uno.
 4. **Observar.** Los issues y PRs de GitHub son el registro. `/orbi status` muestra
    qué hace cada despliegue.
-5. **Recuperar.** `/unblock` encuentra issues y PRs atascados y arregla lo que puede
-   arreglar con seguridad.
+5. **Recuperar.** `/unblock` toma las decisiones delegadas, corrige los PRs
+   bloqueados y fusiona los que cumplen los requisitos. Usa `/unblock read-only`
+   para revisar sin hacer cambios.
 
 <a id="your-work-queue"></a>
 
@@ -176,7 +177,7 @@ desde esta sesión.
 | Comando | Qué hace |
 | --- | --- |
 | [`/orbi`](skills/orbi/SKILL.md) | Inspecciona o gestiona de forma explícita los despliegues locales de Orbi. `/orbi now` trabaja la cola lista desde esta sesión y entrega cada PR a Orbi. |
-| [`/unblock`](skills/unblock/SKILL.md) | Diagnostica el trabajo bloqueado en GitHub y repara las causas autorizadas sin liberar pausas. |
+| [`/unblock`](skills/unblock/SKILL.md) | Resuelve decisiones en los issues, corrige PRs y los fusiona cuando se cumplen las reglas de responsabilidad y revisión. |
 
 Para GitHub Issues y el diagnóstico de Orbi, consulta [configuración de la entrega](docs/github-native.md).
 
