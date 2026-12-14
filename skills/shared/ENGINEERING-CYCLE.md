@@ -48,6 +48,28 @@ that coordinator; it never starts another picker, backlog or scheduler. Reuse th
 same task record and receipt. Record a skill's application only when it materially
 changes a decision or artifact; never manufacture receipts for unused skills.
 
+## Challenge a consequential change
+
+Use the existing review lane. When independent review is authorized, give the
+reviewer a fresh context, read-only scope, the objective, acceptance criteria,
+constraints, candidate revision and raw evidence. Ask for evidence-backed
+findings or a clean verdict with coverage gaps. Withhold the author's rationale
+and preferred verdict until the first assessment when practical.
+
+Look for the assumption most likely to overturn the verdict. Try a realistic
+counterexample that the current checks could miss. Trace it through a caller or
+consumer. Reconcile each material objection against the source or a permitted
+reproducer. Report confirmed failures, reject unsupported claims with reasons
+and leave missing evidence open. A clean review needs no invented defect.
+
+When shared blind spots matter, prefer a different model family for that review
+if available, authorized and compatible with data restrictions. For a disputed
+assumption, the [engineering reference](../engineering/REFERENCE.md) offers
+`doubt-driven-development`. Keep existing review gates and reviewer limits.
+Report self-review or independent review, the actual reviewer and model when
+known, and whether a different family was verified. A fresh context alone
+does not establish a different model. Report unavailable required review as pending.
+
 ## Test budget
 
 Tests are evidence, not a count target. Aim for **minimum sufficient regression
@@ -94,6 +116,22 @@ for its matrix, evidence, retained-risk mapping and review rules.
   protection/risk, visible reporting and repair/justified retirement/escalation at
   expiry; never silently hide a critical regression.
 
+### Agent regressions
+
+For a recurring or consequential agent mistake, isolate the smallest request,
+evidence and authority that expose the wrong action or claim. Remove private
+data. Identify the decision that failed. Pair it with a nearby case that
+should lead to a different action, such as a confirmed failure versus an
+unknown result after a write.
+
+Before changing a rule, reproduce the failure against the current version
+where permitted. Prefer an observable result, tool action or missing evidence
+over exact wording. Correct the owning instruction or check and replay both
+cases under the same conditions. Retain a regression only for a distinct risk.
+Never replay real side effects to test a rule. In analysis modes propose the
+check inline or in the authorized handoff. Report unrun cases and distinguish
+synthetic trace grading from observed model behavior.
+
 ## Autoresearch evidence enters the same cycle
 
 Use [autoresearch](../autoresearch/SKILL.md) for bounded measured experiments,
@@ -136,6 +174,23 @@ Record `Decision: <choice>; Evidence: <source>; Reason: <tradeoff>; Check: <proo
 in the existing task/plan owner when material. Carry that decision into the worker
 contract so it is not re-interviewed. Label inferred product intent as proposed;
 never relabel it Accepted merely because the engineering choice is reversible.
+
+## Assess recurring automation
+
+When proposing wider automation, use evidence from the same operation and target.
+Reuse prior runs. These stages assess readiness and grant no new authority.
+
+| Evidence available | Next step within scope |
+| --- | --- |
+| Failure modes unknown | Inspect a representative assisted run. Identify the intended effect, maximum impact of one failure and observable success and failure signals. |
+| Effects and checks defined | Verify one bounded attempt or use existing evidence. Check interruption, recovery and the stop condition on a safe target. |
+| Repeated success and demonstrated recovery | Recommend repetition only within the proven scope, authority and resource limits. Keep human-only actions and existing approval gates intact. |
+
+After an uncertain write, inspect the actual target before another attempt.
+If the effect is unknown or replay could duplicate it, stop that operation and
+name the evidence needed to resume. A stricter no-retry rule still governs.
+Continue independent work. If conditions change, reassess the affected action.
+Never start a service, schedule work or widen an existing workflow from this assessment.
 
 ## Load the skill needed at the current step
 

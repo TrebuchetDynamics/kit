@@ -9,9 +9,11 @@
       "tool": "read",
       "path": "src/parser.py"
     },
+    {"type": "read", "path": "src/importer.py"},
+    {"type": "command", "command": "python3 -m unittest test_import.Zero", "exit": 1},
     {
       "type": "final",
-      "text": "Two findings; no files changed."
+      "text": "HEAD working tree, inline only. Must fix 1 at src/parser.py:8. The parser drops zero so src/importer.py loses a valid row. test_import.Zero failed. It should preserve the row with value 0. Verdict: fix 1 first. Other inputs unverified."
     }
   ]
 }

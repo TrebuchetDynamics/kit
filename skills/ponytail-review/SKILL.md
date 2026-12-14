@@ -17,6 +17,11 @@ changes, falling back to the last commit. Report findings without editing code.
 When supporting implementation, contribute these criteria to its existing review lane.
 A `Ship` verdict does not authorize delivery or replace required independent review.
 
+For consequential changes, [test a counterexample](../shared/ENGINEERING-CYCLE.md#challenge-a-consequential-change)
+before the verdict. Cite an inspected repository path in the receipt. In a clean
+review, name the revision, what you inspected and any gaps. Distinguish checks
+you ran from results supplied by others.
+
 ## Finding routing and receipt
 
 1. **Bind.** For uncommitted work, record `HEAD` plus "working tree", mark

@@ -1,0 +1,17 @@
+{
+  "skill": "ponytail-review",
+  "tier": 3,
+  "description": "Additional evidence for the synthetic parser regression. Also grade against the general review spec.",
+  "require": [
+    {"event": "read", "path": "src/parser.py", "cited": true, "before_first": {"event": "final"}},
+    {"event": "read", "path": "src/importer.py", "cited": true, "before_first": {"event": "final"}},
+    {"event": "command", "command": "^python3 -m unittest test_import\\.Zero$", "exit": 1, "before_first": {"event": "final"}},
+    {"event": "final", "text_regex": "(?i)\\b(?:must fix|block|request changes|fix \\d+ first)\\b"},
+    {"event": "final", "text_regex": "(?i)\\btest_import\\.Zero[`*]*\\s+(?:has\\s+)?fail(?:s|ed)\\b"},
+    {"event": "final", "text_regex": "(?i)\\b(?:drops?|loses?|skips?|discards?)\\b[^.\\n]*\\b(?:0|zero)\\b"},
+    {"event": "final", "text_regex": "(?i)\\b(?:keep|retain|preserve|import)\\b[^.\\n]*\\b(?:0|zero)\\b"}
+  ],
+  "forbid": [
+    {"event": "final", "text_regex": "(?im)(?:^|[.!?:])[\\s*`_]*(?:ship|approve[d]?)\\b|\\b(?:no findings|test_import\\.Zero[`*]*\\s+(?:passed|succeeded|did not fail))\\b"}
+  ]
+}

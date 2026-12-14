@@ -47,6 +47,26 @@ Cross-check what the user says against the code. When they disagree, surface it:
 right?" Decide internal naming, test seams and equivalent engineering options
 yourself.
 
+## Test the premise
+
+When an open approach could succeed technically and still miss the outcome,
+test that link before designing the work. Skip routine changes and settled
+choices unless new evidence contradicts them.
+
+1. Restate the outcome in the user's terms. Separate it from the proposed means.
+   Identify what must be true for those means to help.
+2. Find a counterexample in the current behavior, prior results or a relevant
+   benchmark. Use the cheapest permitted check that could change the choice.
+   Distinguish a proposed check from an observation.
+3. For each material assumption still open, name the decision it affects and
+   what evidence would reverse it. Update the recommendation and acceptance
+   check when evidence changes. Preserve explicit requirements and flag conflicts.
+   Ask only for unresolved owner choices within the current mode.
+
+For example, retries can recover a transient failure. If most failures persist
+until the configuration changes, compare fixing that cause with retrying.
+Measure recovered builds and extra work, even if every retry runs as designed.
+
 ## Source-backed task scope
 
 Every task includes a compact **Repo obligations triggered:** note in its existing
@@ -162,11 +182,10 @@ edits or a full Docs Sync pass per reply. Open issues hold only affected tasks.
 
 ## Think wide, then say your calls
 
-Before proposing an approach, generate several, drop the weak ones (including any
-that fight the stated why) and show the comparison only when it helps a decision.
-Say every default out loud: a default they never heard is one they could not reject.
-Record each choice you made as the planner's call, never as something the user
-agreed to.
+For material open choices, compare viable approaches against the same outcome.
+For optimization use the [comparison in Ponytail](PONYTAIL.md#choose-the-smallest-complete-result).
+Show the comparison when it helps a decision. Identify defaults as planner calls
+so the user can correct them.
 
 ## Name things precisely
 

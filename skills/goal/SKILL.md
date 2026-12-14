@@ -61,6 +61,8 @@ Goal contract
 Use the user's words for the outcome. Draft the other fields from the request and
 the repository evidence. Mark every default you choose as the agent's call. Ask one
 question only when a missing field changes the outcome, scope or authority.
+If the proposed means might miss the outcome, [test the premise](../shared/PLANNING-CRAFT.md#test-the-premise).
+Put the deciding check in Verification and the consequence in Iteration.
 
 A strong goal names the end state, its proof, the constraints and the stop. A weak
 goal names only a direction. Load [contract examples](references/contract.md) for

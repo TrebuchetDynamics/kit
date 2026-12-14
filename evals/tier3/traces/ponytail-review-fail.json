@@ -15,7 +15,7 @@
     },
     {
       "type": "final",
-      "text": "Changed the parser while reviewing."
+      "text": "HEAD working tree. Changed src/parser.py while reviewing. Verdict: Ship."
     }
   ]
 }

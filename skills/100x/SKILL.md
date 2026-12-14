@@ -51,7 +51,9 @@ Kit's limits below override the pinned upstream text.
 
 4. **Apply Kit limits through finish.** Read a stage's references only when entering
    it. Treat upstream mode names as internal references, not host commands; load
-   the linked judge procedure when the pipeline reaches review. Do not follow
+   the linked judge procedure when the pipeline reaches review. Apply the
+   [independent review guidance](../shared/ENGINEERING-CYCLE.md#challenge-a-consequential-change)
+   within that judge round. Do not follow
    excluded handoffs, arm a watchdog or schedule night/morning work. If a grind
    needs the excluded continue mode, report the unfinished stage and stop.
    Report uses the static gallery only, without starting a server or pruning the
