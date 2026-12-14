@@ -5,8 +5,13 @@ explicit skills. See [support, setup and migration](github-native.md).
 
 ## Unblock repairs blocked GitHub work
 
-`/unblock` checks open issues and PRs, fixes actionable causes, and reconciles
-recovery labels without asking again for routine decisions. It triages owner tasks
+Standalone `/unblock` resolves delegated decisions on issues, fixes stalled
+PRs and merges eligible PRs. Use `/unblock read-only` for a report without
+writes. A decision filed as an owner task can still be delegated. For example,
+when the owner delegates the export format and existing consumers need CSV,
+record CSV and its rationale. If that answers the whole issue, verify the
+comment, close the issue and revisit dependents. A required personal sign-off
+stays with the named person. The skill triages owner tasks
 and issues with no `ai-*` label toward `ai-ready`: it closes finished ones, converts
 agent-doable ones, splits mixed ones and keeps only owner-only actions as owner
 tasks. It reports the count and oldest open `owner-task` separately. It
@@ -26,7 +31,12 @@ evidence of resumed work. See [ADR 0002](adr/0002-hand-back-incomplete-work-on-t
 Its [PR phase](../skills/unblock/SKILL.md#blocked-prs-owner-first-repair-records)
 accounts for every scoped open PR, including those without linked issues. It reuses
 the exact repair's existing issue, owner and branch, with deduplicated evidence
-comments for live workers. Only uncovered actionable repairs or independent
+comments for live workers. [PR delivery](../skills/unblock/references/pr-delivery.md)
+fixes released branches in place. Orbi repairs use its claim and handoff
+protocol. Orbi retains review and merge. For ordinary eligible PRs, the
+session verifies review, CI and branch rules and merges the checked head
+without asking again. A queued PR stays pending until the merge is verified.
+Only uncovered actionable repairs or independent
 prerequisites need linked issues under the existing publication contract. Held,
 pending and unknown gates stay explicit. Publishing a repair issue is not recovery.
 See [Unblock](../skills/unblock/SKILL.md) for the full workflow.

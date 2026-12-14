@@ -50,7 +50,7 @@ const workflows = {
   'grill-me': ['plan-with-me', 'Plan With Me challenge mode (compatibility)', 'challenge'],
   lgtm: ['lgtm', 'Accept the latest recommendation and continue'],
   goal: ['goal', 'Track one objective and verify each completion criterion'],
-  unblock: ['unblock', 'Repair stalled Orbi PRs and issues unless read-only'],
+  unblock: ['unblock', 'Resolve issue decisions, fix PRs and merge eligible PRs'],
   'git-commit-push': ['git-commit-push', 'Commit current branch, sync and push its upstream.'],
   push: ['push', 'Save this checkout, pull and deliver to main.'],
 };
