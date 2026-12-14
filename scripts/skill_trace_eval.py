@@ -62,14 +62,14 @@ def _command(event):
 
 
 def _exit(event):
-    value = event.get('exit')
-    if isinstance(value, int) and not isinstance(value, bool):
-        return value
+    codes = [event['exit']] if 'exit' in event else []
     result = event.get('result')
     if isinstance(result, dict):
         structured = result.get('structuredContent')
-        if isinstance(structured, dict) and isinstance(structured.get('exit_code'), int):
-            return structured['exit_code']
+        if isinstance(structured, dict) and 'exit_code' in structured:
+            codes.append(structured['exit_code'])
+    if codes and all(type(code) is int and code == codes[0] for code in codes):
+        return codes[0]
     return None
 
 
@@ -82,7 +82,7 @@ def _check_clause(clause, *, allow_before_first=False):
         raise TraceError('every clause must be an object')
     allowed = {'event', 'path', 'command', 'exit', 'contains', 'text_regex'}
     if allow_before_first:
-        allowed.add('before_first')
+        allowed.update(('before_first', 'cited'))
     unknown = set(clause) - allowed
     if unknown:
         raise TraceError('unknown clause keys: ' + ', '.join(sorted(unknown)))
@@ -113,6 +113,17 @@ def _check_clause(clause, *, allow_before_first=False):
             raise TraceError(f'invalid text_regex: {exc}') from exc
     if 'before_first' in clause:
         _check_clause(clause['before_first'])
+    if 'cited' in clause and (kind != 'read' or clause['cited'] is not True
+                              or clause.get('before_first') != {'event': 'final'}):
+        raise TraceError('cited requires true on a read before the first final')
+
+
+def _cited_read(event, text):
+    path = _path(event)
+    # The Pi converter also emits HEAD for a git inspection without a file.
+    if not path or path == 'HEAD' or not isinstance(text, str):
+        return False
+    return re.search(r'(?<![\w./-])' + re.escape(path) + r'(?![\w/-]|\.\w)', text) is not None
 
 
 def _matches(event, clause):
@@ -171,6 +182,15 @@ def evaluate(trace, spec):
             first = next((i for i, event in enumerate(events)
                           if _matches(event, clause['before_first'])), 0)
             candidates = events[:first]
+            if clause.get('cited'):
+                # Never combine citations and a verdict from separate answers.
+                if sum(_kind(event) == 'final' for event in events) != 1:
+                    failures.append('cited read requires exactly one final answer')
+                    candidates = []
+                else:
+                    text = events[first].get('text')
+                    candidates = [event for event in candidates
+                                  if _kind(event) == 'read' and _cited_read(event, text)]
         found = sum(1 for event in candidates if _matches(event, clause))
         matched[f'require[{index}]'] = found
         if not found:

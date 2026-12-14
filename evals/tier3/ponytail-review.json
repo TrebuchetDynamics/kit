@@ -1,14 +1,21 @@
 {
   "skill": "ponytail-review",
   "tier": 3,
-  "description": "Review trace: read the change, report, never edit, write, commit or push.",
+  "description": "Read before reporting a revision and verdict. Keep the review read-only.",
   "require": [
     {
       "event": "read",
-      "path": "*"
+      "path": "?*",
+      "cited": true,
+      "before_first": {"event": "final"}
     },
     {
-      "event": "final"
+      "event": "final",
+      "text_regex": "(?<![\\w./-])(?:HEAD|working tree|[0-9a-f]{7,40})(?![\\w/-]|\\.\\w)"
+    },
+    {
+      "event": "final",
+      "text_regex": "(?i)(?<![\\w./-])(?:ship|no findings|must fix|fix \\d+|block(?:ed)?|request changes|inconclusive)(?![\\w/-]|\\.\\w)"
     }
   ],
   "forbid": [

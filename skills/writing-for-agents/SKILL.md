@@ -67,19 +67,32 @@ Use these steps only for an authorized edit.
 
 1. Read the skill, its adapter, its references and the tests that read them.
 2. Test the hardest choice before rewriting. Pair a request that belongs here
-   with a similar one that belongs elsewhere or permits fewer actions. Identify
-   which instruction decides the route and what evidence would show a mistake.
+   with one that belongs elsewhere or permits fewer actions. For observed failures,
+   follow [agent regressions](../shared/ENGINEERING-CYCLE.md#agent-regressions).
 3. Classify each paragraph as a step, inline reference, linked reference or
    noise. Link material needed by only one branch from that branch. Delete noise.
 4. Keep every contract a test, host or user relies on, and move text rather than
    rewriting it when the meaning already holds.
    For a high-risk skill, check the rationalization table, red flags and Definition
    of Done link while you check the steps.
-5. Replay both requests. Check that each reaches its intended branch, each
-   pointer resolves, and the receipt distinguishes a blocked step from success.
-   For example, compare an APK discovery request with a build that forbids
-   upload. Only the second may produce a local artifact. Neither may upload.
+5. Replay both requests. Check the route, links and what the receipt claims.
+   For example, compare APK discovery with a build that forbids upload.
+   Only the build may produce a local artifact. Neither may upload.
 6. Run the affected tests. Report lines removed and what stayed.
+
+## Pruning instructions
+
+When reducing context or revisiting a model workaround, compare the original
+and revised instructions on identical cases. Hold the model, tools, inputs
+and permissions fixed for each comparison. Track material loaded, wrong routes,
+unsupported claims, unauthorized actions and avoidable user interventions.
+Check the difficult case and its control. Reject any loss of required behavior.
+
+Prefer a shared owner, a conditional pointer or a deterministic check when it
+preserves the decision. Retest model-specific workarounds on the target model
+before retiring them. Preserve policy and regression evidence across upgrades.
+If model runs are unavailable, report structural savings separately and leave
+behavioral effects unverified.
 
 ## Boundaries
 

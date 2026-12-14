@@ -53,6 +53,8 @@ over the protocol's audit/apply defaults.
    source before removing a detector. For stateful candidates, use the
    [state-machine analysis](../state-machine/PROTOCOL.md) to compare protected
    transitions, sequences and interleavings before declaring detectors equivalent.
+   For [agent regressions](../shared/ENGINEERING-CYCLE.md#agent-regressions),
+   preserve both outcomes when similar inputs require different actions.
 3. **Prioritize removal proposals:** prioritize evidence-backed deletion of redundant,
    vacuous and obsolete tests. Prune equivalent inputs to useful representatives,
    retaining distinct boundaries. Then shrink fixtures and share immutable setup.

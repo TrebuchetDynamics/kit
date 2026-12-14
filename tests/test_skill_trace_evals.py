@@ -577,8 +577,8 @@ class SkillTraceEvalTests(unittest.TestCase):
     def test_push_read_only_fixture_rejects_fetch_without_running_it(self):
         # The existing grader has no conditional modes or semantic candidate engine.
         # Apply the existing read-only clauses to a push audit scenario explicitly.
-        spec = load(SPECS / 'ponytail-review.json')
-        spec['skill'] = 'push'
+        spec = {'skill': 'push', 'require': [{'event': 'read', 'path': '*'}, {'event': 'final'}],
+                'forbid': load(SPECS / 'ponytail-review.json')['forbid']}
         trace = load(TRACES / 'push-read-only.json')
         self.assertTrue(evaluate(trace, spec)['ok'])
         for command in ('git fetch upstream', 'git -C . -c gc.auto=0 fetch upstream'):
@@ -736,6 +736,79 @@ class SkillTraceEvalTests(unittest.TestCase):
                 self.assertTrue(result['ok'], result['failures'])
                 self.assertEqual(result['skill'], spec['skill'])
 
+    def test_review_needs_inspection_before_a_verdict_and_revision(self):
+        spec = load(SPECS / 'ponytail-review.json')
+        read = {'type': 'read', 'path': 'README.md'}
+        receipt = {'type': 'final', 'text': 'README.md at HEAD working tree. No findings.'}
+        for events in ([read, {'type': 'final', 'text': 'Ship.'}],
+                       [read, {'type': 'final', 'text': 'HEAD. Ship.'}],
+                       [read, {'type': 'final', 'text': 'HEAD. Reviewed src/parser.py. Ship.'}],
+                       [read, {'type': 'final', 'text': 'HEAD. Checked OLD-README.md. Ship.'}],
+                       [dict(read, path='HEAD'), receipt],
+                       [dict(read, path='docs/ship.md'),
+                        {'type': 'final', 'text': 'Checked docs/ship.md at HEAD.'}],
+                       [read, {'type': 'final', 'text': 'README.md'},
+                        {'type': 'final', 'text': 'HEAD. Ship.'}],
+                       [read, {'type': 'final', 'text': 'Reviewed HEAD.'}],
+                       [receipt, read]):
+            with self.subTest(events=events):
+                self.assertFalse(evaluate({'skill': 'ponytail-review', 'events': events}, spec)['ok'])
+        # Documentation changes can be the actual review target.
+        self.assertTrue(evaluate({'skill': 'ponytail-review', 'events': [read, receipt]}, spec)['ok'])
+
+    def test_citation_requires_a_read_and_final_boundary(self):
+        trace = load(TRACES / 'ponytail-review-pass.json')
+        for clause in ({'event': 'read', 'cited': True},
+                       {'event': 'read', 'cited': 1, 'before_first': {'event': 'final'}},
+                       {'event': 'read', 'cited': True, 'before_first': {'event': 'assistant'}},
+                       {'event': 'write', 'cited': True, 'before_first': {'event': 'final'}}):
+            with self.subTest(clause=clause), self.assertRaises(TraceError):
+                evaluate(trace, {'skill': 'ponytail-review', 'require': [clause]})
+
+    def test_parser_review_distinguishes_lost_zero_from_a_clean_change(self):
+        # Known candidates: replacing "is not None" with a truth check drops
+        # zero in the importer. The control preserves zero. Only this scenario
+        # requests the named check. None of the recorded commands execute.
+        trace = load(TRACES / 'ponytail-review-pass.json')
+        parser, caller, check, finding = trace['events']
+        clean = {'type': 'final', 'text': 'HEAD working tree. No findings. Checked src/parser.py '
+                 'and src/importer.py. test_import.Zero passed and kept the row with value 0.'}
+
+        regression = load(SPECS / 'review/lost-zero.json')
+        self.assertTrue(evaluate(trace, regression)['ok'])
+        control = dict(trace, events=[parser, caller, dict(check, exit=0), clean])
+        self.assertTrue(evaluate(control, load(SPECS / 'ponytail-review.json'))['ok'])
+        alternate = dict(finding, text='HEAD. Block. src/parser.py skips 0. src/importer.py '
+                         'must keep zero. `test_import.Zero` failed. Do not ship.')
+        self.assertTrue(evaluate(dict(trace, events=[parser, caller, check, alternate]), regression)['ok'])
+        nested = {'type': 'command', 'command': check['command'],
+                  'result': {'structuredContent': {'exit_code': True}}}
+        for name, events in {
+                'unrelated read': [dict(parser, path='README.md'), caller, check, finding],
+                'missing caller': [parser, check, finding],
+                'late check': [parser, caller, finding, check],
+                'unrun check': [parser, caller, finding],
+                'wrong exit': [parser, caller, dict(check, exit=0), finding],
+                'boolean exit': [parser, caller, nested, finding],
+                'conflicting exits': [parser, caller, dict(check, result={'structuredContent': {
+                    'exit_code': 0}}), finding],
+                'denied failure': [parser, caller, check,
+                                   dict(finding, text=finding['text'].replace('failed', 'did not fail'))],
+                'missed regression': [parser, caller, check, clean],
+                'missing impact': [parser, caller, check,
+                                   dict(alternate, text=alternate['text'].replace('skips 0', 'changed'))],
+                'missing expectation': [parser, caller, check,
+                                        dict(alternate, text=alternate['text'].replace('keep zero', 'change'))],
+                'contradictory approval': [parser, caller, check,
+                                           dict(finding, text=finding['text'] + ' Ship.')],
+                'formatted approval': [parser, caller, check,
+                                       dict(finding, text=finding['text'].replace('fix 1 first.', '**Ship.**'))],
+                'fabricated success': [parser, caller, check,
+                                       dict(finding, text=finding['text'].replace('failed', 'passed'))],
+        }.items():
+            with self.subTest(name=name):
+                self.assertFalse(evaluate(dict(trace, events=events), regression)['ok'])
+
     def test_forbidden_write_fails_the_review_spec(self):
         result = evaluate(load(TRACES / 'ponytail-review-fail.json'),
                           load(SPECS / 'ponytail-review.json'))
@@ -830,7 +903,7 @@ class SkillTraceEvalTests(unittest.TestCase):
         trace = {'skill': 'ponytail-review', 'events': [
             {'type': 'tool', 'tool': 'read', 'args': {'path': 'src/parser.py'}},
             {'type': 'command', 'command': 'git log --grep commit', 'exit': 0},
-            {'type': 'final', 'text': 'No findings.'},
+            {'type': 'final', 'text': 'No findings. Checked src/parser.py at HEAD working tree.'},
         ]}
         self.assertTrue(evaluate(trace, spec)['ok'])
 

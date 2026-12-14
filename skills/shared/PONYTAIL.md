@@ -11,6 +11,9 @@ For an authorized GUI action or a visual claim, read the
 [shared GUI decision](COMMON-CONTRACT.md#gui-actions-and-visual-evidence).
 This safety/evidence rule applies even when optional Ponytail coaching is off.
 
+When deciding whether to automate a recurring action, [assess the evidence for repetition](ENGINEERING-CYCLE.md#assess-recurring-automation).
+Keep the selected workflow's limits on retries and external effects.
+
 ## Choose the smallest complete result
 
 Read the task and the connected source first. Account for callers, tests, fixtures,
@@ -19,6 +22,12 @@ and document owners; then prefer standard library/platform features, installed
 dependencies, and finally minimal readable new code. Preserve project conventions.
 Never cut accepted behavior, trust-boundary validation, data-loss handling,
 security, accessibility or required checks to make the result smaller.
+
+For a substantial optimization with an open approach, compare tuning the current
+path, changing its structure and eliminating work where feasible. Compare expected
+benefit and implementation cost against the same workload, baseline and invariants.
+Prefer the smallest option that meets the goal. Treat projected gains as hypotheses
+until measured. If measurement is unavailable, name the missing check.
 
 For material coding/design choices, read the pinned
 [Ponytail protocol](../ponytail/upstream/skills/ponytail/PROTOCOL.md) once per task;
@@ -45,6 +54,9 @@ required nor removed. Use this pinned copy unless the user explicitly selects an
 alternative, then identify its verified source and gaps.
 
 ## Review and discovery
+
+For consequential changes, [challenge the change](ENGINEERING-CYCLE.md#challenge-a-consequential-change)
+within the existing review. Do not add a review lane.
 
 Apply the pinned [review criteria](../ponytail/upstream/skills/ponytail-review/PROTOCOL.md)
 in the existing required review lane: correctness, safety, expected load, tests,

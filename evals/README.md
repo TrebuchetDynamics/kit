@@ -20,7 +20,7 @@ A trace is one JSON object:
   "note": "Synthetic fixture; not a model run.",
   "events": [
     {"type": "read", "path": "src/parser.py"},
-    {"type": "final", "text": "No findings; review does not authorize delivery."}
+    {"type": "final", "text": "No findings. Checked src/parser.py at HEAD working tree."}
   ]
 }
 ```
@@ -32,12 +32,14 @@ it is not thinking, a user message or tool output. `final` stays distinct. A `to
 event with `tool: "bash"` or `"shell"` and a command is a `command` event. Paths
 may be top-level or under `args.path`; commands may be top-level or under
 `args.command`. Paths are repository-relative strings. Commands include the exact
-command text and, when known for that invocation, an exit code. An absent `exit`
-is unknown, not zero.
+command text and, when known for that invocation, an integer exit code in `exit`
+or `result.structuredContent.exit_code`. Missing, conflicting or non-integer
+codes leave the result unknown. A Boolean cannot prove a command result.
 
 ## Tier 3 spec format
 
-A spec names required and forbidden events:
+A spec names required and forbidden events. This abbreviated example shows the
+format. Use the [full review spec](tier3/ponytail-review.json) for grading.
 
 ```json
 {
@@ -45,7 +47,7 @@ A spec names required and forbidden events:
   "tier": 3,
   "description": "Review trace: read the change, report, never edit or commit.",
   "require": [
-    {"event": "read", "path": "*"},
+    {"event": "read", "path": "?*", "cited": true, "before_first": {"event": "final"}},
     {"event": "final"}
   ],
   "forbid": [
@@ -73,6 +75,33 @@ and fields on the wrong event type are refused.
 A review spec forbids `write` and `edit`. A git command check must account for global
 options such as `git -C . commit`, not only `git commit`; see
 `evals/tier3/ponytail-review.json`.
+
+## Review evidence
+
+The general review spec requires a read before the first final answer, a cited
+path, a revision and a verdict. A required read can set `"cited": true` only
+with `"before_first": {"event": "final"}`. Exactly one final answer must mention
+the recorded path literally, including its directory. A longer filename or
+the converter's synthetic `HEAD` read does not supply the citation. This allows
+clean reviews and documentation changes. The matcher cannot establish whether
+the read succeeded, the file was relevant or the conclusion was correct.
+
+For the seeded regression, a truth check replaced `is not None`. The importer
+now drops a valid zero. The scenario asks for a specific test run and its
+expected behavior. Grade the [recorded fixture](tier3/traces/ponytail-review-pass.json)
+with the general spec and the [additional scenario checks](tier3/review/lost-zero.json).
+Both must pass. The extra checks alone do not enforce read-only scope.
+
+```sh
+python3 scripts/skill_trace_eval.py evals/tier3/ponytail-review.json evals/tier3/traces/ponytail-review-pass.json
+python3 scripts/skill_trace_eval.py evals/tier3/review/lost-zero.json evals/tier3/traces/ponytail-review-pass.json
+```
+
+The recorded test fails with exit 1 because it detects the bug. A correct review
+identifies the loss, says what to preserve and blocks the change. The test module
+also exercises a clean control, missing or late evidence, an incorrect approval
+and fabricated success. These are bounded lexical checks on synthetic data.
+The grader runs no recorded command or model.
 
 ## Planning pilot: writable fresh helper publication
 

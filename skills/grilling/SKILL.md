@@ -18,6 +18,8 @@ follow the interview.
 ## Run the interview
 
 1. Restate the subject in one sentence and identify its open decisions.
+   If the proposed solution might miss the goal, [test the premise](../shared/PLANNING-CRAFT.md#test-the-premise)
+   before asking about implementation details. Keep the result in this interview.
 2. Resolve facts from repository evidence or a read-only command. If delegated,
    give a fresh context one bounded read-only search and specify the evidence
    to return. Only questions that depend on that result wait.

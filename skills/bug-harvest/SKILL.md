@@ -57,6 +57,8 @@ explicit continuing user no-write and delivery limits remain binding.
    Separate confirmed failures from hypotheses and pre-existing check failures.
    Use only checks permitted by the current mode; missing safe reproduction stays
    uncertain, not an invented passing or failing result.
+   For a recurring agent mistake, use [paired regression cases](../shared/ENGINEERING-CYCLE.md#agent-regressions)
+   within the selected mode.
 3. **Reconcile and close.** Use the shared handoff to check existing open and closed
    issues, linked PRs, completed work and live owners. Already-fixed, covered, owned
    and unsupported findings create no new issue. Hold unresolved product rules or
