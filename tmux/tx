@@ -392,12 +392,20 @@ config_append_line() {
 }
 
 config_load() {
-  [[ -f "$CONFIG_PATH" ]] || die "config not found: $CONFIG_PATH"
+  # A snapshot passes an open descriptor; otherwise read the config path.
+  [[ $# -gt 0 || -f "$CONFIG_PATH" ]] || die "config not found: $CONFIG_PATH"
   config_reset
-  local i line lineno=0 key val prefix keys sep value_raw value path part
+  local i line lineno=0 key val prefix keys sep value_raw value path part fd reader
   local -a parts
   declare -A vars=()
-  mapfile -t CFG_LINES < "$CONFIG_PATH" || true
+  # mapfile can stop at an I/O error as if it were EOF. Check the reader's status
+  # explicitly before parsing, even when called from a conditional.
+  local read_error="cannot read config: $CONFIG_PATH (check the file and its permissions, then retry)"
+  exec {fd}< <(if [[ $# -gt 0 ]]; then cat <&"$1"; else cat < "$CONFIG_PATH"; fi) || die "$read_error"
+  reader=$!
+  mapfile -t CFG_LINES <&"$fd" || die "$read_error"
+  exec {fd}<&-
+  wait "$reader" || die "$read_error"
   for i in "${!CFG_LINES[@]}"; do
     line=${CFG_LINES[i]}
     lineno=$((i + 1))
@@ -446,16 +454,46 @@ config_load() {
 
 load_config() { config_load; }
 
+config_resolve_target() {
+  local -n resolved=$1
+  # Keep trailing newlines in the target path through command substitution.
+  resolved=$(readlink -fn -- "$CONFIG_PATH" && printf '.') || return
+  resolved=${resolved%.}
+}
+
+config_load_snapshot() {
+  local -n saved_fd=$1
+  local target=$2 snapshot parse_fd
+  local snapshot_error='edit: cannot prepare config snapshot (check the temporary directory and retry)'
+  snapshot=$(mktemp "${TMPDIR:-/tmp}/tx-config.XXXXXX") || die "$snapshot_error"
+  # Open independent readers for parsing now and comparing after the prompt.
+  # Unlink the snapshot before prompting so cancellation cannot leave it behind.
+  if ! { [[ -f "$target" ]] && cat < "$target" > "$snapshot" &&
+         exec {parse_fd}< "$snapshot" && exec {saved_fd}< "$snapshot"; }; then
+    rm -f -- "$snapshot" || die "$snapshot_error"
+    die "cannot read config: $CONFIG_PATH (check the file and its permissions, then retry)"
+  fi
+  rm -f -- "$snapshot" || die "$snapshot_error"
+  config_load "$parse_fd"
+  exec {parse_fd}<&-
+}
+
+config_require_current_snapshot() {
+  local snapshot_fd=$1 original_target=$2 current_target
+  config_resolve_target current_target &&
+    [[ "$current_target" == "$original_target" && -f "$current_target" ]] &&
+    cmp -s -- "$current_target" - <&"$snapshot_fd" && return 0
+  die "edit: config changed, disappeared, or is unreadable: $CONFIG_PATH (check the config and retry)"
+}
+
 config_write() (
   ensure_config_parent || return
   local i tmp target=$CONFIG_PATH mode=''
   # Write through a symlink (a dotfiles link): replace the file it points to,
   # not the link, and keep that file's mode.
   if [[ -L "$target" ]]; then
-    # Keep trailing newlines in the target path through command substitution.
-    target=$(readlink -fn -- "$CONFIG_PATH" && printf '.') ||
+    config_resolve_target target ||
       die "config: cannot resolve symlink $CONFIG_PATH (check its target and readlink -f support)"
-    target=${target%.}
     mode=$(stat -c %a -- "$target" 2>/dev/null || stat -f '%Mp%03Lp' -- "$target" 2>/dev/null) ||
       die "config: cannot read mode of $target (check that the target exists and is accessible)"
   fi
@@ -662,13 +700,11 @@ add_alias() {
 
   validate_alias_list "$keys" "add"
 
-  if [[ -f "$CONFIG_PATH" ]]; then
-    config_load
-    existing=${PATH_TO_ALIASES[$target]-}
-  else
+  if [[ ! -e "$CONFIG_PATH" && ! -L "$CONFIG_PATH" ]]; then
     init_config >/dev/null
-    config_load
   fi
+  config_load
+  existing=${PATH_TO_ALIASES[$target]-}
 
   config_append_alias "$keys" "$target"
   if [[ -n "$existing" ]]; then
@@ -687,15 +723,26 @@ remove_alias() {
 edit_alias() {
   [[ $# -ge 1 && $# -le 2 ]] || die "edit: expected alias and optional new alias"
   [[ -f "$CONFIG_PATH" ]] || die "edit: config missing: $CONFIG_PATH"
-  config_load
 
-  local old_alias new_alias
-  old_alias=$(resolve_alias "$1") || return
+  local old_alias new_alias snapshot_fd original_target
+  if [[ $# -eq 2 ]]; then
+    config_load
+  else
+    config_resolve_target original_target ||
+      die "edit: cannot resolve config: $CONFIG_PATH (check its target and retry)"
+    config_load_snapshot snapshot_fd "$original_target"
+  fi
+  if ! old_alias=$(resolve_alias "$1"); then
+    if [[ $# -eq 1 ]]; then exec {snapshot_fd}<&-; fi
+    return 1
+  fi
   if [[ $# -eq 2 ]]; then
     new_alias=$2
   else
     printf 'Rename %s to: ' "$old_alias" >&2
     IFS= read -r new_alias || die "edit: alias prompt cancelled"
+    config_require_current_snapshot "$snapshot_fd" "$original_target"
+    exec {snapshot_fd}<&-
   fi
   local target=${ALIAS_TO_PATH[$old_alias]}
   config_rewrite_alias edit "$old_alias" "$new_alias"
