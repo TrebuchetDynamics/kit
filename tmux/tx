@@ -541,16 +541,18 @@ config_append_alias() {
       die "add: duplicate alias '$part' (already maps to ${ALIAS_TO_PATH[$part]})"
     fi
   done
-  for i in "${!CFG_KIND[@]}"; do
-    if [[ "${CFG_KIND[i]}" == alias && "${CFG_TARGET[i]}" == "$target" ]]; then
-      config_render_alias_line "$i" "${CFG_KEYS[i]},$keys"
-      config_write "$target" "${parts[@]}" || return
-      config_load
-      return
-    fi
-  done
-  CFG_LINES+=("$keys=$target")
-  config_write "$target" "${parts[@]}" || return
+  # Keep a rejected candidate out of the caller's loaded config.
+  (
+    for i in "${!CFG_KIND[@]}"; do
+      if [[ "${CFG_KIND[i]}" == alias && "${CFG_TARGET[i]}" == "$target" ]]; then
+        config_render_alias_line "$i" "${CFG_KEYS[i]},$keys"
+        config_write "$target" "${parts[@]}"
+        return
+      fi
+    done
+    CFG_LINES+=("$keys=$target")
+    config_write "$target" "${parts[@]}"
+  ) || return
   config_load
 }
 

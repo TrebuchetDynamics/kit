@@ -595,6 +595,27 @@ exit 7
                         self.assertEqual(path.read_bytes(), original)
                         self.assertEqual(list(root.glob('session.config.tmp.*')), [])
 
+    def test_rejected_add_does_not_leak_into_next_sourced_rewrite(self):
+        with tempfile.TemporaryDirectory(prefix='kit-tx-retry-') as folder:
+            root = Path(folder).resolve()
+            path = root / 'session.config'
+            target = root / '$ROOT'
+            target.mkdir()
+            (root / 'test').mkdir()
+            path.write_bytes(b'ROOT=test\r\nkeep=$ROOT\r\n')
+            env = {**os.environ, 'TX_CONFIG': str(path)}
+            script = f'''source {shlex.quote(str(TX))}
+if main add rejected "$1"; then exit 9; fi
+config_rewrite_alias edit keep renamed
+'''
+            result = subprocess.run(['bash', '-c', script, 'tx', str(target)], env=env,
+                                    capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
+            self.assertEqual(result.stdout, '')
+            self.assertIn('add: target cannot be represented in config', result.stderr)
+            self.assertEqual(path.read_bytes(), b'ROOT=test\r\nrenamed=$ROOT\r\n')
+            self.assertEqual(list(root.glob('session.config.tmp.*')), [])
+
     def test_add_still_accepts_missing_and_readable_empty_configs(self):
         with tempfile.TemporaryDirectory(prefix='kit-tx-empty-') as folder:
             path = Path(folder) / 'session.config'
