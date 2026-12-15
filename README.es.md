@@ -201,6 +201,7 @@ corrección o sin escritura mantienen el alcance que describe cada skill.
 | [`/ponytail-audit`](skills/ponytail-audit/SKILL.md) | Audita un repositorio o una carpeta. |
 | [`/ponytail-debt`](skills/ponytail-debt/SKILL.md) | Comprueba los disparadores de revisión y publica los issues elegibles de deuda por atajos; con no-write explícito, solo reporta. |
 | [`/impeccable`](skills/impeccable/SKILL.md) | [Publica hallazgos de UI accionables](docs/workflows.md#ui-findings) como issues de GitHub con alcance definido; las solicitudes explícitas de diseño/edición mantienen sus playbooks. Es la opción por defecto para trabajo de UI sin nombre. Prueba `/impeccable review the checkout flow on mobile`. |
+| [`/game-review`](skills/game-review/SKILL.md) | Revisa el ciclo principal, los controles y los primeros minutos. Publica los cambios justificados como issues de GitHub para Orbi con pruebas de juego. Usa `report only` para recibir la revisión sin guardar cambios. |
 | [`/beautify-github-readme`](skills/beautify-github-readme/SKILL.md) | Audita las rutas de lectura y publica issues verificados; las solicitudes explícitas de rediseño/hero y de solo auditoría mantienen su alcance. |
 
 ### Skills que trabajan en tu sesión (sin Orbi)
@@ -264,7 +265,6 @@ Estas skills hacen su trabajo en la sesión actual. No necesitan un despliegue d
 | [`/open-3d`](skills/open-3d/SKILL.md) | Construye escenas 3D procedurales para el navegador, comprueba los viewports y captura video verificado. |
 | [`/procedural-drawing`](skills/procedural-drawing/SKILL.md) | Dibuja ilustraciones renderizadas por CPU a partir de un estilo seleccionado. |
 | [`/genart`](skills/genart/SKILL.md) | Crea arte generativo con semilla y [comprueba la repetibilidad de Canvas en local](skills/genart/canvas.md). La verificación de SVG es manual. |
-| [`/game-review`](skills/game-review/SKILL.md) | Revisa el diseño, la sensación de juego y los primeros minutos de un juego: elige lentes de diseño, puntúa la sensación, mide una versión web y da hallazgos priorizados con evidencia. |
 | [`/sakurai`](skills/sakurai/SKILL.md) | Revisa un juego con la guía de Sakurai: relaciona el síntoma con las referencias de categorías en japonés en línea y da hallazgos priorizados con evidencia; el texto de upstream no se incluye sin un permiso de redistribución. |
 
 #### Documentación e instrucciones para agentes

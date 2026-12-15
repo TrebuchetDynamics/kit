@@ -205,6 +205,7 @@ keep the scope each skill describes.
 | [`/ponytail-audit`](skills/ponytail-audit/SKILL.md) | Audit a repository or folder. |
 | [`/ponytail-debt`](skills/ponytail-debt/SKILL.md) | Check revisit triggers and publish eligible shortcut-debt issues; explicit no-write reports only. |
 | [`/impeccable`](skills/impeccable/SKILL.md) | [Publish actionable UI findings](docs/workflows.md#ui-findings) as scoped GitHub issues; explicit design/edit requests keep their playbooks. The default for unnamed UI work. Try `/impeccable review the checkout flow on mobile`. |
+| [`/game-review`](skills/game-review/SKILL.md) | Review the core loop, feel and first minutes. Publish actionable findings as GitHub issues for Orbi with playtest checks. Use `report only` for an inline review without writes. |
 | [`/beautify-github-readme`](skills/beautify-github-readme/SKILL.md) | Audit reader paths and publish verified issues; explicit redesign/hero and audit-only requests keep their scope. |
 
 ### Skills that work in your session (no Orbi needed)
@@ -268,7 +269,6 @@ These skills do their work in the current session. They need no Orbi deployment.
 | [`/open-3d`](skills/open-3d/SKILL.md) | Build procedural browser 3D scenes, check viewports and capture verified video. |
 | [`/procedural-drawing`](skills/procedural-drawing/SKILL.md) | Draw CPU-rendered illustrations from a selected style. |
 | [`/genart`](skills/genart/SKILL.md) | Create seeded generative art and [check Canvas repeatability locally](skills/genart/canvas.md). SVG verification is manual. |
-| [`/game-review`](skills/game-review/SKILL.md) | Reviews a game's design, feel and first minutes: selects design lenses, scores game feel, measures a web build and gives prioritized findings with evidence. |
 | [`/sakurai`](skills/sakurai/SKILL.md) | Reviews a game with Sakurai's guidance: maps the symptom to the right Japanese category references online and gives prioritized findings with evidence; upstream text is not bundled without a redistribution grant. |
 
 #### Docs and agent instructions

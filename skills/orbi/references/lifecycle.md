@@ -12,6 +12,8 @@ Public skill syntax on all hosts: `/orbi setup` maps to helper `start` and
 authorizes scheduling. It prepares and validates if absent, then activates only
 after technical checks; valid existing targets skip preparation and
 retain exact saved selectors. `/orbi setup --prepare-only` maps to helper `setup`.
+The [model shorthand](actions.md#change-slots-or-model) maps to `set` instead.
+It requires an existing Codex deployment and preserves its scheduling state.
 The canonical skill consumes the public-only flag, forwarding all other supported
 arguments literally. Default `setup --dry-run` previews start without writes;
 `setup --prepare-only --dry-run` previews only preparation. Reject public
@@ -622,7 +624,11 @@ verified staged source and byte-equivalent intended files under normal setup rul
 Start checks ownership, source, provider, Node/Pi compatibility, authentication and
 bootstrap. If the exact pin matches the newest official release and all configured
 timers are enabled and active, it reports `already-running` without mutation,
-even between worker ticks. Otherwise, start reuses the [locked release transaction](#release-update).
+even between worker ticks. The same receipt includes full [status](../SKILL.md#status)
+with per-slot activity and queue evidence. It refreshes the scheduler after
+reading the queue so a pickup during that read is visible. Report the verified issue for each
+running slot or the reason attribution is unavailable. No second command is needed.
+Otherwise, start reuses the [locked release transaction](#release-update).
 Before quiescing, start verifies the engine is in its own Git checkout, separate
 from the delivery repository. It disables owned timers, cancels queued starts and
 stops running workers as needed, then syncs the resolved official tag, verifies its
@@ -772,7 +778,8 @@ its issue or remove its attempt files, worktrees or recovery inputs. It does not
 imply review or merge completed. Scheduling can start again with an explicit
 `start` or plain `update`; an installer refresh keeps it stopped.
 
-`status` is read-only. Its `doctor.state=failed` retains the upstream diagnostic
+`status` is read-only. A diagnostic timeout or launch failure leaves `doctor.state=unavailable`
+and preserves the worker and queue evidence. Its `doctor.state=failed` retains the upstream diagnostic
 outcome; it is not itself a Kit scheduling gate. A protection-only diagnostic is
 informational; inspect other failed prerequisites separately. No protection endpoint
 read is required by the shared Python preflight. Upstream `orbi status` fetches refs through `freeze_base`

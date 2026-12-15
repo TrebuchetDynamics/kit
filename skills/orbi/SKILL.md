@@ -16,13 +16,18 @@ lifecycle action run through `scripts/orbi_control.py`. For inspection, use
 [status](#status). Preserve the explicit action when a check fails. A failed
 status lookup is never a request to set up or start a deployment.
 
+**Model changes.** Pass `setup model VERSION VARIANT` unchanged, for example
+`setup model 6.3 astra`. This is [set model](references/actions.md#change-slots-or-model)
+on the current repository's existing Codex deployment. It preserves scheduling.
+Do not run start, edit metadata manually or substitute a different model.
+
 ## Intent and state: fast path
 
 | Owner intent / observed state | Meaning and next safe action |
 | --- | --- |
 | Explicit setup or start; genuinely absent deployment, no explicit config | `start` prepares, validates non-activating, then activates in **one invocation** if technical checks pass. No separate setup or approval. |
 | Preview setup or start | `setup --dry-run` maps to `start --dry-run`: a write-free preview. Staging-dependent checks stay deferred; success is not authorization. |
-| Explicit setup or start; valid existing target | Retain saved provider/harness; omit bootstrap selectors. Current with all configured timers enabled and active: `already-running`, no changes. Otherwise stop owned work as needed, sync/pin/check, repair units and start scheduling. A missing explicit config, partial or foreign target is **not absent**: inspect and repair deliberately. |
+| Explicit setup or start; valid existing target | Retain saved provider/harness; omit bootstrap selectors. If current with all configured timers enabled and active, relay `already-running` and the full [status](#status) from this receipt without changes. Otherwise stop owned work as needed, sync/pin/check, repair units and start scheduling. A missing explicit config, partial or foreign target is **not absent**: inspect and repair deliberately. |
 | Enabled/active owned timer; no observed running workers | Scheduling active, no worker observed. Activity outside the scan is *unknown*. |
 | `setup_busy` | Cite observed timer/worker state; inspect with `status`. Offer authorized stop only when deliberately re-preparing or pausing. |
 | Activation check fails or cannot be verified | Name the failed check and the next read-only check or exact repair. Report prepared, not started. |
@@ -36,7 +41,7 @@ paraphrases a routine command; extra reasoning needs a concrete unmet need.
 1. **Resolve intent.** `/orbi [status|version|setup|start|update|stop|prune|help]`
    and `/orbi set DEPLOYMENT ...` use
    `python3 -B <this-skill>/scripts/orbi_control.py --public <arguments>` on **every host**,
-   with public arguments unchanged. `--public` applies the mapping: `setup` runs helper
+   with public arguments unchanged. Apart from `setup model`, `--public` maps `setup` to helper
    `start`, `setup --prepare-only` runs non-activating helper `setup`; `--prepare-only`
    on another action and `setup --resume-setup` without `--prepare-only` are refused
    before any read with the corrected command. Never add `--allow-metered`.
@@ -157,6 +162,10 @@ See [host inventory](references/lifecycle.md#host-inventory).
 `--harness {pi-bolt,pi}` (default Pi-Bolt) and complete
 `--pi-providers PATH --pi-provider ID --pi-model ID` with optional `--pi-thinking LEVEL`.
 Reuse existing selections without bootstrap flags.
+
+For `already-running`, say scheduling was already active and follow [Status](#status)
+using the same receipt. Include each slot's verified assignment or observed state
+and the queue. Never imply a worker just started or invoke the helper again.
 
 **Done when** the receipt shows `already-running`, or `activation: started` with
 configured timers enabled and active. A held or failed activation names its blocker
