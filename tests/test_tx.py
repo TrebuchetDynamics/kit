@@ -257,6 +257,71 @@ class TxTests(unittest.TestCase):
         self.assertTrue(os.access(TX, os.X_OK), TX)
 
 
+class TxSessionSnapshotTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix='kit-tx-tmux-')
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        fake = self.root / 'tmux'
+        shutil.copy(ROOT / 'tests/fixtures/fake_tmux.sh', fake)
+        fake.chmod(0o755)
+        self.log = self.root / 'tmux.log'
+        self.config = self.root / 'session.config'
+        self.config.write_text('a,b=/tmp\n')
+        self.listing = self.root / 'sessions'
+        self.env = {**os.environ, 'TX_CONFIG': str(self.config), 'TX_COLOR': 'never',
+                    'TX_TMUX': str(fake), 'FAKE_TMUX_LOG': str(self.log),
+                    'FAKE_RUNNING_FILE': str(self.listing)}
+        self.env.pop('TMUX', None)
+
+    def run_tx(self, command, *, current=None):
+        self.log.write_text('')
+        env = self.env.copy()
+        if current is not None:
+            env.update(TMUX='fake', FAKE_CURRENT_SESSION=current)
+        result = subprocess.run([str(TX), command], env=env,
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.log.read_text().splitlines()
+        self.assertEqual([call for call in calls if call.startswith('list-sessions')],
+                         ['list-sessions -F #{session_name}'])
+        return result.stdout, calls
+
+    def test_long_listing_recognizes_both_ends_and_kills_current_last(self):
+        unrelated = ''.join(f'unrelated-session-{i:05d}\n' for i in range(10_300))
+        self.listing.write_text(f'a\n{unrelated}b\n')
+        with self.subTest(command='ls'):
+            stdout, _ = self.run_tx('ls')
+            self.assertIn('2 configured; 2 running; 0 missing target dirs.', stdout)
+        with self.subTest(command='kill-all'):
+            stdout, calls = self.run_tx('kill-all', current='a')
+            self.assertEqual(stdout, 'killed: b\nkilled: a\n2 killed; 0 not running.\n')
+            self.assertEqual([call for call in calls if call.startswith('kill-session')],
+                             ['kill-session -t =b', 'kill-session -t =a'])
+
+    def test_empty_and_prefix_only_listings_do_not_match(self):
+        for listing in ('', 'ab\nba\n'):
+            self.listing.write_text(listing)
+            with self.subTest(listing=listing, command='ls'):
+                stdout, _ = self.run_tx('ls')
+                self.assertIn('2 configured; 0 running; 0 missing target dirs.', stdout)
+            with self.subTest(listing=listing, command='kill-all'):
+                stdout, calls = self.run_tx('kill-all')
+                self.assertEqual(stdout, '0 killed; 2 not running.\n')
+                self.assertFalse(any(call.startswith('kill-session') for call in calls), calls)
+
+    def test_missing_directory_takes_precedence_over_running(self):
+        target = self.root / 'missing'
+        self.config.write_text(f'a={target}\n')
+        self.listing.write_text('a\n')
+        stdout, _ = self.run_tx('ls')
+        self.assertIn('1 configured; 0 running; 1 missing target dirs.', stdout)
+
+        target.mkdir()
+        stdout, _ = self.run_tx('ls')
+        self.assertIn('1 configured; 1 running; 0 missing target dirs.', stdout)
+
+
 class TxRemoveTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix='tx-remove-')

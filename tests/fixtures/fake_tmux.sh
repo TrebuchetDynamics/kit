@@ -3,7 +3,11 @@ set -e
 printf '%s\n' "$*" >> "$FAKE_TMUX_LOG"
 case "$1" in
   list-sessions)
-    for name in ${FAKE_RUNNING:-}; do printf '%s\n' "$name"; done
+    if [[ -n "${FAKE_RUNNING_FILE:-}" ]]; then
+      cat -- "$FAKE_RUNNING_FILE"
+    else
+      for name in ${FAKE_RUNNING:-}; do printf '%s\n' "$name"; done
+    fi
     ;;
   has-session)
     target=""
@@ -18,6 +22,8 @@ case "$1" in
   display-message)
     if [[ "$*" == *pane_current_path* ]]; then
       printf '%s\n' "${FAKE_PANE_PATH:-}"
+    elif [[ "$*" == 'display-message -p #S' ]]; then
+      printf '%s\n' "${FAKE_CURRENT_SESSION:-}"
     else
       printf '%s\n' "${FAKE_PANE_COMMAND:-}"
     fi
