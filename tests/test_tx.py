@@ -2,11 +2,13 @@
 import json
 import os
 import pty
+import select
 import shutil
 from pathlib import Path
 import shlex
 import subprocess
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -460,6 +462,151 @@ class TxConfigModuleTests(unittest.TestCase):
             (Path(folder) / 'agent').mkdir()
             return subprocess.run(['bash', '-c', f'source {shlex.quote(str(TX))}\n{script}'],
                                   env=env, capture_output=True, text=True, timeout=30)
+
+    def test_config_load_rejects_a_failed_read_in_a_conditional(self):
+        result = self.source('a=/tmp\n', '''
+cat() { command cat "$@"; return 7; }
+if (config_load); then
+    printf 'loaded config despite failed read\\n'
+    exit 0
+fi
+exit 7
+''')
+        self.assertEqual(result.returncode, 7, (result.stdout, result.stderr))
+        self.assertEqual(result.stdout, '')
+        self.assertIn('cannot read config', result.stderr)
+
+    def test_doctor_and_add_reject_an_unreadable_config(self):
+        for args in (('doctor',), ('add', 'b', '/tmp')):
+            with (self.subTest(args=args), tempfile.TemporaryDirectory(prefix='kit-tx-denied-') as folder):
+                path = Path(folder) / 'session.config'
+                original = b'a=/tmp\n'
+                path.write_bytes(original)
+                path.chmod(0o200)
+                if os.access(path, os.R_OK):
+                    self.skipTest('chmod cannot deny reads for this user; covered at the source seam')
+                env = {**os.environ, 'TX_CONFIG': str(path), 'TX_TMUX': 'true'}
+                try:
+                    result = subprocess.run([str(TX), *args], env=env, capture_output=True,
+                                            text=True, timeout=5)
+                finally:
+                    path.chmod(0o600)
+                self.assertEqual(path.read_bytes(), original, (result.stdout, result.stderr))
+                self.assertEqual(list(path.parent.iterdir()), [path])
+                self.assertNotEqual(result.returncode, 0, (result.stdout, result.stderr))
+                self.assertIn('cannot read config', result.stderr)
+                self.assertNotIn('targets: ok', result.stdout)
+                self.assertNotIn('added:', result.stdout)
+
+    def test_add_still_accepts_missing_and_readable_empty_configs(self):
+        with tempfile.TemporaryDirectory(prefix='kit-tx-empty-') as folder:
+            path = Path(folder) / 'session.config'
+            env = {**os.environ, 'TX_CONFIG': str(path)}
+            row = f'b={Path("/tmp").resolve()}\n'
+            for initial in ('missing', 'empty', 'dangling symlink'):
+                with self.subTest(initial=initial):
+                    if initial == 'empty':
+                        path.write_bytes(b'')
+                    elif initial == 'dangling symlink':
+                        path.unlink()
+                        path.symlink_to('missing.config')
+                    result = subprocess.run([str(TX), 'add', 'b', '/tmp'], env=env,
+                                            capture_output=True, text=True, timeout=5)
+                    if initial == 'dangling symlink':
+                        self.assertNotEqual(result.returncode, 0, result.stdout)
+                        self.assertEqual(os.readlink(path), 'missing.config')
+                        self.assertFalse(path.exists())
+                        continue
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, f'added: {row}')
+                    if initial == 'empty':
+                        self.assertEqual(path.read_text(), row)
+                    else:
+                        self.assertTrue(path.read_text().startswith('# tx sessions\n'), path.read_bytes())
+                        self.assertTrue(path.read_text().endswith(row), path.read_bytes())
+
+    def test_prompted_edit_requires_the_original_bytes_and_target(self):
+        target_path = Path('/tmp').resolve()
+        original = f'a={target_path}\n'.encode()
+        renamed = f'renamed={target_path}\n'.encode()
+        cases = ('unchanged', 'add', 'comment', 'final newline', 'retargeted', 'missing', 'unreadable')
+        for case in cases:
+            with (self.subTest(case=case), tempfile.TemporaryDirectory(prefix='kit-tx-prompt-') as folder):
+                root = Path(folder)
+                path = root / 'session.config'
+                path.write_bytes(original)
+                if case == 'retargeted':
+                    path.rename(root / 'first')
+                    (root / 'second').write_bytes(original)
+                    path.symlink_to('first')
+                if case == 'unreadable':
+                    path.chmod(0o200)
+                    can_deny_read = not os.access(path, os.R_OK)
+                    path.chmod(0o600)
+                    if not can_deny_read:
+                        self.skipTest('chmod cannot deny reads for this user')
+                env = {**os.environ, 'TX_CONFIG': str(path), 'TMPDIR': folder}
+                with subprocess.Popen([str(TX), 'edit', 'a'], env=env, stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE) as edit:
+                    try:
+                        prompt = b'Rename a to: '
+                        received = b''
+                        deadline = time.monotonic() + 5
+                        while len(received) < len(prompt):
+                            remaining = max(0, deadline - time.monotonic())
+                            self.assertTrue(select.select([edit.stderr], [], [], remaining)[0], received)
+                            chunk = os.read(edit.stderr.fileno(), len(prompt) - len(received))
+                            self.assertTrue(chunk, received)
+                            received += chunk
+                        self.assertEqual(received, prompt)
+
+                        expected = original
+                        if case == 'add':
+                            added = subprocess.run([str(TX), 'add', 'b', '/tmp'], env=env,
+                                                   capture_output=True, timeout=5)
+                            self.assertEqual(added.returncode, 0, added.stderr)
+                            expected = f'a,b={target_path}\n'.encode()
+                            self.assertEqual(path.read_bytes(), expected)
+                        elif case == 'comment':
+                            expected = b'# added during the prompt\n' + original
+                            path.write_bytes(expected)
+                        elif case == 'final newline':
+                            expected = original[:-1]
+                            path.write_bytes(expected)
+                        elif case == 'retargeted':
+                            path.unlink()
+                            path.symlink_to('second')
+                        elif case == 'missing':
+                            path.unlink()
+                        elif case == 'unreadable':
+                            path.chmod(0o200)
+                        stdout, stderr = edit.communicate(b'renamed\n', timeout=5)
+                    finally:
+                        if edit.poll() is None:
+                            edit.kill()
+                            edit.communicate(timeout=5)
+                        if case == 'unreadable':
+                            path.chmod(0o600)
+
+                if case == 'unchanged':
+                    self.assertEqual(edit.returncode, 0, stderr)
+                    self.assertEqual(stdout, f'renamed: a -> renamed={target_path}\n'.encode())
+                    self.assertEqual(path.read_bytes(), renamed)
+                else:
+                    self.assertNotEqual(edit.returncode, 0, (stdout, stderr))
+                    self.assertNotIn(b'renamed:', stdout)
+                    self.assertIn(b'retry', stderr)
+                    if case == 'missing':
+                        self.assertFalse(path.exists())
+                    else:
+                        self.assertEqual(path.read_bytes(), expected)
+                if case == 'retargeted':
+                    self.assertEqual(os.readlink(path), 'second')
+                    self.assertEqual((root / 'first').read_bytes(), original)
+                    self.assertEqual((root / 'second').read_bytes(), original)
+                expected_files = {'first', 'second', path.name} if case == 'retargeted' else {path.name}
+                self.assertEqual({file.name for file in root.iterdir()},
+                                 set() if case == 'missing' else expected_files)
 
     def assert_rejected_mutation(self, script):
         with tempfile.TemporaryDirectory(prefix='kit-tx-rejected-') as folder:

@@ -297,6 +297,10 @@ tx ga
 ```
 
 `tx edit` renames exactly one alias to one new alias, including when prompted. Comma-separated replacement names and names already in use are rejected.
+If the config's contents (including comments) or resolved symlink target change
+while the prompt is open, or the file becomes missing or unreadable, `tx edit`
+rejects the rename. Check the current config and retry. If `tx doctor` or `tx add`
+reports a read error, restore read access to the config before retrying.
 
 `tx remove <alias-or-pattern> [alias-or-pattern ...]` accepts one or more nonempty
 selectors. A literal selects one alias: exact names win, otherwise the shortest
