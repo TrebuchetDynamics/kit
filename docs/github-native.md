@@ -257,7 +257,8 @@ supplied, start first uses the same setup preparation, validates non-activating,
 then rebinds and revalidates under the activation lock. Existing targets skip
 initial preparation and reject bootstrap/harness selectors. Start reports
 `already-running` without mutation when the newest official release is pinned and
-all configured timers are enabled and active. Otherwise it uses the same locked
+all configured timers are enabled and active. That receipt includes full status
+with worker assignments, scheduler health and the queue. Otherwise it uses the same locked
 release transaction as update, quiescing owned work as needed, then repairing units
 and activating only after the [deployment check](../skills/orbi/references/lifecycle.md#activation-evidence)
 passes. Failed sync or check starts nothing and reports a bound recovery command.
@@ -543,8 +544,9 @@ Code, or `$kit:orbi` in Codex. The [Orbi skill](../skills/orbi/SKILL.md) provide
 | `version` | Read-only selected deployment engine release/revision and verification evidence, without full status or global CLI probes. |
 | `help` | Read-only action reference, without a repository or deployment. |
 | `setup` | Start by default: map to `start`, preparing and validating if absent. |
+| `setup model VERSION VARIANT` | [Change the current Codex deployment's model](../skills/orbi/references/actions.md#change-slots-or-model) through `set`. Preserve scheduling and import missing verified model metadata from Pi when eligible. |
 | `setup --prepare-only` | Prepare source/configuration without scheduling or timer activation (direct helper `setup`). |
-| `start` | The command authorizes scheduling after checks: prepare if absent; otherwise stop owned work as needed, sync, pin and validate the newest release, then repair units and start scheduling. No changes if already current with all configured timers enabled and active. |
+| `start` | The command authorizes scheduling after checks. Prepare if absent, otherwise stop owned work as needed, sync, pin and validate the newest release, then repair units and start scheduling. If already current with all configured timers enabled and active, return full status without changes. |
 | `update` | Plain `update` authorizes maintenance and activation, even after an earlier `stop`. Disable owned timers, cancel queued starts and stop owned workers, then pin and validate the newest official release before starting scheduling. `update --stop` updates and leaves scheduling stopped. It is not `/update-kit`. |
 | `stop` | Disable owned timers, cancel queued starts and stop owned workers through systemd. Report `stopped` after verified inactivity. |
 | `prune` | On Linux, preview verified finished Orbi task worktrees and stale unloaded user unit templates. Use `prune --apply` to remove candidates. See [prune safety checks](../skills/orbi/references/lifecycle.md#prune). |

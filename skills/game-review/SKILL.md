@@ -1,10 +1,16 @@
 ---
 name: game-review
-description: "Review a game's core loop, feel and first minutes."
+description: "Review gameplay and publish GitHub issues for Orbi."
 license: MIT
 ---
 
 # Game Review
+
+An explicit `/game-review` authorizes review and issue publication by default.
+Use the [single-invocation specialist handoff](../shared/PLAN-HANDOFF.md#single-invocation-specialist-handoff)
+to publish actionable findings in the same invocation. For `report only`,
+`read-only`, `no-write` or `dry-run`, return the review inline and write nothing,
+including reports, captures and scratch files. Skip step 7 in that mode.
 
 Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
 [communication rules](../shared/COMMUNICATION.md) to user-facing text.
@@ -80,7 +86,8 @@ videos that the user did not supply.
 
 ## 6. Write the findings
 
-Give three to six strong findings, P1 first. Write each finding with:
+Aim for three to six strong findings, P1 first. Give fewer when the evidence
+supports fewer. Include every actionable outcome in the handoff.
 
 - **Evidence label:** **Observed** (in the material or a measurement), **Inferred**
   (follows from the described rules or code) or **Assumed** (depends on a stated
@@ -97,13 +104,42 @@ interpretations. Do not invent playtest results, metrics or quotes. Accessibilit
 safety and platform requirements take priority over a design heuristic. Write the
 review in the user's language.
 
+## 7. Publish GitHub issues for Orbi
+
+1. Verify the game repository from the request and repository evidence. A build
+   URL or screenshot alone does not identify it. If the target is unclear, give
+   the review inline and name the missing repository. Reconcile issues and linked
+   PRs through the shared handoff, reuse matching issues and preserve ownership.
+2. Group findings that share a fix and a check. For each uncovered outcome, link
+   the source revision, name the player impact, priority and evidence, and bound
+   the smallest change and exclusions. Turn the measurement or playtest into
+   observable acceptance criteria with exact verification steps. Keep private
+   material out of GitHub. Hold **Assumed** causes and unresolved design choices
+   with the evidence or decision needed. Continue independent work.
+   For example, if Retry ignores the first tap, check that one tap starts exactly
+   one playable attempt. Leave a suspected input delay unconfirmed until measured.
+3. Preview proposed issues in chat and continue without waiting for approval.
+   Validate the batch with [Kit's publisher](../../scripts/github_issues.py)
+   and run it with `--apply` against the verified game repository. Use stable
+   keys. The publisher creates issues with `ai-planning`, verifies the batch and
+   native `blockedBy` dependencies, then adds `ai-ready` last (or the configured
+   dispatch label). For `no-dispatch`, set `ready: false` and `pending_reason`
+   to keep new issues in `ai-planning`.
+4. Return verified issue links and observed states alongside the findings.
+   If nothing qualifies, create no new issues and explain why. Before publication,
+   report blocked proposals as **UNSAVED** with the exact failure and retry.
+   After a failed write, use the [per-issue partial receipt](../shared/PLAN-HANDOFF.md#publication-receipt)
+   and reconcile before retrying.
+
 ## Boundaries
 
 - Not Sakurai's specific guidance; use `/sakurai`.
 - Not UI styling; use `/impeccable` for interface design.
-- Not a game implementation or delivery workflow; use `/plan-for-me` to plan work.
+- Stop after publication. Orbi owns implementation. Do not edit the game,
+  activate Orbi or infer worker pickup from a label.
 
 **Done when:** the review names the lenses used, gives feel scores with evidence or
 says why none were scored, and gives prioritized findings with evidence labels, a
 smallest change and a check for each. Each measurement gives its tool, build,
-viewport and limits.
+viewport and limits. Each actionable finding has an issue link or an explicit
+reason it was held, covered or left unpublished.

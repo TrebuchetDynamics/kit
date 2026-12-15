@@ -26,15 +26,28 @@ worktrees stayed and the estimated bytes freed. See
 ```text
 /orbi set sdrhf slots 1
 /orbi set sdrhf model PROVIDER/MODEL [THINKING] [--allow-metered]
+/orbi setup model 6.3 astra
 ```
 
 Select a prepared local deployment by a unique unit name prefix, repository
 name, or path to its `orbi.toml`. Use the exact config path if a name is
 ambiguous. Slots must be a positive integer from 1 to 5, the supported Orbi
-scheduler range. Use a provider and model already listed in that deployment's
-Pi metadata; an unknown model is refused before any writes. Omit `THINKING` to
+scheduler range. Omit `THINKING` to
 keep the saved value, or pass `off`, `minimal`, `low`, `medium`, `high`, `xhigh`,
 or `max`.
+
+Public `setup model VERSION VARIANT` selects `openai-codex/gpt-VERSION-variant`
+on the current repository's existing `openai-codex` deployment. This model-only
+request follows `set` and cannot create a deployment or start a stopped one.
+Use `set` with the exact provider and model for other forms.
+
+Both routes use the deployment catalog first. For a missing model on the
+same standard Codex route, the helper checks `~/.pi/agent/models-store.json`.
+Only one matching Pi entry with the same provider, endpoint, protocol and
+valid limits can extend the deployment-local `.orbi/pi-providers.json`.
+Unknown models, incompatible entries and shared catalogs stay unchanged.
+The helper backs up the local catalog before appending the model under the
+deployment lock. Report `change.catalog_backup` alongside the config backup.
 
 A move from a subscription provider to a metered provider (such as OpenRouter)
 requires explicit `--allow-metered`. It also applies to an explicit metered

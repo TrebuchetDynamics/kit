@@ -854,12 +854,13 @@ def load_provider_metadata(deployment):
     return data
 
 
-def provider_evidence(deployment):
+def provider_evidence(deployment, metadata=None):
     provider = deployment.data.get('pi_provider')
     model = deployment.data.get('pi_model')
     if not provider or not model:
         return {'state': 'unavailable', 'reason': 'no explicit pi_provider/pi_model selection'}
-    metadata = load_provider_metadata(deployment)
+    if metadata is None:
+        metadata = load_provider_metadata(deployment)
     if not metadata:
         return {'state': 'unavailable', 'reason': 'pi_providers metadata is missing or invalid'}
     providers = metadata.get('providers')
@@ -936,13 +937,13 @@ def guard_provider_selection(ctx, deployment, candidate, *, allow_metered, boots
                            fix=f'keep a subscription provider or {retry}', exit_code=2)
 
 
-def require_provider(deployment):
+def require_provider(deployment, *, metadata=None):
     if provider := deployment.data.get('pi_provider'):
         require_allowed_provider(deployment, provider, deployment.data.get('pi_model'))
     if review := deployment.data.get('review_pi_provider'):
         require_allowed_provider(deployment, review,
                                  deployment.data.get('review_pi_model') or deployment.data.get('pi_model'))
-    evidence = provider_evidence(deployment)
+    evidence = provider_evidence(deployment, metadata)
     if evidence['state'] != 'ok':
         raise ControlError(
             'provider_unavailable',
@@ -1698,9 +1699,13 @@ def scheduler_snapshot(ctx, deployment, *, indices=None, scan_last=MAX_INSTANCES
     return {'state': 'ok', 'timers': timers, 'services': services, 'inventory': inventory}
 
 
-def safe_scheduler_snapshot(ctx, deployment):
+def safe_scheduler_snapshot(ctx, deployment, *, known_indices=None):
     scan_last = max(MAX_INSTANCES, deployment.max_concurrency)
     try:
+        if known_indices is not None:
+            # A timer can fire during queue lookup. Refresh the full start inventory,
+            # including pending jobs and any instances outside the usual status scan.
+            return update_observation(ctx, deployment, known_indices=known_indices)
         return scheduler_snapshot(ctx, deployment, scan_last=scan_last)
     except (ControlError, OSError, UnicodeError, subprocess.SubprocessError):
         return unavailable_scheduler(deployment, 'scheduler evidence could not be read',
@@ -1998,11 +2003,16 @@ def queue_evidence(ctx, repo, target=None):
     return result
 
 def doctor_evidence(ctx, deployment):
-    state, _ = bootstrap_evidence(ctx, deployment)
-    if state != 'compatible':
-        return {'state': 'unavailable', 'reason': f'bootstrap is {state}'}
-    proc = orbi(ctx, deployment, 'doctor', '--config', str(deployment.config_path),
-                timeout=120, allow_failure=True)
+    try:
+        state, _ = bootstrap_evidence(ctx, deployment)
+        if state != 'compatible':
+            return {'state': 'unavailable', 'reason': f'bootstrap is {state}'}
+        proc = orbi(ctx, deployment, 'doctor', '--config', str(deployment.config_path),
+                    timeout=120, allow_failure=True)
+    except ControlError as exc:
+        return {'state': 'unavailable', 'reason': exc.code}
+    except (OSError, UnicodeError) as exc:
+        return {'state': 'unavailable', 'reason': type(exc).__name__}
     return {'state': 'ok' if proc.returncode == 0 else 'failed'}
 
 
@@ -2126,7 +2136,7 @@ def engine_summary(ctx, target, source, *, include_bootstrap=True):
         match = re.fullmatch(r'orbi (\d+\.\d+\.\d+[a-zA-Z0-9.+-]*)\s*', proc.stdout)
         if proc.returncode == 0 and match:
             cli.update(state='unverified', version=match[1])
-    except ControlError:
+    except (ControlError, OSError, UnicodeError):
         pass
     cli['comparison'] = ('unknown' if not result['version'] or not cli['version'] else
                          'match' if cli['version'] == result['version'] else 'mismatch')
@@ -2257,7 +2267,7 @@ def activity_linux(ctx, target, repo, snapshot):
             ticks[timer] = {key: value for key, value in values.items()
                             if key in {'LastTriggerUSec', 'NextElapseUSecRealtime'}
                             and len(value) <= 100} if proc.returncode == 0 else {}
-        except (ControlError, ValueError):
+        except (ControlError, OSError, ValueError):
             ticks[timer] = {}
     complete = (snapshot['state'] == 'ok' and bool(slots)
                 and snapshot.get('inventory', {}).get('configured_slots_covered', False)) and all(
@@ -2269,23 +2279,26 @@ def activity_linux(ctx, target, repo, snapshot):
 
 def local_deployment_summary(ctx, target, *, metadata_only=False):
     """Reusable local metadata; no queue, GitHub, doctor or repo-specific probes."""
+    try:
+        source = source_evidence(ctx, target)
+    except (ControlError, OSError, UnicodeError):
+        source = {'state': 'unavailable'}
     if metadata_only:
-        try:
-            source = source_evidence(ctx, target)
-        except ControlError:
-            source = {'state': 'unavailable'}
         return {'config': str(target.config_path),
                 'engine': engine_summary(ctx, target, source, include_bootstrap=False)}
-    source = source_evidence(ctx, target)
     harness = harness_evidence(ctx, target)
     usable = harness['state'] == 'verified' or (harness['management'] == 'legacy' and harness['state'] == 'unknown')
+    try:
+        bootstrap = bootstrap_evidence(ctx, target)[0] if usable else 'unavailable'
+    except (ControlError, OSError, UnicodeError):
+        bootstrap = 'unavailable'
     provider = provider_evidence(target)
     if (provider_id := target.data.get('pi_provider')) and (model := target.data.get('pi_model')):
         provider.update(provider=provider_id, model=model,
                         metered=provider_metered(ctx, target, provider_id, model) is not False)
     return {'config': str(target.config_path), 'deploy_home': str(target.deploy_home),
             'unit_name': target.unit_name, 'pin': target.pin, 'source': source['state'],
-            'bootstrap': bootstrap_evidence(ctx, target)[0] if usable else 'unavailable',
+            'bootstrap': bootstrap,
             'provider': provider, 'slots': target.max_concurrency,
             'harness': harness, 'engine': engine_summary(ctx, target, source),
             'last_lifecycle': last_lifecycle(target)}
@@ -2367,8 +2380,12 @@ def status_linux(ctx, repo, explicit_config):
                               'timers': {}, 'services': {}},
                 'queue': queue, 'doctor': {'state': 'skipped'}}
     validate_target(target, repo)
+    return deployed_linux_status(ctx, repo, target, queue)
+
+
+def deployed_linux_status(ctx, repo, target, queue, *, known_indices=None):
     summary = local_deployment_summary(ctx, target)
-    snapshot = safe_scheduler_snapshot(ctx, target)
+    snapshot = safe_scheduler_snapshot(ctx, target, known_indices=known_indices)
     activity = activity_linux(ctx, target, repo, snapshot)
     enrich_activity(activity, queue)
     harness = summary['harness']
@@ -3008,6 +3025,16 @@ def require_start_config_binding(target):
                                f'ORBI_CONFIG in {target.env_path} before starting', exit_code=2)
 
 
+def start_receipt(ctx, repo, target, state, report, *, known_indices=None, **fields):
+    receipt = {'action': 'start', 'platform': ctx.platform, 'status': state,
+               'dry_run': False, 'repo': repo.full, 'deployment': report, **fields}
+    if state != 'already-running':
+        return receipt
+    status = deployed_linux_status(ctx, repo, target, queue_evidence(ctx, repo, target),
+                                   known_indices=known_indices)
+    return {**status, **receipt, 'deployment': {**report, **status['deployment']}}
+
+
 def command_start(ctx, args):
     target = None
     try:
@@ -3111,13 +3138,12 @@ def prepare_or_preview_start(ctx, args, repo, target):
         with locked(ctx, target.config_path):
             steps.append({'step': 'lock', 'status': 'ok', 'mutation': 'completed'})
             activation = 'possible'
-            snapshot, state, first_tick = activate_existing_locked(
+            _, state, first_tick = activate_existing_locked(
                 ctx, args, repo, target, identities, steps, current, activated)
             current = {'step': 'release_lock', 'mutation': 'possible'}
-        return {'action': 'start', 'platform': ctx.platform, 'status': state,
-                'dry_run': False, 'repo': repo.full, 'deployment': report,
-                'steps': steps, 'activated': bool(activated) or state == 'started',
-                'first_tick': first_tick, 'preparation': preparation}
+        return start_receipt(ctx, repo, target, state, report, steps=steps,
+                             activated=bool(activated) or state == 'started',
+                             first_tick=first_tick, preparation=preparation)
     except (ControlError, OSError, UnicodeError, subprocess.SubprocessError) as error:
         if current['step'] == 'recheck_paths':
             activation = 'none'  # shared preflight failed before any activation action
@@ -3722,6 +3748,71 @@ def resolve_set_target(ctx, selector):
                        exit_code=2)
 
 
+def numeric_limits(value):
+    """Pi cost tiers and input limits contain numbers, never arbitrary strings."""
+    if isinstance(value, dict):
+        return all(numeric_limits(item) for item in value.values())
+    if isinstance(value, list):
+        return all(numeric_limits(item) for item in value)
+    return type(value) in (float, int) and 0 <= value < float('inf')
+
+
+def extended_model_catalog(ctx, target, candidate):
+    """Stage one missing Codex model in memory. Never repair an existing entry or shared file."""
+    provider = candidate.data['pi_provider']
+    model = candidate.data['pi_model']
+    if (provider != 'openai-codex' or target.data.get('pi_provider') != provider
+            or target.provider_file != target.deploy_home / '.orbi/pi-providers.json'):
+        return None
+    metadata = load_provider_metadata(target)
+    route = (metadata or {}).get('providers', {}).get(provider, {})
+    models = route.get('models')
+    if (not models or any(row['id'] == model for row in models)
+            or route.get('api') != 'openai-codex-responses'
+            or set(route) != {'models', 'api', 'baseUrl'}):
+        return None
+    path = checked_path(home_dir(ctx) / '.pi/agent/models-store.json', 'Pi model catalog')
+    try:
+        if (not path.is_file() or path.stat().st_uid != os.getuid()
+                or path.stat().st_mode & 0o022):
+            return None
+        store = json.loads(bounded_text(path, limit=8 * 1024 * 1024))
+        rows = store[provider]['models']
+        if not isinstance(rows, list):
+            return None
+        matches = [row for row in rows if isinstance(row, dict) and row.get('id') == model]
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        return None
+    if len(matches) != 1:
+        return None
+    row = matches[0]
+    fields = {'id', 'name', 'api', 'baseUrl', 'reasoning', 'input', 'cost', 'contextWindow',
+              'maxTokens', 'thinkingLevelMap', 'compat', 'inputLimits'}
+    thinking = row.get('thinkingLevelMap', {})
+    compat = row.get('compat', {})
+    inputs = row.get('input')
+    if (row.get('provider') != provider or row.get('api') != route['api']
+            or row.get('baseUrl') != route['baseUrl'] or not isinstance(row.get('name'), str)
+            or not isinstance(row.get('reasoning'), bool)
+            or not isinstance(inputs, list) or 'text' not in inputs
+            or any(item not in ('text', 'image') for item in inputs)
+            or not isinstance(compat, dict) or not all(isinstance(v, bool) for v in compat.values())
+            or not isinstance(thinking, dict) or any(k not in THINKING_LEVELS or
+                (v is not None and v not in THINKING_LEVELS) for k, v in thinking.items())
+            or any(not isinstance(row[key], dict) or not numeric_limits(row[key])
+                   for key in ('cost', 'inputLimits') if key in row)
+            or not row['name'].strip() or set(row) - fields - {'provider', 'type'}):
+        return None
+    path = target.provider_file
+    if (path.stat().st_nlink != 1 or any(
+            item.config_path != target.config_path and item.provider_file == path
+            for item in load_deployments(ctx, target.repo_dir or target.config_path.parent))):
+        raise ControlError('shared_catalog', 'another path or deployment shares the model catalog',
+                           fix='provision a private deployment catalog before selecting a missing model')
+    models.append({key: value for key, value in row.items() if key in fields})
+    return sanitized_metadata(metadata)
+
+
 def command_set(ctx, args):
     if args.config is not None or args.repo_dir is not None or args.dry_run:
         raise ControlError('invalid_set_selection', 'set takes a positional deployment and does not support --dry-run',
@@ -3731,7 +3822,14 @@ def command_set(ctx, args):
         raise ControlError('invalid_set_selection', 'set requires a deployment and either slots or model',
                            fix='use ' + ' or '.join(SET_USAGE), exit_code=2)
     selector, key, value, *thinking = operands
-    if key == 'slots':
+    shorthand = selector == '.' and key == 'model'
+    if shorthand:
+        if (len(thinking) != 1 or not re.fullmatch(r'[0-9]+(?:\.[0-9]+)?', value)
+                or not re.fullmatch(r'[a-zA-Z][a-zA-Z0-9-]*', thinking[0]) or args.allow_metered):
+            raise ControlError('invalid_set_value', 'expected a GPT version and variant',
+                               fix='use /orbi setup model 6.3 astra or ' + SET_USAGE[1], exit_code=2)
+        changes = {'pi_provider': 'openai-codex', 'pi_model': f'gpt-{value}-{thinking[0].lower()}'}
+    elif key == 'slots':
         if args.allow_metered:
             raise ControlError('invalid_metered_selection', '--allow-metered does not apply to slots',
                                fix='omit --allow-metered', exit_code=2)
@@ -3758,8 +3856,16 @@ def command_set(ctx, args):
                                        + ', '.join(THINKING_LEVELS), exit_code=2)
             changes['pi_thinking'] = thinking[0]
     try:
-        target = resolve_set_target(ctx, selector)
-        repo = repo_identity(ctx, target.repo_dir or target.config_path.parent)
+        if shorthand:
+            repo = repo_identity(ctx, ctx.cwd)
+            target = select_target(ctx, repo, None, require=True)
+            if target.data.get('pi_provider') != changes['pi_provider']:
+                raise ControlError('invalid_set_value', 'model shorthand requires a saved openai-codex provider',
+                                   fix='select the provider explicitly with ' + SET_USAGE[1], exit_code=2)
+            args.operands = [str(target.config_path), 'model', 'openai-codex/' + changes['pi_model']]
+        else:
+            target = resolve_set_target(ctx, selector)
+            repo = repo_identity(ctx, target.repo_dir or target.config_path.parent)
         if select_target(ctx, repo, str(target.config_path), require=True) != target:
             raise ControlError('target_changed', 'set target changed during discovery',
                                fix='inspect the selected config and retry with its exact path', exit_code=2)
@@ -3809,6 +3915,7 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
     """Quiesce as needed, update, and activate only after validation."""
     fleet = fleet_row is not None
     setting = changes is not None
+    catalog = None
     action = 'set' if setting else ('start' if start else 'update')
     change = None
     symlink_error = 'unknown_target' if start else 'unit_conflict'
@@ -3845,8 +3952,9 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
             candidate = deployment_from(target.config_path, {**target.data, **changes})
             if 'pi_provider' in changes:
                 guard_provider_selection(ctx, target, candidate, allow_metered=args.allow_metered)
+                catalog = extended_model_catalog(ctx, target, candidate)
             try:
-                provider = require_provider(candidate)
+                provider = require_provider(candidate, metadata=catalog)
             except ControlError as error:
                 if 'pi_model' in changes and error.code == 'provider_unavailable':
                     error.fix = 'choose a provider/model with verified metadata in the deployment catalog, then retry set'
@@ -3879,7 +3987,7 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
             replacement = setting_replacement(target, original, changes)
             change = {'old': {key: (target.max_concurrency if key == 'max_concurrency' else target.data.get(key))
                               for key in changes}, 'new': changes, 'backup': None}
-        evidence = prerequisites(ctx, candidate, action=action, provider=provider,
+        evidence = prerequisites(ctx, candidate, action=action, provider=provider, metadata=catalog,
                                  allow_bootstrap_install=False)
         bound_selectors = (' --repo-dir ' + shlex.quote(str(repo.path))
                            + ' --config ' + shlex.quote(str(target.config_path)))
@@ -3935,11 +4043,11 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
                 live = any(item['state'] in ACTIVE_STATES for item in snapshot['services'].values())
                 steps.append({'step': 'release_update', 'status': 'not-needed',
                               'reason': 'current release and configured timers enabled and active'})
-                return {'action': action, 'platform': ctx.platform, 'status': 'already-running',
-                        'dry_run': False, 'repo': repo.full,
-                        'deployment': {**report, 'deployed_commit': expected}, 'steps': steps,
-                        'activated': False, 'scheduler': snapshot, 'engine_update': 'up_to_date',
-                        'first_tick': 'already-active' if live else 'not-requested', **start_fields}
+                return start_receipt(ctx, repo, target, 'already-running',
+                                     {**report, 'deployed_commit': expected},
+                                     known_indices=snapshot['inventory']['additional_instances'],
+                                     steps=steps, activated=False, engine_update='up_to_date',
+                                     first_tick='already-active' if live else 'not-requested', **start_fields)
 
         if start or fleet:
             if fleet:
@@ -3980,8 +4088,11 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
             require_harness(ctx, target)
             if setting and 'pi_provider' in changes:
                 guard_provider_selection(ctx, target, candidate, allow_metered=args.allow_metered)
-            provider = require_provider(candidate)
-            evidence = prerequisites(ctx, candidate, action=action, provider=provider,
+                if extended_model_catalog(ctx, target, candidate) != catalog:
+                    raise ControlError('target_changed', 'model metadata changed during preflight',
+                                       fix='verify the Pi and deployment catalogs before retrying')
+            provider = require_provider(candidate, metadata=catalog)
+            evidence = prerequisites(ctx, candidate, action=action, provider=provider, metadata=catalog,
                                      allow_bootstrap_install=False)
             snapshot = update_observation(ctx, target)
             if fleet or setting:
@@ -4054,8 +4165,25 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
                 return select_target(ctx, repo, args.config, require=True)
 
             if setting:
-                if replacement != original:
+                if replacement != original or catalog is not None:
                     stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
+                if catalog is not None:
+                    path = target.provider_file
+                    if extended_model_catalog(ctx, target, candidate) != catalog:
+                        raise ControlError('target_changed', 'model metadata changed during drain',
+                                           fix='verify the catalogs before retrying')
+                    current = {'step': 'backup_catalog', 'mutation': 'possible'}
+                    backup = path.with_name(path.name + '.bak-' + stamp)
+                    atomic_publish(backup, identities[path][-1].decode('utf-8'), reuse_only=True)
+                    change['catalog_backup'] = str(backup)
+                    steps.append({'step': 'backup_catalog', 'status': 'ok', 'mutation': 'completed'})
+                    current = {'step': 'write_catalog', 'mutation': 'possible'}
+                    if file_identity(path) != identities[path]:
+                        raise ControlError('target_changed', 'deployment catalog changed during backup',
+                                           fix='inspect the changed file and preserve the backup')
+                    atomic_publish(path, provider_text(catalog))
+                    steps.append({'step': 'write_catalog', 'status': 'ok', 'mutation': 'completed'})
+                if replacement != original:
                     backup = target.config_path.with_name(target.config_path.name + '.bak-' + stamp)
                     current = {'step': 'backup_config', 'mutation': 'possible'}
                     atomic_publish(backup, original, reuse_only=True)
@@ -4070,7 +4198,7 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
                 current = {'step': 'validate_non_activating', 'mutation': 'none'}
                 target = read_target()
                 validated_identities = setup_file_identities(target)
-                if target != candidate:
+                if target != candidate or (catalog is not None and load_provider_metadata(target) != catalog):
                     raise ControlError('target_changed', 'deployment did not retain the requested setting',
                                        fix='inspect concurrent changes; preserve recovery inputs', exit_code=2)
                 run_orbi_check(ctx, target)
@@ -4268,6 +4396,8 @@ def render(ctx, document, json_mode, *, verbose=False):
                     ctx.out.write(f'{key}: {json.dumps(change["old"][key])} -> {json.dumps(value)}\n')
                 if change['backup']:
                     ctx.out.write(f"Backup: {change['backup']}\n")
+                if change.get('catalog_backup'):
+                    ctx.out.write(f"Catalog backup: {change['catalog_backup']}\n")
             if document['stopped_services']:
                 ctx.out.write("Stopped workers: " + ', '.join(document['stopped_services']) + '\n')
             ctx.out.write(f"Engine {document['engine_update']}: {document['deployment']['deployed_commit']}\n")
@@ -4320,7 +4450,10 @@ def render(ctx, document, json_mode, *, verbose=False):
         ctx.out.write(f"Orbi: {engine.get('version') or 'unknown'} "
                       f"revision={engine.get('revision') or 'unknown'} "
                       f"({engine['state']}; {engine.get('reason', engine.get('provenance'))})\n")
-    if document.get('action') == 'status' and 'repo' in document:
+    already_running = document.get('status') == 'already-running'
+    if (document.get('action') == 'status' or already_running) and 'repo' in document:
+        if already_running:
+            ctx.out.write('Already running\n')
         deployment = document['deployment']
         engine = deployment.get('engine', {})
         ctx.out.write(f"Repository: {document['repo']}\n")
@@ -4444,6 +4577,8 @@ def render_error(ctx, action, exc, json_mode):
         ctx.err.write(f"Orbi {action}: {exc.evidence.get('target', 'unbound target')}\n")
         if action == 'set' and (backup := exc.evidence.get('change', {}).get('backup')):
             ctx.err.write(f'Backup: {backup}\n')
+        if action == 'set' and (backup := exc.evidence.get('change', {}).get('catalog_backup')):
+            ctx.err.write(f'Catalog backup: {backup}\n')
         if exc.evidence.get('engine_update') in {'updated', 'up_to_date'}:
             ctx.err.write('Engine validated; ' + (
                 'start failed or remains unverified.\n'
@@ -7092,7 +7227,7 @@ def command_help(ctx, args):
             {'command': '/orbi set my-repo slots 1',
              'outcome': 'Wait for workers, back up the config and apply one slot without changing the engine pin.'},
             {'command': '/orbi set my-repo model PUBLISHED_PROVIDER_ID/PUBLISHED_MODEL_ID high',
-             'outcome': 'Select an existing catalog model and optional thinking level; omission keeps saved thinking.'},
+             'outcome': 'Select a verified model and optional thinking level. Omission keeps saved thinking.'},
             {'command': '/orbi update --stop',
              'outcome': 'Quiesce owned units and update after idle readback; leave stopped. Unit refresh waits for authorized start.'},
             {'command': '/orbi update',
@@ -7236,7 +7371,8 @@ ACTIONS = {
                     '--pi-providers', '--pi-provider', '--pi-model', '--pi-thinking', '--allow-metered', '--harness'],
         'when': 'Prepare only if genuinely absent with no explicit --config. Existing targets quiesce as needed '
                 'and sync, pin and validate before activation. No changes if current with configured timers enabled '
-                'and active. On failure report the specific check and next safe action.',
+                'and active. Already-running deployments return full status including worker assignments and queue. '
+                'On failure report the specific check and next safe action.',
     },
     'update': {
         'handler': command_update,
@@ -7259,6 +7395,8 @@ ACTIONS = {
         'applies': ['--json', '--allow-metered'],
         'when': 'Use a unique local unit prefix, repository name, or config path. '
                 f'Slots must be a positive integer from 1 to {MAX_INSTANCES}. '
+                'Public setup model 6.3 astra selects openai-codex/gpt-6.3-astra on the current Codex deployment. '
+                'A missing Codex model can be imported from the local Pi catalog after verification and backup. '
                 'An unknown provider/model is refused before writes.',
     },
     'stop': {
@@ -7434,6 +7572,11 @@ def public_argv(argv):
                            fix='omit --prepare-only, or use /orbi setup --prepare-only', exit_code=2)
     if action != 'setup':
         return argv
+    if argv[position + 1:position + 2] == ['model']:
+        if prepare_only or '--resume-setup' in argv:
+            raise ControlError('invalid_set_selection', 'setup model changes an existing deployment',
+                               fix='omit preparation flags or use /orbi setup --prepare-only', exit_code=2)
+        return [*argv[:position], 'set', '.', *argv[position + 1:]]
     rest = [token for token in argv if token != '--prepare-only']
     if prepare_only:
         return rest

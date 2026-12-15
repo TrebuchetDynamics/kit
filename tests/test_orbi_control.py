@@ -7109,6 +7109,77 @@ class SchedulingUpdateTests(unittest.TestCase):
                     self.assertEqual(code, 0, doc)
                     self.assertEqual(doc['status'], 'started')
 
+    def test_repeated_start_reports_verified_work_and_queue_in_json_and_text(self):
+        nodes = [PendingStatusTests.issue(43, ['ai-ready']),
+                 PendingStatusTests.issue(42, ['ai-in-progress'])]
+        # The timer fires while GitHub is answering the queue request.
+        picked_up = self.h.root / 'picked_up'
+        self.active_rules(move=False, extra=[
+            *RunningStatusTests.binding(self, 1, 42, '1234abcd'),
+            {'tool': 'systemctl', 'argv_contains': ['show', 'ActiveState', f'{self.prefix}@1.service'],
+             'if_exists': str(picked_up), 'stdout': 'active\n'},
+            {'tool': 'gh', 'argv_contains': ['api', 'graphql'],
+             'write': {str(picked_up): '1'},
+             'stdout': PendingStatusTests.page(nodes)}])
+        for json_mode in (True, False):
+            with self.subTest(json_mode=json_mode):
+                picked_up.unlink(missing_ok=True)
+                self.h.clear_calls()
+                code, doc, err = self.h.run('start', json_mode=json_mode)
+                self.assertEqual(code, 0, err)
+                if json_mode:
+                    self.assertEqual(doc['action'], 'start')
+                    self.assertEqual(doc['status'], 'already-running')
+                    self.assertEqual(doc['engine_update'], 'up_to_date')
+                    self.assertEqual(doc['deployment']['deployed_commit'], PIN)
+                    self.assertEqual(doc['scheduler']['pending_jobs'], [])
+                    self.assertEqual(doc['orphaned_claims']['issues'], [])
+                    slot = doc['activity']['slots'][f'{self.prefix}@1.service']
+                    self.assertEqual(slot['issue']['number'], 42)
+                    self.assertEqual(slot['issue']['title'], 'Issue 42')
+                    self.assertEqual(slot['run_id'], '1234abcd')
+                    self.assertEqual(doc['queue']['ready'], ['#43 Issue 43'])
+                    self.assertIn('worktree_usage', doc['deployment'])
+                    self.assertIn('engine', doc['deployment'])
+                    for field in ('doctor', 'orphaned_claims', 'host_load'):
+                        self.assertIn(field, doc)
+                else:
+                    self.assertIn('Already running', doc)
+                    self.assertIn('running #42 Issue 42', doc)
+                    self.assertIn('Queue: ready=1', doc)
+                    self.assertIn('#43 Issue 43', doc)
+                self.assertNotIn('/private', str(doc))
+                self.assertEqual(sum(c['tool'] == 'gh' and c['argv'][:2] == ['api', 'graphql']
+                                     for c in self.h.calls()), 1)
+
+    def test_repeated_start_keeps_verified_work_when_queue_and_doctor_unavailable(self):
+        self.active_rules(move=False, services={1: 'active'}, extra=[
+            *RunningStatusTests.binding(self, 1, 42, '1234abcd'),
+            {'tool': 'gh', 'argv_contains': ['api', 'graphql'], 'exit': 1}])
+        for error in (helper.ControlError('command_timeout', SECRET), OSError(SECRET), UnicodeError(SECRET)):
+            with self.subTest(error=type(error).__name__):
+                code, doc, err = self.h.run('start', failure=('orbi', 'before', error))
+                self.assertEqual(code, 0, err)
+                self.assertEqual(doc['status'], 'already-running')
+                self.assertEqual(doc['doctor']['state'], 'unavailable')
+                self.assertEqual(doc['queue']['state'], 'unavailable')
+                slot = doc['activity']['slots'][f'{self.prefix}@1.service']
+                self.assertEqual(slot['issue']['number'], 42)
+                self.assertNotIn('title', slot['issue'])
+                self.assertNotIn(SECRET, str(doc))
+
+    def test_repeated_start_does_not_treat_diagnostic_timeout_as_failed_preflight(self):
+        self.active_rules(move=False)
+        compatible = ('compatible', self.h.bootstrap)
+        timeout = helper.ControlError('command_timeout', SECRET)
+        with mock.patch.object(helper, 'bootstrap_evidence', side_effect=[compatible, timeout, timeout]):
+            code, doc, err = self.h.run('start')
+        self.assertEqual(code, 0, err)
+        self.assertEqual(doc['status'], 'already-running')
+        self.assertEqual(doc['deployment']['bootstrap'], 'unavailable')
+        self.assertEqual(doc['doctor']['state'], 'unavailable')
+        self.assertNotIn(SECRET, str(doc))
+
     def test_start_current_enabled_active_deployment_does_not_mutate(self):
         for services in ({}, {1: 'active'}):
             with self.subTest(services=services):
@@ -7119,11 +7190,15 @@ class SchedulingUpdateTests(unittest.TestCase):
                 self.assertEqual(code, 0, (doc, err))
                 self.assertEqual(doc['status'], 'already-running')
                 self.assertFalse(doc['activated'])
+                slot = doc['activity']['slots'][f'{self.prefix}@1.service']
+                self.assertEqual(slot['state'], 'active/issue unknown' if services else 'idle')
+                self.assertNotIn('issue', slot)
                 self.assertEqual(snapshot(self.h.home), before)
                 calls = self.h.calls()
                 self.assertTrue(any(c['tool'] == 'git' and 'ls-remote' in c['argv'] for c in calls))
                 self.assertFalse([c for c in calls if
-                                  c['tool'] == 'orbi' and c['argv'][:1] != ['--version']
+                                  c['tool'] == 'orbi' and c['argv'] not in (
+                                      ['--version'], ['doctor', '--config', str(self.h.deploy / 'orbi.toml')])
                                   or c['tool'] == 'systemctl' and c['argv'][1] in {
                                       'enable', 'disable', 'start', 'stop', 'cancel', 'restart', 'kill'}])
 
@@ -7694,6 +7769,157 @@ class SetTests(unittest.TestCase):
                            env=self.h.env, platform='linux', cwd=self.h.root,
                            stdout=out, stderr=err)
         return code, json.loads(out.getvalue()) if json_mode else out.getvalue(), err.getvalue()
+
+    def codex_catalog(self):
+        config = self.h.deploy / 'orbi.toml'
+        config.write_text(config.read_text().replace('"openrouter"', '"openai-codex"')
+                          .replace('"vendor/model-a"', '"gpt-6.2-sol"'))
+        catalog = self.h.deploy / '.orbi/pi-providers.json'
+        route = {'api': 'openai-codex-responses', 'baseUrl': 'https://codex.example'}
+        old = dict(route, id='gpt-6.2-sol', name='GPT-6.2 Sol', contextWindow=500000, maxTokens=128000)
+        catalog.write_text(json.dumps({'providers': {'openai-codex': dict(route, models=[old])}}))
+        store = self.h.home / '.pi/agent/models-store.json'
+        store.parent.mkdir(parents=True, exist_ok=True)
+        model = dict(route, provider='openai-codex', id='gpt-6.3-astra', name='GPT-6.3 Astra',
+                     contextWindow=272000, maxTokens=128000, reasoning=True, input=['text', 'image'],
+                     thinkingLevelMap={'off': None, 'high': 'high'}, compat={'supportsToolSearch': True},
+                     cost={'input': 1, 'tiers': [{'inputTokensAbove': 272000, 'input': 2}]},
+                     inputLimits={'images': {'resize': {'maxWidth': 2000}}})
+        store.write_text(json.dumps({'openai-codex': {'models': [model]}}))
+        store.chmod(0o600)
+        return catalog, store, model
+
+    def test_public_setup_model_imports_exact_pi_entry_without_starting_a_stopped_target(self):
+        catalog, store, model = self.codex_catalog()
+        before, source, settings = catalog.read_bytes(), store.read_bytes(), self.h.config()
+        PauseUpdateTests.pause_rules(self, timers={1: 'inactive'}, enabled={1: False})
+        out, err = io.StringIO(), io.StringIO()
+        code = helper.main(['--public', 'setup', 'model', '6.3', 'astra', '--json'],
+                           env=self.h.env, platform='linux', cwd=self.h.repo, stdout=out, stderr=err)
+        self.assertEqual(code, 0, (out.getvalue(), err.getvalue()))
+        doc = json.loads(out.getvalue())
+        self.assertEqual(doc['action'], 'set')
+        self.assertEqual(doc['scheduler_confirmation'], 'stopped')
+        self.assertEqual(self.h.config(), {**settings, 'pi_model': model['id']})
+        self.assertEqual(Path(doc['change']['catalog_backup']).read_bytes(), before)
+        self.assertEqual(store.read_bytes(), source)
+        expected = json.loads(before)
+        expected['providers']['openai-codex']['models'].append(
+            {k: v for k, v in model.items() if k != 'provider'})
+        self.assertEqual(json.loads(catalog.read_bytes()), expected)
+        self.assertIn(['check', '--config', str(self.h.deploy / 'orbi.toml')],
+                      [call['argv'] for call in self.h.calls()])
+        self.assert_a_unchanged()
+
+    def test_set_model_rejects_uncertain_pi_entries_before_mutation(self):
+        catalog, store, model = self.codex_catalog()
+        for rows in ([], [model, model], [dict(model, contextWindow=True)],
+                     [dict(model, provider='other')], [dict(model, api='other')],
+                     [dict(model, baseUrl='https://other.example')],
+                     [dict(model, compat={'headers': {'Authorization': 'private-value'}})],
+                     [dict(model, thinkingLevelMap={'high': 'private-value'})],
+                     [dict(model, input=['text', 'private-value'])],
+                     [dict(model, headers={'X-Test': 'private-value'})],
+                     [dict(model, apiKey='private-value')]):
+            with self.subTest(rows=len(rows)):
+                store.write_text(json.dumps({'openai-codex': {'models': rows}}))
+                before = snapshot(self.h.home)
+                code, doc, err = self.set_command('kit', 'model', 'openai-codex/gpt-6.3-astra')
+                self.assertNotEqual(code, 0)
+                self.assertFalse(doc['error']['mutated'])
+                self.assertNotIn('private-value', str(doc) + err)
+                self.assertEqual(snapshot(self.h.home), before)
+
+    def test_public_setup_model_refuses_other_providers_and_dry_runs(self):
+        before = snapshot(self.h.home)
+        for flags in ([], ['--dry-run'], ['--prepare-only']):
+            out = io.StringIO()
+            code = helper.main(['--public', 'setup', 'model', '6.3', 'astra', *flags, '--json'],
+                               env=self.h.env, platform='linux', cwd=self.h.repo, stdout=out, stderr=io.StringIO())
+            self.assertNotEqual(code, 0)
+            self.assertFalse(json.loads(out.getvalue())['error']['mutated'])
+            self.assertEqual(snapshot(self.h.home), before)
+
+    def test_set_model_does_not_use_a_writable_or_symlinked_pi_store(self):
+        catalog, store, model = self.codex_catalog()
+        store.chmod(0o666)
+        for linked in (False, True):
+            if linked:
+                source = store.rename(store.with_suffix('.source'))
+                source.chmod(0o600)
+                store.symlink_to(source)
+            before = snapshot(self.h.home)
+            code, doc, err = self.set_command('kit', 'model', 'openai-codex/' + model['id'])
+            self.assertNotEqual(code, 0)
+            self.assertFalse(doc['error']['mutated'])
+            self.assertEqual(snapshot(self.h.home), before)
+
+    def test_direct_set_import_restores_running_schedule_and_reuses_existing_entry(self):
+        catalog, store, model = self.codex_catalog()
+        PauseUpdateTests.pause_rules(self, timers={1: 'active'}, enabled={1: True},
+                                     extra=self.h.enable_timer_rules(f'{self.prefix}@1.timer'))
+        args = ('kit', 'model', 'openai-codex/' + model['id'])
+        code, doc, err = self.set_command(*args)
+        self.assertEqual(code, 0, (doc, err))
+        self.assertEqual(doc['scheduler_confirmation'], 'enabled_active')
+        updated = catalog.read_bytes()
+        store.unlink()
+        # Start the second call with a fresh fake scheduler observation.
+        PauseUpdateTests.pause_rules(self, timers={1: 'inactive'}, enabled={1: False})
+        code, doc, err = self.set_command(*args)
+        self.assertEqual(code, 0, (doc, err))
+        self.assertNotIn('catalog_backup', doc['change'])
+        self.assertEqual(catalog.read_bytes(), updated)
+
+    def test_set_import_validation_failure_preserves_both_backups(self):
+        catalog, store, model = self.codex_catalog()
+        before = catalog.read_bytes()
+        config = (self.h.deploy / 'orbi.toml').read_bytes()
+        PauseUpdateTests.pause_rules(self, timers={1: 'active'}, enabled={1: True}, extra=[
+            {'tool': 'orbi', 'argv_contains': ['check'], 'exit': 1, 'stderr': SECRET}])
+        code, doc, err = self.set_command('kit', 'model', 'openai-codex/' + model['id'])
+        self.assertNotEqual(code, 0)
+        self.assertEqual(doc['error']['code'], 'validation_failed')
+        self.assertEqual(Path(doc['change']['catalog_backup']).read_bytes(), before)
+        self.assertEqual(Path(doc['change']['backup']).read_bytes(), config)
+        self.assertFalse(any('enable' in call['argv'] for call in self.h.calls()))
+        self.assertNotIn(SECRET, json.dumps(doc) + err)
+
+    def test_set_model_never_extends_a_shared_provider_file(self):
+        catalog, store, model = self.codex_catalog()
+        other = self.a['deploy'] / 'orbi.toml'
+        other.write_text(other.read_text().replace('.orbi/pi-providers.json', str(catalog)))
+        PauseUpdateTests.pause_rules(self, timers={1: 'inactive'}, enabled={1: False})
+        before = snapshot(self.h.home)
+        code, doc, err = self.set_command('kit', 'model', 'openai-codex/' + model['id'])
+        self.assertNotEqual(code, 0)
+        self.assertFalse(doc['error']['mutated'])
+        self.assertEqual(snapshot(self.h.home), before)
+
+    def test_catalog_backup_is_reported_even_before_config_backup(self):
+        err = io.StringIO()
+        failure = helper.ControlError('target_changed', 'config changed', fix='inspect the backup',
+                                      evidence={'change': {'backup': None, 'catalog_backup': 'catalog.bak'}})
+        helper.render_error(helper.Context(stderr=err), 'set', failure, False)
+        self.assertIn('Catalog backup: catalog.bak', err.getvalue())
+
+    def test_pi_catalog_drift_before_drain_stops_the_change(self):
+        catalog, store, model = self.codex_catalog()
+        before = catalog.read_bytes()
+        PauseUpdateTests.pause_rules(self)
+        run = helper.Context.run
+
+        def change_store(ctx, argv, **kwargs):
+            if argv[0] == 'systemctl':
+                store.write_text('{}')
+            return run(ctx, argv, **kwargs)
+
+        with mock.patch.object(helper.Context, 'run', change_store):
+            code, doc, err = self.set_command('kit', 'model', 'openai-codex/' + model['id'])
+        self.assertNotEqual(code, 0)
+        self.assertEqual(doc['error']['code'], 'target_changed')
+        self.assertEqual(catalog.read_bytes(), before)
+        self.assertFalse(any('disable' in call['argv'] for call in self.h.calls()))
 
     def test_cli_shrinks_five_slots_to_one_with_backup_and_no_engine_sync(self):
         config = self.h.deploy / 'orbi.toml'

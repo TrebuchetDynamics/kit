@@ -43,7 +43,7 @@ const workflows = {
   'open-3d': ['open-3d', 'Build, inspect or capture procedural 3D in the browser'],
   'brand-identity': ['brand-identity', 'Compare brand directions and export the approved kit'],
   'ui-ux-pro-max': ['ui-ux-pro-max', 'Search UI styles, palettes, typography and stack guidance'],
-  'game-review': ['game-review', "Review a game's core loop, feel and first minutes"],
+  'game-review': ['game-review', "Review gameplay and publish GitHub issues for Orbi"],
   sakurai: ['sakurai', "Review game design using Sakurai's online materials"],
   'beautify-github-readme': ['beautify-github-readme', 'Audit a README and publish issues, or edit on request'],
   heurisma: ['heurisma', 'Test a research claim against sources and counterevidence'],

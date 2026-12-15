@@ -5,6 +5,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / 'skills/game-review/SKILL.md'
+ADAPTER = ROOT / 'adapters/skills/game-review/SKILL.md'
 MEASURE = ROOT / 'skills/shared/GAME-MEASUREMENT.md'
 
 
@@ -62,13 +63,37 @@ class GameReviewTests(unittest.TestCase):
         row = next(line for line in ask.splitlines() if 'floaty' in line)
         self.assertTrue(row.rstrip().endswith('`/game-review` |'))
 
+    def test_default_review_publishes_through_the_shared_orbi_handoff(self):
+        for path in (SKILL, ADAPTER):
+            with self.subTest(path=path):
+                match = re.search(r'\]\(([^)]+)#single-invocation-specialist-handoff\)', path.read_text())
+                self.assertIsNotNone(match)
+                self.assertEqual((path.parent / match[1]).resolve(), ROOT / 'skills/shared/PLAN-HANDOFF.md')
+        text = ' '.join(SKILL.read_text().split())
+        self.assertIn('same invocation', text)
+        self.assertNotIn('/plan-for-me', text)
+        publish = section(text, '## 7.', '## Boundaries')
+        for term in ('game repository', 'reuse', 'playtest', 'acceptance', 'scripts/github_issues.py',
+                     '--apply', 'blockedBy', 'ai-ready', 'verified issue links'):
+            self.assertIn(term, publish)
+
+    def test_review_respects_evidence_and_publication_limits(self):
+        text = ' '.join(SKILL.read_text().split())
+        for term in ('report only', 'read-only', 'no-write', 'dry-run', 'write nothing',
+                     'no-dispatch', 'ai-planning', 'UNSAVED', 'partial receipt',
+                     'no new issues', 'activate Orbi'):
+            self.assertIn(term, text)
+        self.assertIn('Assumed', section(text, '## 7.', '## Boundaries'))
+
     def test_adapter_is_explicit_only(self):
-        adapter = (ROOT / 'adapters/skills/game-review/SKILL.md').read_text()
+        adapter = ADAPTER.read_text()
         self.assertIn('disable-model-invocation: true', adapter)
         self.assertIn('](../../../skills/game-review/SKILL.md)', adapter)
         self.assertIn('allow_implicit_invocation: false',
                       (ROOT / 'adapters/skills/game-review/agents/openai.yaml').read_text())
         description = re.search(r'^description: "(.*)"$', SKILL.read_text(), re.M)[1]
+        self.assertIn('publish GitHub issues', description)
+        self.assertIn(f'description: "{description}"', adapter)
         self.assertLess(len(description), 60)
         self.assertIn(f"'game-review': ['game-review', \"{description.rstrip('.')}\"]",
                       (ROOT / 'adapters/pi.mjs').read_text())
