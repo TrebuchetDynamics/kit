@@ -171,7 +171,7 @@ validate_alias_list() {
   local -A seen=()
   [[ -n "$keys" ]] || die "$context: alias is required"
   # NAME=value is a variable; existing alias rows can have space before '='.
-  if [[ "$sep" == =* && "$keys" =~ ^[A-Z_][A-Z0-9_]*$ ]]; then
+  if config_is_variable_line "$keys$sep"; then
     die "$context: alias '$keys' is reserved: an all-uppercase name (A-Z, 0-9, _) is a config variable; use lowercase or mixed case"
   fi
   IFS=',' read -ra parts <<< "$keys"
@@ -217,13 +217,11 @@ expand_vars() {
 }
 
 expand_tilde() {
-  local p=$1
+  local -n p=$1
   if [[ "$p" == "~" ]]; then
-    printf '%s' "$HOME"
+    p=$HOME
   elif [[ "$p" == "~/"* ]]; then
-    printf '%s%s' "$HOME" "${p:1}"
-  else
-    printf '%s' "$p"
+    p=$HOME${p:1}
   fi
 }
 
@@ -391,6 +389,10 @@ config_append_line() {
   CFG_TARGET+=("$target")
 }
 
+config_is_variable_line() {
+  [[ "$1" =~ ^([[:space:]]*)([A-Z_][A-Z0-9_]*)(=)(.*)$ ]]
+}
+
 config_load() {
   # A snapshot passes an open descriptor; otherwise read the config path.
   [[ $# -gt 0 || -f "$CONFIG_PATH" ]] || die "config not found: $CONFIG_PATH"
@@ -414,7 +416,7 @@ config_load() {
       config_append_line other '' '' '' '' ''
       continue
     fi
-    if [[ "$line" =~ ^([[:space:]]*)([A-Z_][A-Z0-9_]*)(=)(.*)$ ]]; then
+    if config_is_variable_line "$line"; then
       key=${BASH_REMATCH[2]}
       val=${BASH_REMATCH[4]}
       vars[$key]=$(expand_vars "$val" vars) || die "config:$lineno: invalid variable value"
@@ -427,8 +429,8 @@ config_load() {
       sep=${BASH_REMATCH[3]}
       value_raw=${BASH_REMATCH[4]}
       value=${value_raw%"${value_raw##*[![:space:]]}"}
-      path=$(expand_vars "$value" vars)
-      path=$(expand_tilde "$path")
+      path=$(expand_vars "$value" vars) || die "config:$lineno: invalid alias path"
+      expand_tilde path
       [[ -n "$path" ]] || die "config:$lineno: empty path"
 
       validate_alias_list "$keys" "config:$lineno" "$sep"
@@ -488,7 +490,7 @@ config_require_current_snapshot() {
 
 config_write() (
   ensure_config_parent || return
-  local i tmp target=$CONFIG_PATH mode=''
+  local i tmp target=$CONFIG_PATH mode='' expected_target=${1-} alias
   # Write through a symlink (a dotfiles link): replace the file it points to,
   # not the link, and keep that file's mode.
   if [[ -L "$target" ]]; then
@@ -504,7 +506,12 @@ config_write() (
   done
   # This writer already runs in isolation. Validation must exit this process,
   # even when its caller uses a conditional that disables errexit.
-  CONFIG_PATH="$tmp" config_load
+  CONFIG_PATH="$tmp" config_load || return
+  # An add supplies its physical target followed by every new alias name.
+  for alias in "${@:2}"; do
+    [ "${ALIAS_TO_PATH[$alias]-}" = "$expected_target" ] ||
+      die "add: target cannot be represented in config: $expected_target (choose a different path and retry)"
+  done
   if [[ -n "$mode" ]]; then
     chmod "$mode" "$tmp" || return
     # Replace even a read-only target without prompting on a terminal.
@@ -515,10 +522,13 @@ config_write() (
 )
 
 config_render_alias_line() {
-  local i=$1 keys=$2 cr=''
+  local i=$1 keys=$2 sep=${CFG_SEP[$1]} cr=''
   [[ "${CFG_LINES[i]}" == *$'\r' ]] && cr=$'\r'
-  CFG_LINES[i]="${CFG_PREFIX[i]}${keys}${CFG_SEP[i]}${CFG_VALUE_RAW[i]}${cr}"
+  # A lone uppercase survivor can look like a variable without a space.
+  if config_is_variable_line "$keys$sep"; then sep=" $sep"; fi
+  CFG_LINES[i]="${CFG_PREFIX[i]}${keys}${sep}${CFG_VALUE_RAW[i]}${cr}"
   CFG_KEYS[i]=$keys
+  CFG_SEP[i]=$sep
 }
 
 config_append_alias() {
@@ -531,16 +541,18 @@ config_append_alias() {
       die "add: duplicate alias '$part' (already maps to ${ALIAS_TO_PATH[$part]})"
     fi
   done
-  for i in "${!CFG_KIND[@]}"; do
-    if [[ "${CFG_KIND[i]}" == alias && "${CFG_TARGET[i]}" == "$target" ]]; then
-      config_render_alias_line "$i" "${CFG_KEYS[i]},$keys"
-      config_write
-      config_load
-      return 0
-    fi
-  done
-  CFG_LINES+=("$keys=$target")
-  config_write
+  # Keep a rejected candidate out of the caller's loaded config.
+  (
+    for i in "${!CFG_KIND[@]}"; do
+      if [[ "${CFG_KIND[i]}" == alias && "${CFG_TARGET[i]}" == "$target" ]]; then
+        config_render_alias_line "$i" "${CFG_KEYS[i]},$keys"
+        config_write "$target" "${parts[@]}"
+        return
+      fi
+    done
+    CFG_LINES+=("$keys=$target")
+    config_write "$target" "${parts[@]}"
+  ) || return
   config_load
 }
 
@@ -583,9 +595,9 @@ config_rewrite_alias() {
       done
       config_render_alias_line "$i" "$joined"
     fi
-    config_write
+    config_write || return
     config_load
-    return 0
+    return
   done
   die "$mode: alias not found: $alias"
 }
@@ -678,7 +690,8 @@ add_alias() {
   [[ $# -ge 1 && $# -le 2 ]] || die "add: expected alias[,alias2] and optional directory, or a directory to prompt for aliases"
   local keys target prompt_for_alias=0 first_path existing=""
 
-  first_path=$(expand_tilde "$1")
+  first_path=$1
+  expand_tilde first_path
   if [[ $# -eq 1 && ( "$1" == "." || -d "$first_path" ) ]]; then
     target=$1
     prompt_for_alias=1
@@ -690,9 +703,12 @@ add_alias() {
     target=${2:-$PWD}
   fi
 
-  target=$(expand_tilde "$target")
+  expand_tilde target
   [[ -d "$target" ]] || die "add: target dir does not exist: $target"
-  target=$(cd -- "$target" && pwd -P)
+  # Preserve any newlines in the directory name for staged validation.
+  target=$(CDPATH= cd -- "$target" && pwd -P && printf '.') ||
+    die "add: cannot resolve target directory (check access and retry)"
+  target=${target%$'\n.'}
 
   if (( prompt_for_alias == 1 )); then
     keys=$(prompt_alias_list "$target")
@@ -703,10 +719,10 @@ add_alias() {
   if [[ ! -e "$CONFIG_PATH" && ! -L "$CONFIG_PATH" ]]; then
     init_config >/dev/null
   fi
-  config_load
+  config_load || return
   existing=${PATH_TO_ALIASES[$target]-}
 
-  config_append_alias "$keys" "$target"
+  config_append_alias "$keys" "$target" || return
   if [[ -n "$existing" ]]; then
     printf 'updated: %s,%s=%s\n' "$existing" "$keys" "$target"
   else
@@ -745,7 +761,7 @@ edit_alias() {
     exec {snapshot_fd}<&-
   fi
   local target=${ALIAS_TO_PATH[$old_alias]}
-  config_rewrite_alias edit "$old_alias" "$new_alias"
+  config_rewrite_alias edit "$old_alias" "$new_alias" || return
   printf 'renamed: %s -> %s=%s\n' "$old_alias" "$new_alias" "$target"
 }
 

@@ -374,6 +374,29 @@ class TxRemoveTests(unittest.TestCase):
         self.assertEqual(reloaded.stdout.splitlines(), ['Hw1', 'keep', 'other'])
         self.assert_no_side_effects()
 
+    def test_remove_neighbor_keeps_uppercase_alias_and_variable_distinct(self):
+        for row, survivor in ((b'a,API=/tmp', b'API =/tmp'),
+                              (b'  a,API\t = \t/tmp  ', b'  API\t = \t/tmp  ')):
+            for newline in (b'\n', b'\r\n'):
+                for sourced in (False, True):
+                    with self.subTest(row=row, newline=newline, sourced=sourced):
+                        prefix = newline.join((b'# keep', b'API=/original', b''))
+                        tail = newline + b'consumer=$API' + newline
+                        self.path.write_bytes(prefix + row + tail)
+                        if sourced:
+                            result = self.run_tx(script='config_load; config_rewrite_alias remove a')
+                        else:
+                            result = self.run_tx('remove', 'a')
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(result.stdout, '' if sourced else 'removed: a=/tmp\n')
+                        for alias, target in (('API', '/tmp'), ('consumer', '/original')):
+                            with self.subTest(alias=alias):
+                                found = self.run_tx('which', alias)
+                                self.assertEqual((found.returncode, found.stdout), (0, target + '\n'),
+                                                 found.stderr)
+                        self.assertEqual(self.path.read_bytes(), prefix + survivor + tail)
+                        self.assert_no_side_effects()
+
     def test_remove_four_literal_operands(self):
         self.assert_removed_hardware(self.run_tx('remove', 'hw1', 'hw2', 'hw3', 'hw4'))
 
@@ -607,6 +630,56 @@ exit 7
                 self.assertIn('cannot read config', result.stderr)
                 self.assertNotIn('targets: ok', result.stdout)
                 self.assertNotIn('added:', result.stdout)
+
+    def test_add_rejects_targets_that_would_reload_differently(self):
+        with tempfile.TemporaryDirectory(prefix='kit-tx-roundtrip-') as folder:
+            root = Path(folder).resolve()
+            path = root / 'session.config'
+            original = b'# keep\r\nROOT=test\r\nexisting=$ROOT\r\n'
+            env = {**os.environ, 'TX_CONFIG': str(path)}
+            source = f'source {shlex.quote(str(TX))}\n'
+            for literal, wrong in (('$ROOT', 'test'), ('trailing\n', 'trailing')):
+                target = root / literal
+                target.mkdir()
+                (root / wrong).mkdir()
+                for conditional in (False, True):
+                    with self.subTest(literal=literal, conditional=conditional):
+                        path.write_bytes(original)
+                        command = [str(TX), 'add', 'new', str(target)]
+                        if conditional:
+                            command = ['bash', '-c', source +
+                                       f'if main add new {shlex.quote(str(target))}; '
+                                       'then exit 0; else exit 7; fi']
+                        result = subprocess.run(command, env=env, capture_output=True,
+                                                text=True, timeout=5)
+                        self.assertEqual(result.returncode, 7 if conditional else 1,
+                                         (result.stdout, result.stderr))
+                        self.assertEqual(result.stdout, '')
+                        self.assertIn('add: target cannot be represented in config', result.stderr)
+                        self.assertIn('choose a different path', result.stderr)
+                        self.assertEqual(path.read_bytes(), original)
+                        self.assertEqual(list(root.glob('session.config.tmp.*')), [])
+
+    def test_rejected_add_does_not_leak_into_next_sourced_rewrite(self):
+        with tempfile.TemporaryDirectory(prefix='kit-tx-retry-') as folder:
+            root = Path(folder).resolve()
+            path = root / 'session.config'
+            target = root / '$ROOT'
+            target.mkdir()
+            (root / 'test').mkdir()
+            path.write_bytes(b'ROOT=test\r\nkeep=$ROOT\r\n')
+            env = {**os.environ, 'TX_CONFIG': str(path)}
+            script = f'''source {shlex.quote(str(TX))}
+if main add rejected "$1"; then exit 9; fi
+config_rewrite_alias edit keep renamed
+'''
+            result = subprocess.run(['bash', '-c', script, 'tx', str(target)], env=env,
+                                    capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
+            self.assertEqual(result.stdout, '')
+            self.assertIn('add: target cannot be represented in config', result.stderr)
+            self.assertEqual(path.read_bytes(), b'ROOT=test\r\nrenamed=$ROOT\r\n')
+            self.assertEqual(list(root.glob('session.config.tmp.*')), [])
 
     def test_add_still_accepts_missing_and_readable_empty_configs(self):
         with tempfile.TemporaryDirectory(prefix='kit-tx-empty-') as folder:

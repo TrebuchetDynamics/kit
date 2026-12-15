@@ -318,9 +318,11 @@ literals, no-match patterns (including unmatched brackets), and empty selectors
 fail the entire request without changing the config or printing success receipts.
 Correct the rejected selector and retry. A successful batch replaces the config
 once and prints one `removed: alias=target` line per distinct alias in config
-row/key order. Unselected aliases sharing a row are retained. Removal only edits
-config entries: it never kills/starts sessions or deletes directories/files, and
-aliases whose target directories are missing can still be removed.
+row/key order. Unselected aliases sharing a row are retained. If a surviving
+uppercase alias would read as a variable, `tx` inserts one space before `=`.
+Removal only edits config entries: it never kills/starts sessions or deletes
+directories/files, and aliases whose target directories are missing can still be
+removed.
 
 Quote patterns in **Bash, Zsh and Fish**: prefer `tx remove 'hw*'`, or escape the
 wildcard as `tx remove hw\*`. In default Bash, unquoted `hw*` passes through when
@@ -336,7 +338,11 @@ pattern; retry with your intended pattern quoted. No hint is added if no such
 path exists, and aliases that resolve successfully are removed normally.
 No shell-option changes or completion installation are needed to use selectors.
 
-Alias mutations validate the complete staged config before replacing the original file. Rejected updates leave the original config unchanged and remove the staging file. Valid updates preserve comments, variables, row order, spacing, and existing CRLF line endings.
+Alias mutations validate the complete staged config before replacing the original file. Rejected updates leave the original config unchanged and remove the staging file. Valid updates preserve comments, variables, row order, unaffected spacing, and existing CRLF line endings.
+
+`tx add` rejects a directory if the saved config would resolve the alias to a
+different path, for example when a literal `$VAR` in the directory name would be
+expanded on reload. Choose a different path and retry.
 
 The installer writes shell completion files for Bash, Fish, and Zsh. It also appends a small Bash source line to `~/.bashrc` when that file exists, so new Bash shells complete aliases automatically. For the current shell, run:
 
