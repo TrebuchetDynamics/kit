@@ -170,6 +170,51 @@ class TxTests(unittest.TestCase):
             self.assertEqual(attached.returncode, 0, attached.stderr)
             self.assertIn('attach-session -t =a', log.read_text())
 
+    def test_rejected_alias_operands_have_no_side_effects(self):
+        with tempfile.TemporaryDirectory(prefix='kit-tx-tmux-') as folder:
+            root = Path(folder)
+            fake = root / 'tmux'
+            shutil.copy(ROOT / 'tests/fixtures/fake_tmux.sh', fake)
+            fake.chmod(0o755)
+            log = root / 'tmux.log'
+            config = root / 'session.config'
+            original = b'a,b=/tmp\n'
+            env = {**os.environ, 'TX_CONFIG': str(config), 'TX_COLOR': 'never',
+                   'TX_TMUX': str(fake), 'FAKE_TMUX_LOG': str(log),
+                   'FAKE_RUNNING': 'a', 'FAKE_PANE_PATH': '/tmp'}
+            env.pop('TMUX', None)
+
+            empty_commands = [('kill', ''), ('-k', ''), ('--kill', ''), ('',),
+                              ('which', ''), ('edit', '', 'renamed')]
+            cases = [(args, "tx: empty alias: ''\n") for args in empty_commands]
+            cases.append((('kill', 'missing'), 'tx: unknown alias: missing\n'))
+            for args, diagnostic in cases:
+                for conditional in (False, True):
+                    with self.subTest(args=args, conditional=conditional):
+                        config.write_bytes(original)
+                        log.write_text('')
+                        command = ['bash', str(TX), *args]
+                        if conditional:
+                            call = shlex.join(['main', *args])
+                            command = ['bash', '-c', f'source {shlex.quote(str(TX))}\n'
+                                       f'if {call}; then exit 0; else exit 1; fi']
+                        result = subprocess.run(command, env=env, capture_output=True,
+                                                text=True, timeout=30)
+                        self.assertNotEqual(result.returncode, 0, result.stdout)
+                        self.assertEqual(result.stderr, diagnostic)
+                        self.assertEqual(result.stdout, '')
+                        self.assertEqual(log.read_text(), '')
+                        self.assertEqual(config.read_bytes(), original)
+                        self.assertEqual(list(root.glob('session.config.tmp.*')), [])
+
+    def test_nonempty_alias_operands_select_exact_shortest_and_alphabetical(self):
+        config = 'longest=/usr\nlongz=/tmp\nhw2=/var\nhw1=/\n'
+        for alias, path in [('hw2', '/var'), ('long', '/tmp'), ('hw', '/')]:
+            with self.subTest(alias=alias):
+                result = self.tx('which', alias, config=config)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, f'{path}\n')
+
     def open_existing_session(self, pane_path):
         with tempfile.TemporaryDirectory(prefix='kit-tx-tmux-') as folder:
             root = Path(folder)
@@ -529,7 +574,8 @@ exit 7
         target_path = Path('/tmp').resolve()
         original = f'a={target_path}\n'.encode()
         renamed = f'renamed={target_path}\n'.encode()
-        cases = ('unchanged', 'add', 'comment', 'final newline', 'retargeted', 'missing', 'unreadable')
+        cases = ('unchanged', 'add', 'comment', 'final newline', 'retargeted', 'missing',
+                 'unreadable', 'terminated')
         for case in cases:
             with (self.subTest(case=case), tempfile.TemporaryDirectory(prefix='kit-tx-prompt-') as folder):
                 root = Path(folder)
@@ -580,6 +626,9 @@ exit 7
                             path.unlink()
                         elif case == 'unreadable':
                             path.chmod(0o200)
+                        elif case == 'terminated':
+                            edit.terminate()
+                            self.assertLess(edit.wait(timeout=5), 0)
                         stdout, stderr = edit.communicate(b'renamed\n', timeout=5)
                     finally:
                         if edit.poll() is None:
@@ -595,7 +644,8 @@ exit 7
                 else:
                     self.assertNotEqual(edit.returncode, 0, (stdout, stderr))
                     self.assertNotIn(b'renamed:', stdout)
-                    self.assertIn(b'retry', stderr)
+                    if case != 'terminated':
+                        self.assertIn(b'retry', stderr)
                     if case == 'missing':
                         self.assertFalse(path.exists())
                     else:
