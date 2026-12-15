@@ -297,6 +297,10 @@ tx ga
 ```
 
 `tx edit` renames exactly one alias to one new alias, including when prompted. Comma-separated replacement names and names already in use are rejected.
+If the config's contents (including comments) or resolved symlink target change
+while the prompt is open, or the file becomes missing or unreadable, `tx edit`
+rejects the rename. Check the current config and retry. If `tx doctor` or `tx add`
+reports a read error, restore read access to the config before retrying.
 
 `tx remove <alias-or-pattern> [alias-or-pattern ...]` accepts one or more nonempty
 selectors. A literal selects one alias: exact names win, otherwise the shortest
@@ -314,9 +318,11 @@ literals, no-match patterns (including unmatched brackets), and empty selectors
 fail the entire request without changing the config or printing success receipts.
 Correct the rejected selector and retry. A successful batch replaces the config
 once and prints one `removed: alias=target` line per distinct alias in config
-row/key order. Unselected aliases sharing a row are retained. Removal only edits
-config entries: it never kills/starts sessions or deletes directories/files, and
-aliases whose target directories are missing can still be removed.
+row/key order. Unselected aliases sharing a row are retained. If a surviving
+uppercase alias would read as a variable, `tx` inserts one space before `=`.
+Removal only edits config entries: it never kills/starts sessions or deletes
+directories/files, and aliases whose target directories are missing can still be
+removed.
 
 Quote patterns in **Bash, Zsh and Fish**: prefer `tx remove 'hw*'`, or escape the
 wildcard as `tx remove hw\*`. In default Bash, unquoted `hw*` passes through when
@@ -332,7 +338,11 @@ pattern; retry with your intended pattern quoted. No hint is added if no such
 path exists, and aliases that resolve successfully are removed normally.
 No shell-option changes or completion installation are needed to use selectors.
 
-Alias mutations validate the complete staged config before replacing the original file. Rejected updates leave the original config unchanged and remove the staging file. Valid updates preserve comments, variables, row order, spacing, and existing CRLF line endings.
+Alias mutations validate the complete staged config before replacing the original file. Rejected updates leave the original config unchanged and remove the staging file. Valid updates preserve comments, variables, row order, unaffected spacing, and existing CRLF line endings.
+
+`tx add` rejects a directory if the saved config would resolve the alias to a
+different path, for example when a literal `$VAR` in the directory name would be
+expanded on reload. Choose a different path and retry.
 
 The installer writes shell completion files for Bash, Fish, and Zsh. It also appends a small Bash source line to `~/.bashrc` when that file exists, so new Bash shells complete aliases automatically. For the current shell, run:
 
@@ -362,6 +372,6 @@ WORK=~/git
 ga,gormes=$WORK/agent
 ```
 
-Alias prefixes are accepted. Exact aliases win; otherwise the shortest matching alias wins, with alphabetical order used as a tie-breaker.
+Alias prefixes are accepted. Exact aliases win; otherwise the shortest matching alias wins, with alphabetical order used as a tie-breaker. An empty alias is rejected rather than treated as a prefix.
 
 `tx ls` groups aliases by target directory to save vertical space. Running aliases are green; stopped or missing aliases are red. No status words are printed in the alias list. Colors are enabled by default for SSH terminals; use `TX_COLOR=auto` for TTY-only color, `TX_COLOR=never` to disable, or `NO_COLOR=1` to disable.
