@@ -690,7 +690,7 @@ edit_alias() {
   config_load
 
   local old_alias new_alias
-  old_alias=$(resolve_alias "$1")
+  old_alias=$(resolve_alias "$1") || return
   if [[ $# -eq 2 ]]; then
     new_alias=$2
   else
@@ -704,7 +704,7 @@ edit_alias() {
 
 print_alias_path() {
   local alias
-  alias=$(resolve_alias "$1")
+  alias=$(resolve_alias "$1") || return
   [[ -n "${ALIAS_TO_PATH[$alias]+x}" ]] || die "unknown alias: $alias"
   printf '%s\n' "${ALIAS_TO_PATH[$alias]}"
 }
@@ -922,6 +922,7 @@ list_sessions() {
 
 resolve_alias() {
   local requested=$1
+  [[ -n "$requested" ]] || die "empty alias: ''"
   if [[ -n "${ALIAS_TO_PATH[$requested]+x}" ]]; then
     printf '%s\n' "$requested"
     return 0
@@ -961,7 +962,7 @@ resolve_alias() {
 
 kill_session() {
   local alias
-  alias=$(resolve_alias "$1")
+  alias=$(resolve_alias "$1") || return
   [[ -n "${ALIAS_TO_PATH[$alias]+x}" ]] || die "unknown alias: $alias"
   if session_exists "$alias"; then
     session_kill "$alias"
@@ -1022,7 +1023,7 @@ kill_all_sessions() {
 
 attach_session() {
   local alias
-  alias=$(resolve_alias "$1")
+  alias=$(resolve_alias "$1") || return
   [[ -n "${ALIAS_TO_PATH[$alias]+x}" ]] || die "unknown alias: $alias"
   local target=${ALIAS_TO_PATH[$alias]}
   [[ -d "$target" ]] || die "target dir does not exist: $target"
