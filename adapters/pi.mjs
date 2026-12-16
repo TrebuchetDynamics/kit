@@ -52,7 +52,7 @@ const workflows = {
   goal: ['goal', 'Track one objective and verify each completion criterion'],
   unblock: ['unblock', 'Resolve issue decisions, fix PRs and merge eligible PRs'],
   'git-commit-push': ['git-commit-push', 'Commit current branch, sync and push its upstream.'],
-  push: ['push', 'Save this checkout, pull and deliver to main.'],
+  push: ['push', 'Commit all changes here, pull, merge and push to main.'],
 };
 
 /** Native Pi command adapter. No subprocess, permission changes or install hooks. */

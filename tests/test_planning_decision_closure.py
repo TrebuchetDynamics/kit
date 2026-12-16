@@ -15,6 +15,23 @@ def section(path, heading):
 
 
 class PlanningDecisionClosureTests(unittest.TestCase):
+    def test_both_planners_bind_write_limits_and_reach_discriminating_examples(self):
+        authority = 'RESEARCH-PLAN.md#planning-artifact-and-authority-contract'
+        example = 'PLANNING-CRAFT.md#executable-acceptance'
+        for mode in ('plan-with-me', 'plan-for-me'):
+            with self.subTest(mode=mode):
+                text = (ROOT / f'skills/{mode}/SKILL.md').read_text()
+                before_source = text.split('COMMON-CONTRACT.md#standalone-planner-freshness')[0]
+                self.assertIn(authority, before_source)
+                self.assertIn('no dispatch', before_source.lower())
+                self.assertIn('ai-planning', before_source)
+                self.assertIn(example, text.split('PLANNING-CRAFT.md#check-issue-contracts')[0])
+        acceptance = section('skills/shared/PLANNING-CRAFT.md', 'Executable acceptance')
+        self.assertIn('each changed branch, including the fallback', acceptance)
+        self.assertIn('whether the old implementation could also pass', acceptance)
+        autonomous = section('skills/plan-for-me/SKILL.md', 'Investigate and decide')
+        self.assertIn('give each candidate set different members', autonomous)
+
     def test_every_material_finding_gets_an_actionable_disposition(self):
         # Losing the planner-resolvable branch sends technical choices back to owners.
         closure = section('skills/shared/PLANNING-CRAFT.md', 'Decision closure')

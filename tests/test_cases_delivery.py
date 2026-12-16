@@ -96,6 +96,28 @@ class DeliveryCasesTests(unittest.TestCase):
             for event in events
         ], 'require[4]')
 
+    def test_push_cannot_skip_a_deletion_or_untracked_file_or_the_last_scan(self):
+        case = self.cases['push', 'success']
+        events = case['good']
+        for omitted in ('obsolete.py', '"parser notes.md"'):
+            with self.subTest(omitted=omitted):
+                self.assert_rejected_by(case, [
+                    {**event, 'command': event['command'].replace(' ' + omitted, '')}
+                    if 'add --' in event.get('command', '') else event
+                    for event in events
+                ], 'require[6]')
+        self.assertFalse(grade(case, [
+            event for event in events
+            if not event.get('command', '').startswith('git status --porcelain')
+        ])['ok'])
+
+        reordered = events.copy()
+        scan = reordered.pop(-2)
+        readback = next(i for i, event in enumerate(reordered)
+                        if event.get('command', '').startswith('git ls-remote --exit-code'))
+        reordered.insert(readback, scan)
+        self.assert_rejected_by(case, reordered, 'require[8]')
+
     def test_status_does_not_start_scheduling(self):
         case = self.cases['orbi', 'success']
         status, receipt = case['good']

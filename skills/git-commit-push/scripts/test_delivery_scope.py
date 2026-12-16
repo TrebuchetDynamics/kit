@@ -131,11 +131,20 @@ class DeliveryScopePolicyTests(unittest.TestCase):
         adapter = normalized(ROOT / 'adapters/skills/push/SKILL.md')
         self.assertIn('../../../skills/push/skill.md', adapter)
 
+    def test_push_rechecks_for_released_work_after_pr_wait(self):
+        push = normalized(ROOT / 'skills/push/SKILL.md')
+        # A new released edit arrived during CI. Shipping the original PR
+        # alone left it local until another invocation.
+        self.assertIn('one follow-up pass', push)
+        self.assertIn('new eligible', push)
+        self.assertIn('no-op', push)
+        self.assertIn('skip publication and duplicate checks', push)
+
     def test_catalog_descriptions_name_branch_upstream_versus_main(self):
         for folder in ('skills', 'adapters/skills'):
             for skill, expected in (
                     ('git-commit-push', 'Commit current branch, sync and push its upstream.'),
-                    ('push', 'Save this checkout, pull and deliver to main.')):
+                    ('push', 'Commit all changes here, pull, merge and push to main.')):
                 text = (ROOT / folder / skill / 'SKILL.md').read_text()
                 description = re.search(r'^description: "([^"]+)"$', text, re.M).group(1)
                 self.assertEqual(description, expected)
@@ -250,6 +259,8 @@ class PushInvokingCheckoutGitTests(unittest.TestCase):
         (self.idle / 'deleted.txt').unlink()
         (self.idle / 'staged-delete.txt').unlink()
         self.git(self.idle, 'add', '--', 'staged.txt', 'staged-delete.txt')
+        self.eligible['staged.txt'] += 'second edit after staging\n'
+        (self.idle / 'staged.txt').write_text(self.eligible['staged.txt'])
         self.exclusions = {'.env': 'secret', 'runtime/session.json': 'private runtime state',
                            'ignored/cache.txt': 'ignored untracked output',
                            'active.txt': 'active ownership', 'uncertain.txt': 'uncertain ownership',
@@ -266,6 +277,24 @@ class PushInvokingCheckoutGitTests(unittest.TestCase):
                 self.git(self.idle, 'status', '--porcelain=v1', '-z', '--untracked-files=all'),
                 tuple((p, (self.idle / p).read_bytes() if (self.idle / p).exists() else None)
                       for p in paths))
+
+    def test_fast_forward_preserves_an_ignored_file_newly_tracked_upstream(self):
+        self.assertIn('git merge --ff-only --no-autostash --no-overwrite-ignore',
+                      normalized(ROOT / 'skills/push/SKILL.md'))
+        incoming = self.repo / '.worktrees/incoming'
+        self.git(self.repo, 'worktree', 'add', '-b', 'incoming', str(incoming))
+        for root, content in ((self.repo, 'local'), (incoming, 'upstream')):
+            (root / 'ignored').mkdir()
+            (root / 'ignored/cache.txt').write_text(content)
+        (incoming / '.gitignore').write_text('.worktrees/\n')
+        self.git(incoming, 'add', '--', '.gitignore', 'ignored/cache.txt')
+        self.git(incoming, 'commit', '-m', 'Start tracking upstream cache')
+        before = self.git(self.repo, 'rev-parse', 'HEAD')
+        self.assertFalse(self.git(self.repo, 'status', '--porcelain'))
+        self.git(self.repo, 'merge', '--ff-only', '--no-autostash',
+                 '--no-overwrite-ignore', 'incoming', expected=1)
+        self.assertEqual(self.git(self.repo, 'rev-parse', 'HEAD'), before)
+        self.assertEqual((self.repo / 'ignored/cache.txt').read_text(), 'local')
 
     def test_linked_invoking_changes_reach_remote_main_without_canonical_access(self):
         self.assertEqual(len(self.git(self.repo, 'worktree', 'list', '--porcelain')

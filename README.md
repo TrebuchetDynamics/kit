@@ -122,6 +122,7 @@ curl -fsSL https://raw.githubusercontent.com/TrebuchetDynamics/kit/main/tx-insta
 
 From a checkout, run `./tx-install.sh`. It replaces an existing `~/.tmux.conf` and
 helpers and keeps `.bak.<timestamp>` backups; `./install.sh --only tx` keeps them.
+Run `./tx-install.sh --verbose` to see the result for each file.
 
 ## First use in your project
 

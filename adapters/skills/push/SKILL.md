@@ -1,6 +1,6 @@
 ---
 name: push
-description: "Save this checkout, pull and deliver to main."
+description: "Commit all changes here, pull, merge and push to main."
 disable-model-invocation: true
 ---
 

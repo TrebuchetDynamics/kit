@@ -1,196 +1,161 @@
 ---
 name: push
-description: "Save this checkout, pull and deliver to main."
+description: "Commit all changes here, pull, merge and push to main."
 license: MIT
 ---
 
 # Push
 
-Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
-[communication rules](../shared/COMMUNICATION.md) to user-facing text.
+An explicit `/push` authorizes the whole sequence in this run. **Commit all
+eligible changes, pull and merge verified upstream `main`, then push all
+eligible commits through to remote `main`.** Include existing local commits
+and released work by other authors. No separate completion note or marker
+is required. Continue through the merge without asking again.
+Editing this skill does not invoke it.
 
-`/push` saves eligible changes in the invoking checkout only, pulls `main` from its
-verified upstream, then delivers to `main`. Include ordinary in-scope changes from
-other authors and already-merged upstream Orbi changes. Other local worktrees are
-out of scope. Remote work is inspected and reported without taking it over
-when another coordinator owns it. Apply [caller restrictions](#restrictions) before
-probing Git. In audit mode use `GIT_OPTIONAL_LOCKS=0` and skip fetch. With an
-explicit destination and landing route, commit, pull and push without a second
-approval round unless the caller narrowed those steps. Creating or editing this skill
-does not invoke it.
-
-Read the [Git Commit Push delivery rules](../git-commit-push/SKILL.md) before Git
-writes. Reuse its scope, preservation, staging, candidate checks and remote readback
-rules within this checkout's scope. This workflow owns the default and sequence
-below; neither the sibling's current-branch push default nor its sweep applies.
-Use the repository's supported landing path: push to `main` directly when branch
-policy allows it, otherwise push the candidate branch, open the pull request and
-merge it under the existing gates.
-Apply the [Definition of Done](../shared/DEFINITION-OF-DONE.md) to delivery evidence,
-without closing tasks merely because their commits shipped. The
-[shared freshness contract](../shared/COMMON-CONTRACT.md#source-freshness-and-delivery-ownership)
-owns mode effects, unknown coverage and coordinator ownership; apply it first.
-
-## Fast path
-
-1. **Inventory once.** Identify the invoking checkout with `git rev-parse --show-toplevel`.
-   A linked checkout is the source, not permission to inspect or modify the canonical
-   checkout. Use only minimal Git metadata for landing/placement and registered-root
-   boundaries (`git worktree list --porcelain -z`); do not discover/classify sibling
-   contents, status, activity or unique tips. Do not call the sweep helper, directly
-   or through another workflow. Resolve the intended base, configured upstream and
-   push destination from Git configuration and repository policy, including
-   fetch/push URL and ref mappings; do not assume `origin` or a branch-name prefix.
-   Inspect status, staged/unstaged diffs, eligible untracked files, submodules and
-   actual ownership only inside the invoking checkout, excluding nested registered
-   worktree roots before file reads or recursive enumeration. Treat those roots as
-   boundaries, never untracked content to stage. Pin the in-scope candidate SHA and
-   HEAD/index/file baselines. A clean invoking checkout does not prove remote `main`
-   is current; continue upstream and remote discovery.
-
-   Read GitHub issue/PR evidence for that verified repository with pagination to
-   exhaustion, not a default first page or only locally registered branches. Include
-   open PRs and relevant merged/closed PRs linked to discovered candidate
-   issues/refs. Inspect links, bodies/comments, run/coordinator metadata, labels,
-   check/review state and ownership evidence. Names containing `orbi` or bot authors
-   are search hints only, not attribution. Record URLs, observed state/time,
-   base/head/merge SHAs, current owner and the evidence tying each issue, PR and
-   in-scope local ref together, deduplicated by repository/issue/PR identity. Remote
-   discovery does not authorize sibling checkout probes.
-
-   | Classification | Action |
-   | --- | --- |
-   | merged upstream | Confirm merge inclusion in verified default-branch ancestry; take it through the pull, not the stale PR head. A merged flag alone is insufficient, including merges to another base. |
-   | open/owned | Leave with its coordinator even if checks pass; report issue/PR URL, owner/gate and next action. Do not cherry-pick or merge its head locally. |
-   | failed/blocked | Preserve the work and its recovery inputs; report the exact failure/pause and the coordinator repair action. |
-   | closed-unmerged | Keep untouched; report closure and the owner decision needed before renewed delivery. |
-   | already included/equivalent | Prove ancestry or content/patch equivalence against the target; skip duplicate integration and cite the proof. |
-   | unavailable/unknown | Preserve unverified candidates; report the missing ownership/source evidence and the input needed to resolve it. |
-
-   For overlapping states, delivered ancestry/equivalence settles code inclusion;
-   otherwise closed-unmerged, explicit failure/block/pause, open/owned, then unknown
-   decides the classification. These holds do not block saving independent eligible
-   local changes. API errors/rate limits leave a partial
-   inventory, never an empty backlog; name which pages/states remain unverified.
-   Continue when coverage and exclusions are explicit.
-
-2. **Save all eligible changes.** Include staged, unstaged, deleted and ordinary
-   non-ignored untracked files in the invoking checkout only.
-   No separate completion note or marker is required. Verify provenance, intended
-   scope and actual worker/session inactivity under that checkout's instructions;
-   file age or a quiet status alone does not prove released ownership. For this
-   `/push` scope, ordinary changes need verification, not the sibling's completed-work
-   requirement. Project ownership rules and narrower requests still win.
-
-   Commit all eligible changes locally before deciding what can ship. If an edit
-   can be saved but not published, commit it on a separate local checkpoint
-   branch. Record the publication blocker. Do not include that checkpoint in
-   the candidate for `main`. A pending review or merge gate alone is not a
-   reason to leave eligible edits staged. This does not waive commit-time checks
-   or the exclusions below.
-
-   Recheck HEAD, index bytes and file contents against the inventory immediately
-   before staging explicit paths. A changed baseline means `Save pending`: preserve
-   the affected paths, report the drift, and re-inventory ownership and bytes before
-   staging. Keep tests and docs with the implementation. Use the sibling's explicit
-   staging, secret-scan, commit and candidate-check rules in local-only mode here.
-   Verify the staged set matches the eligible paths, including deletions, and held
-   paths remain unchanged by this operation.
-   Keep these drift checks and explicit-path staging inside the invoking checkout;
-   exclude nested registered roots and their descendants, even if not ignored.
-
-   Exclude credentials, secrets, private runtime state, ignored untracked output,
-   active or uncertain ownership, and any path under a pause or recovery hold.
-   Preserve these paths without staging them, and report each path and reason
-   without exposing contents. Do not alter pre-existing excluded index entries;
-   isolate the eligible commit or hold it if they cannot be safely separated.
-   An open Orbi PR remains owned by its coordinator, even in an idle worktree.
-   Continue when every in-scope change has a verified commit SHA or an exact exclusion reason.
-
-3. **Pull main.** Follow the
-   [pull and merge procedure](../git-commit-push/references/pull-merge.md) for `main`:
-   fetch the verified upstream, fast-forward when possible, otherwise merge. The
-   commit in step 2 comes first, because uncommitted changes that also changed
-   upstream block a safe pull. Preserve local accepted changes and incoming tests.
-   Resolve mechanical conflicts only when the accepted behavior is clear. An
-   unresolved conflict stops publication: abort it, report `Merge pending`, and keep
-   the local commits. Integrate only the invoking checkout's attributable history
-   and verified upstream, not sibling tips. Use the existing isolated candidate/PR
-   route when in-place landing is unsafe or `main` is checked out elsewhere; do not
-   probe or synchronize that other checkout. Minimal registration metadata is enough
-   to choose isolation. If policy leaves no safe route, preserve the saved work and
-   report the exact landing blocker and repair action. Honor explicit `no pull`,
-   `no sync` or `ff-only` limits instead of falling back to a merge. Continue when
-   the candidate includes the fetched upstream, with no merge in progress.
-
-4. **Check the exact candidate.** Run the repository's required checks on the
-   assembled tree for the affected union of local and incoming changes. Reuse passing
-   receipts only when source, dependency and tool inputs still match. Parallelize
-   independent read-only probes/checks; serialize shared Git writes. A required
-   independent review stays required. Continue only after checks and review passed
-   for the exact candidate.
-
-5. **Push main and prove it.** Push the candidate to the verified destination with an
-   explicit refspec, through the repository's supported route. Push `main` directly
-   when policy allows it; otherwise push the candidate branch, open the pull request
-   and merge it. Refresh the upstream pin immediately before publication; if it
-   advanced, merge again through the same path and rerun only affected checks. Read
-   back the remote ref and prove delivered commit inclusion in remote `main`. A
-   normal push rejects a race: reconcile once through the same path, never force or
-   loop retries. A second advance is a precise moving-ref hold. Continue when
-   inclusion is proven, or the exact publication blocker is recorded.
+Apply [Ponytail](../shared/PONYTAIL.md), [communication](../shared/COMMUNICATION.md)
+and the [freshness and ownership contract](../shared/COMMON-CONTRACT.md#source-freshness-and-delivery-ownership).
+Use this workflow directly. Load only the linked procedures whose conditions apply.
 
 ## Restrictions
 
-Only an explicit narrowing restricts this default: `dry run`, `audit`, `read-only`
-and `questions only` permit inspection, not Git writes, including fetch; `no commit`
-saves nothing and permits delivery of existing commits only; `no pull` and `no sync`
-skip step 3; `no push` stops before remote writes; a path or topic limit narrows
-steps 2 to 5 together. Without such a limit the command commits, pulls and pushes.
-A path/topic limit also limits candidate ancestors; select only attributable commits
-when a branch carries unrelated history, and report an inseparable candidate instead
-of widening scope. No PR checkout, remote-ref deletion or live-worker takeover is
-part of this skill.
+Apply caller limits before probing. The scope is the **invoking checkout only**,
+even for “push all”. A path or topic limit also restricts candidate history.
+Isolate attributable changes or hold an inseparable candidate.
+
+- For audit, questions only, dry run or read-only, set `GIT_OPTIONAL_LOCKS=0`.
+  Inspect existing refs and permitted remote evidence only. No writes or fetch.
+- With `no commit`, deliver only existing commits. With that limit, `no merge`
+  or `ff-only`, allow only fast-forward integration.
+- With `no pull` or `no sync`, skip fetch and integration. Require proof of
+  current destination ancestry before pushing. With `no push`, omit remote writes.
+
+## Fast path
+
+1. **Inventory once.** Bind commands to `git rev-parse --show-toplevel`.
+   Use `git worktree list --porcelain -z` only for boundaries and placement.
+   Exclude nested registered roots and their descendants before enumeration,
+   reads and staging. Verify repository, main ref, fetch and push URLs and
+   mappings from configuration and policy. Never guess a remote. Check branch
+   policy before creating any branch. For GitHub publication check both classic
+   protection and effective rulesets. Hold conflicting or unknown routes.
+
+   Batch independent reads in parallel. Serialize Git writes.
+   - Locally pin HEAD, index bytes and file contents. Inspect staged and
+     unstaged diffs, submodules, ownership and unpublished history. Use
+     NUL-delimited status with all untracked files. Account for both sides
+     of renames, staged, unstaged, deleted and ordinary non-ignored untracked files.
+   - On GitHub complete issue and PR pagination once, including remote-only
+     work. Follow relevant links through merged and closed PRs. Use bodies,
+     comments, labels, checks, reviews and coordinator/run evidence to bind
+     candidates to owners. Deduplicate by repository and number. Record URLs,
+     observation time and base/head/merge SHAs. Classify with the table below.
+     Partial API coverage stays unknown. Continue independent verified work.
+
+2. **Commit every eligible path before pulling.** Verify provenance, scope
+   and actual writer inactivity under project rules. Exclude secrets, credentials,
+   private runtime state, ignored untracked output, active or uncertain ownership
+   and any path under a pause or recovery hold.
+   Report excluded paths and reasons without exposing contents. For shared
+   state or mixed eligibility use [isolation](../git-commit-push/references/shared-worktree-safety.md)
+   before mutation. Preserve excluded staged entries and live edits.
+
+   Recheck HEAD, index bytes and file contents immediately before staging.
+   On drift report `Save pending`, refresh affected evidence and continue when safe.
+   Stage explicit paths together with `git --literal-pathspecs add -- <paths>`.
+   Include the final eligible edits to partially staged files. Keep already
+   staged deletions in the expected set without adding absent paths again.
+   Verify staged paths and bytes, pin `git write-tree`, scan outgoing history
+   and staged changes for secrets and run `git diff --cached --check` and
+   required commit checks. Recheck HEAD, paths and tree before committing.
+   Commit coherent changes with their tests and docs. Verify the parent and
+   tree after hooks. On drift, revalidate before continuing.
+   If policy allows, save local-only work on a separate checkpoint branch
+   outside outgoing history. A pending PR gate alone never blocks a safe local save.
+
+3. **Pull once.** After saving, run `git fetch <verified-upstream>` even on a
+   clean checkout. Pin the mapped upstream main SHA. Compare it with the
+   selected local tip using `git rev-list --left-right --count <local>...<upstream>`.
+   Before any in-place merge or final sync, refresh pins and require exclusive
+   ownership, a clean index and no dirty, untracked or ignored file collisions.
+   Otherwise isolate under policy or hold. Never update another checkout.
+   - **Behind only.** Use `git merge --ff-only --no-autostash --no-overwrite-ignore <upstream>`.
+   - **Diverged.** Reuse the fetch and [merge](../git-commit-push/references/pull-merge.md)
+     both histories without rebase or autostash. Resolve only mechanical conflicts
+     with clear intent. Abort an unresolved merge you started, retain saved
+     commits and report `Merge pending` with affected paths and the decision needed.
+   - **Ahead or equal.** Keep the local tip. A clean checkout can still need a push.
+
+   Verify both tips and every eligible commit are included, with no unresolved
+   merge or held history. If the tip already matches destination main,
+   skip publication and duplicate checks. Run any required checks on incoming
+   changes, then go to step 5. Reuse the fetch as readback only for the same
+   verified destination.
+
+4. **Check and publish.** Run required checks and independent review on the
+   assembled change, including incoming changes. Reuse passing evidence only
+   for matching tree, dependencies, tools and scope. Run independent checks
+   concurrently. Use [candidate gates](../git-commit-push/references/candidate-gates.md)
+   for combined slices, isolated exports or failed checks.
+
+   Refresh destination, upstream and relevant PR ownership just before writing.
+   Prove each existing target ref is an ancestor of the outgoing SHA before
+   pushing. Use only a verified, permitted route. Push that SHA to the explicit
+   main ref when allowed, otherwise push the candidate branch and open or reuse
+   its PR. Verify its head and files. Watch required checks only. Merge that
+   exact head once reviews and policy allow.
+   On a moving upstream or rejected race, reconcile once through step 3
+   and rerun affected gates. Hold a second advance. Never force or bypass gates.
+
+5. **Prove delivery and finish.** Read back remote `main` after publication.
+   Prove inclusion of each selected commit by ancestry or verified equivalent
+   content for squash merges. Check the merged PR state when applicable.
+   Recheck invoking checkout status including all untracked files and
+   remaining local-only commits, even after waiting for CI.
+   If new eligible work arrived, run **one follow-up pass** through steps 2–5
+   with fresh ownership and baselines. Save before local sync and keep the
+   previous candidate immutable. Report any further arrivals as pending.
+   Fast-forward a clean invoking main when safe. Say `NO-OP` only when no work
+   was needed, coverage is complete and nothing remains outstanding.
+
+## Remote evidence
+
+| Classification | Action |
+| --- | --- |
+| merged upstream | Verify merge ancestry on main and take it through the pull. |
+| already included/equivalent | Cite the ancestry or content proof and skip duplicate work. |
+| closed-unmerged | Preserve it and report the owner decision needed. |
+| failed/blocked | Preserve recovery inputs and name the failed gate or pause and repair. |
+| open/owned | Leave the PR with its coordinator even when green. Report the next gate. |
+| unavailable/unknown | Identify missing pages or evidence. Hold dependent publication if ownership, protection or required review is unknown. |
 
 ## Common Rationalizations
 
 | Rationalization | Reality |
 | --- | --- |
-| “Classification is the deliverable.” | Inventory classifies; the command saves, pulls and pushes in the same run. |
-| “All means stage everything blindly.” | Stage only verified eligible paths; preserve and report exclusions. |
-| “Other worktrees might have changes, so inspect them.” | Local scope is the invoking checkout only; use explicit `/git-commit-push all` for the existing sweep. |
-| “Pull first, commit later.” | Uncommitted changes that also changed upstream block the pull; commit first. |
-| “An open Orbi PR blocks my local commit.” | Its head stays with its coordinator; independent eligible local work still ships. |
-| “The PR is open, so delivery is done.” | Delivery is proven inclusion in remote `main`. |
-| “One conflict blocks every branch.” | Deliver verified independent work as a partial result. |
+| “All means every ref.” | Account for every eligible path and commit here. Push one explicit destination. |
+| “The PR is green.” | Wait for merge and verify inclusion on main. |
 
 ## Red Flags
 
-- Probing sibling files/status/activity, staging a nested worktree, or importing a sibling tip.
-- Reporting inventory instead of committing, pulling and pushing.
-- Claiming delivery from a local commit, an open pull request or a green check.
-- Force-push, protection bypass, or repeated pushes against a moving ref.
-- Pulling over uncommitted changes that also changed upstream.
+Empty status with unpushed commits, a staged subset, blanket staging, repeated
+full inventories or a missing final readback require correction before claiming success.
 
 ## Boundaries
 
-- Use `/git-commit-push` for current-branch delivery or pull-only work, and explicit
-  `/git-commit-push all` for its existing sweep. `/push` saves eligible invoking-checkout
-  changes, pulls verified `main` and delivers to `main` without inspecting other worktrees.
-- Preserve files, worktrees, refs, scheduler state and task status. No cleanup,
-  forced ignored-file staging, stash, reset, rebase, force-push, protection change,
-  deployment or release is authorized. Observation does not activate Orbi.
-- Stop for missing credentials, an unresolved conflict, a failed required gate,
-  unsafe landing route or unresolved product decision; report the exact blocker
-  and the next action.
+- Use `/git-commit-push` for branch-only or pull-only work and explicit
+  `/git-commit-push all` for its sweep. Never probe sibling files, status,
+  activity or tips, run the sweep helper or take over an Orbi PR.
+- Never use `git push --all`, force-push, stash, reset or force-stage.
+  Preserve refs, worktrees, protections, task status and scheduler state.
+  No cleanup, release, deployment or Orbi activation.
+- Preserve blocked work and continue independent eligible delivery.
 
-**Done when:** every in-scope change is committed or listed with an exact exclusion reason,
-the candidate includes the pulled upstream `main`, required checks passed on that
-tree, and remote `main` contains the delivered commits; otherwise report partial
-delivery or the exact blocker without claiming completion.
+**Done when:** [delivery gates](../shared/DEFINITION-OF-DONE.md) passed, remote
+`main` contains all eligible work and the final scan accounts for every path
+and commit. Otherwise report partial progress and the exact publication blocker.
 
-**Receipt:** local scope (invoking checkout path); other worktrees were not inspected
-(not claimed clean or shipped); committed SHAs; in-scope excluded paths and reasons;
-pulled upstream and its SHAs; candidate issue/PR URLs with classification and owner;
-checks and reused evidence; pull request URL when policy requires one; local `main`
-ref (Git metadata only) and remote `main` SHAs; remaining in-scope paths and next action.
+**Receipt:** Give the checkout path and say other worktrees were not inspected.
+Summarize commits, pulled SHA, selected and final local/remote main SHAs, checks
+run or reused and PR link. Include excluded or pending paths and candidate URLs
+with classification, owner, reason and next action. Keep an unchanged result short.

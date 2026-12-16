@@ -269,6 +269,13 @@ optional; the builder check compares them.
 
 ## Executable acceptance
 
+For a behavior change, pick inputs that distinguish the intended result from
+today's behavior. For each changed branch, including the fallback, state the
+expected output and check whether the old implementation could also pass.
+If so, change the inputs. For example, to test falling back to the project
+language when a preference is missing, give the project and device different
+languages. Reuse the example that settled an open decision when it proves the rule.
+
 Write each acceptance criterion as given/when/then and name the test that proves
 it, new or existing (`tests/test_feed.py::test_skips_blank_rows`), which fails on
 today's code. `checks` runs those tests directly. A criterion no test can check
