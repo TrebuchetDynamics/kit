@@ -8,6 +8,9 @@ Three tiers, each with a different claim.
 | 2 | Routing and description | `tests/test_skill_standard.py` and `tests/test_portable_package.py` check Ask Kit links in source and the archive. `tests/test_skill_descriptions.py` checks summaries. |
 | 3 | Recorded trace | `scripts/skill_trace_eval.py` grades a JSON trace against `evals/tier3/<skill>.json`. |
 
+For baseline-to-candidate changes, [compare matched skill runs](comparisons.md)
+offline using trace verdicts or a documented task rubric.
+
 ## Tier 3 trace format
 
 A trace is one JSON object:
