@@ -64,4 +64,3 @@ class RepomixTests(unittest.TestCase):
         self.assertIn('## Repository analysis', owner)
         self.assertIn('Routine link, wording and task-metadata repairs use direct source evidence',
                       skill('docs-sync'))
-        self.assertFalse((ROOT / 'adapters/skills/graphify/SKILL.md').exists())

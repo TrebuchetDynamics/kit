@@ -156,7 +156,9 @@ class PortablePackageTests(unittest.TestCase):
             self.assertEqual(canonical.read_bytes(),
                              (ROOT / 'skills/writing-for-agents/SKILL.md').read_bytes())
 
-            self.assertFalse((installed / 'adapters/skills/graphify').exists())
+            for adapter in (installed / 'adapters/skills').glob('*/SKILL.md'):
+                self.assertTrue((installed / 'skills' / adapter.parent.name / 'SKILL.md').is_file(),
+                                f'Packaged adapter has no canonical skill: {adapter.parent.name}')
             repomix = installed / 'skills/repomix'
             workflow = (repomix / 'SKILL.md').read_text()
             for mode in ('map', 'scope <path>', 'impact <symbol>', 'report'):

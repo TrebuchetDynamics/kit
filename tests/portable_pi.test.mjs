@@ -110,7 +110,6 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
     assert.doesNotMatch(messages.at(-1)[0], /Planning contract\./);
     assert.equal(messages.at(-1)[0].endsWith(`User request (preserve scope and restrictions):\n${args}`), true);
   }
-  assert.equal(commands.has('graphify'), false);
   for (const args of ['', 'map', 'scope "src/my app"', 'impact validate_config', 'report']) {
     await commands.get('repomix').handler(args, {isIdle: () => true});
     await assertWorkflow('repomix');
