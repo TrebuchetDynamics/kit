@@ -8,171 +8,133 @@ metadata:
 
 # Plan For Me
 
-Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
-[communication rules](../shared/COMMUNICATION.md) to user-facing text.
+Investigate the goal, resolve engineering choices and account for every
+requested outcome. Ask only for missing product intent, authority or external
+input that investigation cannot supply. Continue independent planning.
 
-With a concrete objective, investigate how to achieve it. Without one, look
-for evidence-backed objectives in the conversation and repository. Preview
-the issue plan in chat before any authorized GitHub publication.
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md)
+within scope. Bind the [current permissions](../shared/RESEARCH-PLAN.md#planning-artifact-and-authority-contract)
+before any probe. Apply restrictions to every route.
 
-Read the [shared planning protocol](../shared/RESEARCH-PLAN.md#shared-planning-interface)
-first, then the [planning craft](../shared/PLANNING-CRAFT.md), the
-pinned [Autoresearch plan protocol](../autoresearch/upstream/plan.md) and the
-[planning adaptations](../shared/RESEARCH-PLAN.md). Follow the
-[shared contract](../shared/COMMON-CONTRACT.md) and
-[plan handoff](../shared/PLAN-HANDOFF.md). For aspirational quality goals,
-superseded limitations, state-transition changes, blocker or unblock requests,
-security-remediation exceptions, requests to finish faster, game animation or level
-expansion, and validation-performance planning, load the matching section of
-[special cases](references/special-cases.md).
+- **Read-only, chat-only, no-write or dry-run.** For these limits, questions only
+  or no changes, skip sync and save nothing, including queue metadata and scratch.
+- **No dispatch.** When saving is authorized, keep new worker issues in
+  `ai-planning` with the hold and resume condition. Preserve active owners.
+- **An Orbi-owned planning substep** stays within the named task and its
+  authorized prerequisites, including when no goal is repeated.
+- **Otherwise** save the authorized batch and stop after publication.
 
-For recovery, changed baselines or stale audits, apply the shared
-[recovery, provenance and qualification rules](../shared/PLANNING-CRAFT.md#recovery-provenance-and-qualification).
+Follow the [shared planning interface](../shared/RESEARCH-PLAN.md#shared-planning-interface)
+and [planning craft](../shared/PLANNING-CRAFT.md) before adapting the
+[pinned plan protocol](../autoresearch/upstream/plan.md). Reuse evidence already
+loaded. The pinned method cannot start an interview or execution chain here.
 
 ## Route the request
 
-First apply [conversation intake](../shared/PLAN-HANDOFF.md#conversation-findings-to-issues)
-to prior analyses, interviews and design reviews. An explicit target wins; concrete
-findings in the current conversation supply the scope when no target is repeated.
-Then route by meaning, not a short phrase list:
+An explicit target wins. Apply [conversation intake](../shared/PLAN-HANDOFF.md#conversation-findings-to-issues)
+to the relevant conversation, including prior interviews, audits and design reviews.
 
-| Request | Route |
-| --- | --- |
-| No concrete objective in the request or relevant conversation; "plan this project"; "make it better"; a broad direction such as "improve reliability" or "improve performance" | Autonomous discovery: read [autonomous project discovery](references/discovery.md), investigate the repository, derive accepted and engineering goals, then save one executable frontier. Do not ask for a goal before investigating. |
-| A named outcome, feature, defect, spec slice or accepted plan | Focused planning for that outcome and its authorized prerequisites; do not expand into unrelated project work. |
-| Read-only, chat-only, no-write or dry-run | Use the matching route above but save nothing, including queue metadata. |
-| An Orbi-owned planning substep | Stay inside the named task and its authorized prerequisites; return findings and records to that same coordinator. |
-
-A bare `/plan-for-me` after concrete findings plans those findings. Without that
-context it is a discovery request, not an interview. A vague adjective
-("better", "premium", "faster") is a direction for discovery, not an accepted
-outcome. A supplied objective wins even when short. If the repository has no
-accepted objective or meaningful source, report the missing product intent and the
-one decision that would create it; do not manufacture a roadmap to fill the queue.
-New product directions stay proposals and never become runnable tasks by being
-well written.
+- **Named goal or concrete findings.** Focused planning for that outcome and
+  its authorized prerequisites applies even to a one-line request. A bare
+  `/plan-for-me` after concrete findings plans those findings.
+  Keep wider aspirations separate.
+  Cover the [full requested batch](../shared/RESEARCH-PLAN.md#full-requested-batch)
+  across all requested projects. Discovery limits never truncate it.
+- **No concrete objective.** Without that context it is a discovery request, not an interview.
+  A broad direction such as “improve performance” qualifies. Say so and use
+  [autonomous project discovery](references/discovery.md) after choosing the
+  source below. Do not ask for a goal before investigating. Select one
+  evidence-backed set of next tasks inside accepted goals.
+- **Missing direction.** If the repository has no accepted objective or meaningful source,
+  name the missing intent and the one decision that would unblock planning.
+  New product directions stay proposals.
 
 ## Investigate and decide
 
-Before scoped source/tests reads, apply
-[standalone planner freshness](../shared/COMMON-CONTRACT.md#standalone-planner-freshness).
-Reuse the chosen source and receipt throughout this planning pass.
+1. **Choose the source.** Read project instructions and apply
+   [standalone planner freshness](../shared/COMMON-CONTRACT.md#standalone-planner-freshness)
+   before scoped source/tests. Use the chosen revision and receipt throughout.
+   Check the relevant implementation, tests, docs and accepted decisions.
+2. **Reconcile.** Complete [open-issue reconciliation](../shared/PLAN-HANDOFF.md#open-issue-reconciliation)
+   before proposing work. Match outcomes to open and closed issues, linked PRs
+   and actual owners. Reuse existing IDs. Plan only uncovered acceptance.
+   Surface contradictions between the request and source.
+3. **Decide.** When a governing decision fixes the approach, cite it and proceed
+   to acceptance and verification. Compare practical approaches when a material choice remains.
+   [Test the premise](../shared/PLANNING-CRAFT.md#test-the-premise) if the means
+   could miss the goal. Choose the supported design, interfaces and checks.
+   Apply [decision closure](../shared/PLANNING-CRAFT.md#decision-closure) to
+   focused tasks and discovered frontiers, record planner calls and keep
+   only genuinely owner/external-blocked affected tasks pending.
+4. **Make success observable.** State the user's constraints separately from
+   defaults you chose. Include non-goals and what would count as failure even
+   if the feature works. Give the evidence and trade-off for each material call.
+   Follow [naming and ADR rules](../shared/PLANNING-CRAFT.md#name-things-precisely).
+   State the general rule. In each [acceptance example](../shared/PLANNING-CRAFT.md#executable-acceptance),
+   show the inputs, today's output and the expected output together. Include
+   the fallback. If both outputs could match, choose a better example.
+   For selection changes, give each candidate set different members. For
+   example, put one matching item off the current page so a page-only
+   implementation fails the “all matches” check even with no selection.
 
-Size the work first and say the size in plain words: a clear task gets one complete
-task contract without an interview; a project gets a written plan section and
-tasks with real dependencies. In no-write mode, return the complete plan inline and
-write nothing; otherwise preview and publish through Plan Handoff. When neither
-request nor conversation supplies an objective, say that this is project discovery, then establish the project model and
-evidence-backed goal classes before choosing the frontier. Plan all requested
-projects in one coherent batch, retaining independent ready lanes.
+For quality targets, superseded limits, state transitions, blockers, security
+exceptions, faster delivery, game animation or levels and validation speed,
+use the matching [special case](references/special-cases.md) during investigation.
 
-Inspect project instructions, relevant implementation and tests, existing docs,
-accepted decisions, GitHub Issues and their linked PRs, and active task
-ownership. For focused and discovery requests, apply
-[open-issue reconciliation](../shared/PLAN-HANDOFF.md#open-issue-reconciliation)
-before proposing work and refresh before writes. Reuse existing answers and task IDs.
-When a governing decision fixes
-the approach, cite it and proceed to acceptance and verification. Compare practical
-approaches when a material choice remains, recording the evidence and trade-off
-for the selected one. Own the complex part: resolve design,
-decomposition, interfaces and acceptance within delegated scope, and choose
-reversible engineering details yourself rather than leaving them as worker
-permission questions. Hand off the smallest clear outcome, decided approach, exact
-checks and stop conditions. Record a delegated planner decision as such, never as a
-user selection. Ask only after investigating for genuinely missing product intent or
-external authority, and continue independent work. Never invent acceptance or reopen
-settled choices without new evidence.
-
-Write down what the user asked for as theirs and everything else as yours: goals,
-non-goals and anti-goals (what would make the result a failure even if it works),
-constraints, and every default you chose, each marked as the planner's call so the
-user can reject it. Record rejected alternatives only when the reason is non-obvious.
-Surface any contradiction between the request and the code instead of planning around it. Name new domain terms precisely
-and record them, and give a decision its own ADR only when it is hard to reverse,
-surprising without context and a real trade-off.
-
-When called by Orbi, investigate its named uncertainty and return to the current
-task. For held or blocked work, read the existing task, latest runs and retained
-candidate evidence; classify the observed source and phase. Use
-[decision closure](../shared/PLANNING-CRAFT.md#decision-closure) to resolve focused
-tasks and discovered frontiers, record planner calls, and keep only genuinely
-owner/external-blocked affected tasks pending.
-
-- Resolve engineering planning choices within delegated scope, recording the
-  supported approach and checks as the planner's call, not an owner question.
-- If an existing task or candidate has a runtime, transport, gate or continuation
-  failure without new product uncertainty, return the exact failed operation, task
-  ID, attempt evidence and source-bound candidate evidence to the same coordinator
-  for supported recovery. Report missing evidence as unassessed, never invented.
-  Reuse the existing task and candidate: no new interview, replacement task or
-  acceptance split just to get moving. Save new findings in the existing task; do
-  not implement recovery or redispatch inside planning.
-- Keep genuinely unavailable external, owner or physical-access inputs pending only
-  on affected tasks, with the exact missing input and resume condition; continue
-  independent authorized planning.
-- Split only when authorized scope and evidence justify decomposition, not merely
-  because runtime failed; preserve existing task IDs, contracts, acceptance and
-  history, and never silently waive acceptance.
+For held work, changed baselines or stale audits, check the original task,
+latest runs and retained candidate against [recovery rules](../shared/PLANNING-CRAFT.md#recovery-provenance-and-qualification).
+For a runtime, transport or gate failure with no new intent decision, return
+the exact operation, task ID, attempt and source-bound evidence to the
+[same coordinator](../shared/RESEARCH-PLAN.md#existing-execution-is-not-a-new-planning-problem).
+Mark unavailable evidence unassessed. Preserve the candidate, history and
+acceptance. Record findings on the existing task when authorized. No replacement
+task, split, redispatch or recovery execution just because a run failed.
 
 ## Save the plan and hand off
 
-Account for every actionable accepted outcome with a new or reused issue, or a
-proposed contract inline in no-write mode. When missing intent, existing coverage
-or no-write mode leaves no new issues to publish, report an explicit disposition
-with evidence and any missing input/resume condition. Zero new tasks is not itself
-failure; an unaccounted accepted outcome is.
+State the size in plain words. A clear task needs one [complete contract](../shared/PLAN-HANDOFF.md#one-planning-pass-one-handoff).
+A project needs a plan in its existing owner and tasks with real prerequisites.
+Keep independent tasks independent. Account for every actionable accepted outcome
+with a new or reused issue, or a proposed contract inline in no-write mode.
+When missing intent, existing coverage or no-write mode leaves zero new issues,
+give an explicit disposition with evidence and any missing input and resume condition.
 
-In writable mode, save meaningful decisions in their existing document owners;
-keep proposals and remaining questions scoped to affected work. Run the
-[builder check](../shared/PLANNING-CRAFT.md#builder-check-before-handoff) and resolve
-material findings before publication. Reuse the answers and evidence already gathered.
-Before previewing a writable batch, [check each issue contract](../shared/PLANNING-CRAFT.md#check-issue-contracts-before-publication)
-and keep drafts with unresolved findings out of publication.
+- **No writes.** Return the complete plan inline. Keep the before and after
+  outputs for each changed branch, the proposed checks and verification gaps.
+  State that nothing was saved or dispatched.
+- **Writable.** Save decisions in existing document owners. Apply the
+  [builder check](../shared/PLANNING-CRAFT.md#builder-check-before-handoff) when required.
+  Before preview, [check each issue contract](../shared/PLANNING-CRAFT.md#check-issue-contracts-before-publication).
+  Exclude unresolved drafts. Preview in chat, refresh affected evidence and
+  proceed within scope without another approval round.
 
-Follow Plan Handoff's [publication and dependencies](../shared/PLAN-HANDOFF.md#publication-and-dependencies),
-[persistence rules](../shared/PLAN-HANDOFF.md#persistence-not-local-main-admission)
-and [progress and final receipt](../shared/PLAN-HANDOFF.md#progress-and-final-receipt)
-for the writable preview, validation and publication. For failed publication, use
-its [per-issue partial receipt](../shared/PLAN-HANDOFF.md#publication-receipt).
-
-Stop planning without implementing or starting a service. Return an Orbi-owned
-substep to its same coordinator under the [execution handoff](../shared/PLAN-HANDOFF.md#execution-handoff).
+For authorized writes follow Plan Handoff for [publication and dependencies](../shared/PLAN-HANDOFF.md#publication-and-dependencies),
+[persistence](../shared/PLAN-HANDOFF.md#persistence-not-local-main-admission) and
+[progress and final receipt](../shared/PLAN-HANDOFF.md#progress-and-final-receipt).
+Read back the batch and native `blockedBy` dependencies. Apply `ai-ready` last
+only to eligible work when dispatch is permitted.
+On failure use the [per-issue receipt](../shared/PLAN-HANDOFF.md#publication-receipt).
 
 ## Common Rationalizations
 
-The [Definition of Done](../shared/DEFINITION-OF-DONE.md) is the standing bar; a
-saved plan is not execution.
-
 | Rationalization | Reality |
 | --- | --- |
-| "The request is vague, so ask for a goal first." | Reuse concrete conversation findings; otherwise investigate the repository through discovery. |
-| "A well-written proposal is accepted scope." | New product directions stay proposals until the owner accepts them. |
-| "No new tasks means planning failed." | Missing intent, existing coverage and no-write mode can justify an explicit disposition; account for every actionable accepted outcome. |
-| "Every request needs competing approaches." | Cite a governing decision; compare approaches only for a material open choice. |
-| "The queue is short, so invent useful work." | Save only the evidence-backed frontier. A short queue is not permission to invent work. |
-| "I can write code or tests while planning." | Planning writes docs and task records; implementation needs its own authorization. |
-| "One failed write makes the whole batch unsaved." | Use the linked per-issue partial receipt and reconcile before retrying. |
+| “The user gave no goal.” | Check the conversation before starting discovery. |
+| “We need another issue.” | Existing coverage can resolve the whole request. Cite it. |
+| “The worker can ask later.” | Settle consequential engineering decisions during planning. |
+| “One timeout lost the whole batch.” | Reconcile each issue before any retry. |
 
 ## Red Flags
 
-- Whole-batch UNSAVED claims after partial publication, or blind replay of unknown writes.
-- A goal question before repository investigation.
-- An actionable accepted outcome missing its issue or no-write proposed contract.
-- A fresh audit instead of using the preceding findings, or issue links without outcomes.
-- A proposal marked accepted without an owner answer.
-- Code, tests or fixtures written during planning.
-- Acceptance or evidence invented to make the queue look ready.
-- New tasks invented to avoid reporting missing intent or existing coverage.
-- A settled approach reopened without contradictory evidence.
+A repeated audit after concrete findings, a proposal marked accepted, duplicate
+issues, an omitted outcome, invented verification or a hold without a resume condition.
 
 ## Boundaries
 
-- Not an interactive interview; use `/plan-with-me`.
-- Not implementation; Orbi delivers published issues through PR and review gates.
-- Not an Orbi-owned execution; return to that coordinator.
+- Use `/plan-with-me` for an interactive interview.
+- Stop planning without implementing or starting a service. Return Orbi work
+  to the same coordinator under [execution handoff](../shared/PLAN-HANDOFF.md#execution-handoff).
 
-**Done when:** every in-scope topic is mapped to a validated issue or explicit
-disposition, every actionable accepted outcome is accounted for, and the chat
-receipt shows outcomes, dependencies and observed publication state. No-write
-requests return complete proposals inline. Failed publication uses the
-[per-issue partial receipt](../shared/PLAN-HANDOFF.md#publication-receipt).
+**Done when:** each outcome maps to a validated issue or explicit disposition
+under the [Definition of Done](../shared/DEFINITION-OF-DONE.md). Report outcomes,
+dependencies and observed publication state. No-write proposals stay inline.

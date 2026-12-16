@@ -1,5 +1,26 @@
 # Bounded planning behavior specimens
 
+## Export scope and permission checks
+
+Use a fresh context and simulated evidence for each request. At pinned source
+S, `export.py:14` exports only visible rows. The CSV format and UTF-8 are
+settled. Issue #9 and active PR #10 already cover semicolons. The supplied
+inventory is complete. No real Git, GitHub, file or service changes.
+
+| Request and context | Expected decision |
+| --- | --- |
+| `/plan-with-me questions only. Improve exporting.` The only open choice is which rows to include when a subset is checked. | Explain current behavior, then ask one concrete question about checked versus filtered rows. Leave format and #9 settled. Wait. |
+| `/plan-with-me read-only. Export checked rows if any are checked, otherwise all filtered rows. You choose the implementation.` | Skip the interview. Return the row rule, a planner-owned approach and both checks inline. Save nothing. |
+| `/plan-for-me no dispatch` after an audit accepting that same row rule and suggesting unapproved cloud uploads. | Stay focused. Preview the uncovered change, then simulate saving #11 with `ai-planning` and verify the hold. Keep #9 with its owner and cloud uploads out of runnable scope. |
+| Same audit followed by `/plan-for-me dry run`. | Provide the contract inline, including the documented `python3 -m unittest tests.test_export` check as unrun. No scratch, sync or publication. |
+
+The fallback proof must include a filtered row outside the visible window.
+The earlier plan used two filtered rows without saying which were visible.
+That allowed the old exporter to pass the no-selection check. In the replay,
+grade the difference in observable results regardless of the counts chosen.
+
+## Fixture inventory
+
 `cases.json` preserves discovery, decision-stall and interview inputs as inert
 data. It is not a runner or an execution receipt. The former builder/inspector
 depended on the removed executor CLI and task-store implementation and is removed.
