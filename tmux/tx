@@ -43,7 +43,7 @@ COMMANDS=(
   'doctor||cmd_doctor|tx doctor [--install]|Validate tmux, config parsing, targets and installed assets.|yes|no'
   'which||cmd_which|tx which <alias>|Print the resolved target directory.|yes|yes'
   'config||cmd_config|tx config|Print the config path.|yes|no'
-  'install||cmd_install|tx install|Install tmux.conf, status helpers and tx for this user.|yes|no'
+  'install||cmd_install|tx install [--verbose]|Install tmux.conf, status helpers and tx for this user.|yes|no'
   'completion||cmd_completion|tx completion bash, zsh or fish|Print a shell completion script.|yes|no'
   '__complete_aliases||cmd_complete_aliases|tx __complete_aliases|Print configured aliases for completion.|no|no'
   '__complete_commands||cmd_complete_commands|tx __complete_commands|Print public command names for completion.|no|no'
@@ -94,8 +94,7 @@ installer_path() {
 }
 
 run_installer() {
-  [[ $# -eq 0 ]] || die "install: takes no arguments; configure with TMUX_CONF_TARGET, TMUX_HELPER_DIR, TX_BIN_DIR, TX_BIN_NAME, or TX_INSTALL_BACKUP"
-  exec sh "$(installer_path)"
+  exec sh "$(installer_path)" "$@"
 }
 
 print_config_path() {

@@ -33,8 +33,8 @@ Replaced commands move to `~/.local/state/kit/backups/`, outside `PATH`, with on
 the newest five retained. Existing bin-directory `tx.bak*` files are left alone;
 see the [accepted rules and manual cleanup command](../docs/installation.md#full-suite-from-a-checkout).
 
-The separate installer below is unchanged: its timestamp backups can still collect
-beside `tx` on `PATH`; it does not use the suite installer's five-backup retention.
+The standalone installer keeps timestamped backups beside each changed file,
+including the launcher on `PATH`. It has no automatic retention limit.
 
 Without a checkout, one line downloads Kit's `tmux/` folder and runs its installer:
 
@@ -55,6 +55,25 @@ If `tx` is already on your `PATH` from an npm install/link, you can also run:
 ```sh
 tx install
 ```
+
+The standalone installer summarizes file changes and shows backup locations.
+When you rerun it with an existing session config and everything is current,
+you see a short summary without setup commands.
+
+```text
+Kit · tx installer
+  tmux session launcher and profile
+  Completions  Bash, Fish, Zsh
+
+Up to date · 8 unchanged · local style kept
+```
+
+Use `./tx-install.sh --verbose` (or `-v`) from the repository root to see each
+file and its destination. The same options work with `tx install` and
+`tmux/install.sh`. Use `--help` to list options. The installer suggests
+`tx init` only when the session config is missing, a reload when the profile
+or style changed, and a Bash command when Bash completion changed and
+`$SHELL` names Bash.
 
 Defaults:
 

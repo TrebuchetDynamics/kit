@@ -8,7 +8,7 @@ set -eu
 
 case "$0" in
   */tx-install.sh|tx-install.sh)
-    here=$(CDPATH= cd "$(dirname "$0")" && pwd)
+    here=$(CDPATH='' cd "$(dirname "$0")" && pwd)
     if [ -f "$here/tmux/install.sh" ] && [ -f "$here/tmux/tx" ]; then
       exec sh "$here/tmux/install.sh" "$@"
     fi
@@ -26,7 +26,7 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/tx-install.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'rm -rf "$work"; exit 1' HUP INT TERM
 
-printf 'tx-install: downloading %s\n' "$url"
+printf 'tx-install: downloading %s\n' "$url" >&2
 if command -v curl >/dev/null 2>&1; then
   curl -fsSL "$url" -o "$work/kit.tar.gz"
 elif command -v wget >/dev/null 2>&1; then
