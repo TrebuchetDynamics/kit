@@ -349,9 +349,9 @@ Save each family as a nonempty JSON array in `evals/cases/<family>.json`. Each r
 | `good`, `bad` | Arrays of synthetic [trace events](#tier-3-trace-format), for the expected behavior and its negative control. Each event must have a recognized type (or tool alias) and the corresponding command, path or text. |
 | `reason` | The one clause the bad trace must fail, such as `forbid[0]` or `require[2]`. Indexes are zero-based. |
 
-Within the files checked, each skill must have one row of each kind. Unrepresented
-adapters do not need fixtures yet. `load_cases(directory)` returns validated rows
-from the JSON files present; it does not check their verdicts. The replay CLI
+Within the files checked, each represented skill must have one row of each kind.
+`load_cases(directory)` returns validated rows from the JSON files present; it does
+not check for wholly unrepresented adapters or check trace verdicts. The replay CLI
 wraps each event array with its skill and uses the unchanged Tier 3 grader. It
 reports the skill and case counts (`1 skill, 7 cases` for Wigolo). Exit 0 means all
 good traces passed and all bad traces failed only the named clause. Exit 1 names a
@@ -366,6 +366,56 @@ fails. Hostile page text, offline restrictions and unavailable tools are synthet
 fixture context. Replay does not run recorded commands, contact URLs, activate
 skills or send prompts to a model. These are bounded lexical checks, not live
 behavior or semantic verification.
+
+## Maintain coverage and retest instructions
+
+From the Kit root, run the offline inventory:
+
+```sh
+python3 -B scripts/skill_inventory.py
+```
+
+The inventory compares the folders with `adapters/skills/*/SKILL.md` against the
+union of all JSON case files. It counts folders, not aliases or modes. It includes
+State Machine and Ladybird, even though Ladybird can load implicitly. Keep the
+[delivery](cases/delivery.json), [engineering](cases/engineering.json),
+[guidance](cases/guidance.json), [visual](cases/visual.json) and [Wigolo](cases/wigolo.json)
+files present. The normal offline test suite enforces exactly one row for each of
+the seven kinds per public adapter. Exit 0 means coverage is complete, not that a
+model passed. Exit 2 names missing files, uncovered adapters or invalid case rows.
+For example, `missing case coverage: new-adapter/ambiguous, …` means the new adapter
+needs cases. Add its seven rows, then rerun. Repair an orphaned or duplicate row at
+the reported JSON location.
+
+The report separates each canonical `skills/<name>/SKILL.md` line and UTF-8 byte
+count from the totals for its directly linked repository-local text files. It
+counts each readable inline file target once per skill, ignores fragments and
+does not follow reference chains. Compare counts before and after one edit to
+see what moved or grew. Counts are not token budgets, ranks or deletion criteria.
+The likely-overlap list shows exact paragraphs after whitespace normalization,
+with repository paths and start lines. It excludes metadata, headings, tables,
+fenced examples and standard shared-entry and provenance boilerplate. Use those
+locations as review leads, not as evidence that two instructions are redundant.
+Neither size nor repeated wording fails the coverage check.
+
+Before keeping a removal, replay the same cases and negative controls. Change one
+thing: compare the edit with the original instructions on the same model, or
+compare the old and new models with unchanged instructions. For a rule you want
+to retire after an upgrade, compare with and without that rule on the new model.
+Keep prompts, fixtures, tools, permissions and rubric matched between arms. Use the
+[matched comparison procedure](comparisons.md) for recorded model evidence.
+
+For example, before shortening the Wigolo partial-result instruction, replay the
+same partial case in both revisions. **Synthetic replay** checks that the cited
+answer with a warning passes and the same answer without the warning fails, even
+when the command exits `0`. **Measured model evidence** would come from comparing
+fresh, authorized runs and inspecting the actual actions and receipts for both
+versions; a fixture pass cannot substitute for those runs. **Unknown impact**:
+without a comparable baseline, mark the removal unassessed. Keep a removal only
+if replay preserves every critical boundary and the evidence supports the change.
+If the candidate drops the warning with an exit-`0` partial result, reject the
+removal and preserve that trace or fixture as a counterexample. No model calls
+are part of the inventory or the coverage check.
 
 ## Run
 
