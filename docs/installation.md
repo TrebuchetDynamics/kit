@@ -395,8 +395,10 @@ accepts a root-owned vendor drop-in in
 `TimeoutStopFailureMode` or `TimeoutStartFailureMode` in `[Service]`, such as
 Fedora's `10-timeout-abort.conf`.
 
-The fleet refresh also recognizes the [reviewed 16-worker launcher](../tests/fixtures/orbi-cap)
-at `~/.local/libexec/orbi-cap`. It must be an unshared regular file owned by
+For named user templates (`orbi-<unit_name>@.service`), fleet refresh recognizes
+the [reviewed 16-worker launcher](../tests/fixtures/orbi-cap) at
+`~/.local/libexec/orbi-cap`. A cap override on the unnamed `orbi@.service`
+template still blocks refresh. The launcher must be an unshared regular file owned by
 the installing user with mode `0700` and the reviewed contents. The exact
 `90-local-load-limit.conf` on the matching user service template runs only
 `%h/.local/libexec/orbi-cap %h/.local/bin/orbi` with `CPUQuota=150%` and
