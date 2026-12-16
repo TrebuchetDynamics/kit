@@ -96,7 +96,7 @@ class PortablePackageTests(unittest.TestCase):
                 self.assertEqual((entry.parent / target).resolve(), policy.resolve())
 
             # Enumerate every shipped entrypoint and check the actual conditional
-            # GUI instruction + fragment, including portable-only Graphify and
+            # GUI instruction + fragment, including portable adapters and
             # canonical compatibility entries. No claim of model loading/adherence.
             import importlib.util
             spec = importlib.util.spec_from_file_location(
@@ -156,8 +156,13 @@ class PortablePackageTests(unittest.TestCase):
             self.assertEqual(canonical.read_bytes(),
                              (ROOT / 'skills/writing-for-agents/SKILL.md').read_bytes())
 
+            for adapter in (installed / 'adapters/skills').glob('*/SKILL.md'):
+                self.assertTrue((installed / 'skills' / adapter.parent.name / 'SKILL.md').is_file(),
+                                f'Packaged adapter has no canonical skill: {adapter.parent.name}')
             repomix = installed / 'skills/repomix'
             workflow = (repomix / 'SKILL.md').read_text()
+            for mode in ('map', 'scope <path>', 'impact <symbol>', 'report'):
+                self.assertIn(f'`/repomix {mode}`', workflow)
             self.assertIn('references/upstream.md', workflow)
             self.assertIn('stop before publication', workflow)
             upstream = (repomix / 'references/upstream.md').read_text()
@@ -604,7 +609,7 @@ class PortablePackageTests(unittest.TestCase):
             'ponytail', 'ponytail-review', 'ponytail-audit', 'ponytail-debt',
             'ponytail-gain', 'ponytail-help', 'repomix', 'bug-harvest',
             'autonomous-codebase-improver', 'split-folder', 'unused-code',
-            'test-optimizer', 'apk-get', 'playstore-listing', 'graphify', 'writing-for-agents', 'agents-md-generator',
+            'test-optimizer', 'apk-get', 'playstore-listing', 'writing-for-agents', 'agents-md-generator',
             'grilling', 'grill-with-docs', 'improve-codebase-architecture', 'ask-kit',
             'responsive-screenshots', 'state-machine', 'ladybird', 'heurisma'})
         for source in folder.rglob('*.md'):

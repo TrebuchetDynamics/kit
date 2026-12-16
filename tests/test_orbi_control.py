@@ -4142,6 +4142,31 @@ class InstallerFleetTests(unittest.TestCase):
         for private in (str(home), SECRET, 'PermissionError'):
             self.assertNotIn(private, json.dumps(receipt))
 
+    def test_fleet_discloses_denied_greeter_bus_only_without_installed_orbi_evidence(self):
+        uid = 979 if os.getuid() != 979 else 978
+        with self.other_account(active=True, definitions=None, uid=uid, shell='/usr/sbin/nologin') as (ctx, home), \
+                mock.patch.object(helper, 'login_uid_min', return_value=1000):
+            passwd = ctx.run.return_value
+            denied = subprocess.CompletedProcess([], 1, '', 'Failed to connect to bus: Permission denied')
+            ctx.run.side_effect = [passwd, denied]
+            managers, skipped = helper.fleet_managers(ctx)
+            self.assertEqual(skipped, (('other', True, True),))
+            self.assertNotIn('user:other', [m.name for m in managers])
+            ctx.run.side_effect = [passwd, subprocess.CompletedProcess([], 1, '', 'timeout')]
+            with self.assertRaises(helper.ControlError):
+                helper.fleet_managers(ctx)
+            ctx.run.side_effect = [passwd, subprocess.CompletedProcess([], 0, '', '')]
+            self.assertIn('user:other', [m.name for m in helper.fleet_managers(ctx)[0]])
+            folder = home / '.config/systemd/user'
+            folder.mkdir(parents=True)
+            override = folder / 'worker.service.d'
+            override.mkdir()
+            (override / 'override.conf').write_text('[Service]\nExecStart=/usr/bin/orbi\n')
+            ctx.run.side_effect = [passwd, denied]
+            managers, skipped = helper.fleet_managers(ctx)
+            self.assertFalse(skipped)
+            self.assertIn('user:other', [m.name for m in managers])
+
     def test_fleet_still_holds_for_running_accounts_that_can_log_in_or_are_root(self):
         cases = [{'uid': 979 if os.getuid() != 979 else 978, 'shell': '/bin/bash'},
                  {'uid': 1001 if os.getuid() != 1001 else 1002, 'shell': '/usr/sbin/nologin'}]
@@ -4412,6 +4437,158 @@ class InstallerFleetTests(unittest.TestCase):
                     with self.assertRaises(helper.ControlError):
                         call()
 
+    def capped_worker(self):
+        if not sys.platform.startswith('linux'):
+            self.skipTest('the installer verifies wrapper file descriptors on Linux')
+        ctx = helper.Context(env=self.h.env, platform='linux')
+        manager = helper.FleetManager('user', ('--user',), os.getuid(), self.h.home)
+        self.h.deploy.mkdir(exist_ok=True)
+        config = self.h.deploy / 'orbi.toml'
+        config.write_text('source_repos = ["example/kit"]\nunit_name = "kit-test"\n')
+        service = self.h.unit_dir / 'orbi-kit-test@.service'
+        service.write_text(f'[Service]\nEnvironment="ORBI_CONFIG={config}"\nExecStart=%h/.local/bin/orbi\n')
+        service.chmod(0o644)
+        wrapper = self.h.home / '.local/libexec/orbi-cap'
+        wrapper.parent.mkdir(parents=True, exist_ok=True)
+        wrapper.write_bytes((ROOT / 'tests/fixtures/orbi-cap').read_bytes())
+        wrapper.chmod(0o700)
+        dropin = service.with_suffix('.service.d') / '90-local-load-limit.conf'
+        dropin.parent.mkdir()
+        dropin.write_text('[Service]\nExecStart=\nExecStart=%h/.local/libexec/orbi-cap %h/.local/bin/orbi\n'
+                          'CPUQuota=150%\nMemoryHigh=12G\n')
+        dropin.chmod(0o600)
+        values = dict(Id='orbi-kit-test@1.service', Type='simple', DynamicUser='no',
+                      LoadState='loaded', ActiveState='inactive', NeedDaemonReload='no',
+                      CanStart='yes', CanStop='yes', KillMode='control-group', SendSIGKILL='yes',
+                      FragmentPath=str(service), DropInPaths=str(dropin), WorkingDirectory=str(self.h.deploy),
+                      Environment=f'ORBI_CONFIG={config}',
+                      ExecStart=f'{{ path={wrapper} ; argv[]={wrapper} {self.h.bootstrap} ; ignore_errors=no ; }}')
+        return ctx, manager, values, wrapper, dropin
+
+    def test_status_binds_only_the_stable_orbi_child_of_reviewed_cap(self):
+        ctx, _, values, wrapper, _ = self.capped_worker()
+        values.update(ActiveState='active', MainPID='401', InvocationID='a' * 32)
+        target = types.SimpleNamespace(config_path=self.h.deploy / 'orbi.toml', deploy_home=self.h.deploy)
+        proc = self.h.root / 'proc'
+        children = proc / '401/task/401/children'
+        children.parent.mkdir(parents=True)
+        children.write_text('402 ')
+        child = proc / '402'
+        child.mkdir()
+        (child / 'stat').write_text('402 (orbi) S 401 ' + '0 ' * 17 + '12345')
+        (child / 'cmdline').write_bytes(f'/bin/python\0{self.h.bootstrap}\0'.encode())
+        journal = json.dumps({'_PID': '402', '_SYSTEMD_INVOCATION_ID': values['InvocationID'],
+                              'MESSAGE': f'INFO [1234abcd] run_start run=1234abcd issue={REPO}#468'})
+
+        def observe():
+            return helper.current_run(ctx, target, (REPO,), values['Id'])
+
+        with mock.patch.object(helper, 'HOST_PROC', proc), mock.patch.object(
+                helper, 'service_binding', return_value=values), mock.patch.object(
+                ctx, 'run', return_value=subprocess.CompletedProcess([], 0, journal, '')) as read:
+            slot = observe()
+            self.assertEqual(slot['state'], 'running', slot)
+            self.assertEqual(slot['issue']['number'], 468)
+            self.assertIn('orbi-cap', slot['provenance'])
+            self.assertEqual(slot['shared_worker_limit'], 16)
+            with mock.patch.dict(values, DropInPaths=values['DropInPaths'] + ' /tmp/other-config.conf'):
+                self.assertEqual(observe()['state'], 'active/issue unknown')
+            children.write_text('402 403')
+            self.assertEqual(observe()['state'], 'active/issue unknown')
+            children.write_text('402')
+            (child / 'cmdline').write_bytes(b'/bin/python\0/other/orbi\0')
+            self.assertEqual(observe()['state'], 'active/issue unknown')
+            (child / 'cmdline').write_bytes(f'/bin/python\0{self.h.bootstrap}\0'.encode())
+
+            def replaced(*args, **kwargs):
+                (child / 'stat').write_text('402 (orbi) S 401 ' + '0 ' * 17 + '67890')
+                return read.return_value
+
+            read.side_effect = replaced
+            self.assertEqual(observe()['state'], 'active/issue unknown')
+            read.side_effect = None
+            wrapper.write_text('#!/bin/bash\n"$@"\n')
+            self.assertEqual(observe()['state'], 'active/issue unknown')
+
+    def test_fleet_accepts_reviewed_orbi_cap_and_rechecks_its_identity(self):
+        ctx, manager, values, wrapper, _ = self.capped_worker()
+        name = values['Id']
+        before = snapshot(self.h.home)
+        fragments = helper.fleet_fragments(ctx, manager, name, values)
+        target, runner = helper.fleet_service(ctx, manager, name, values, fragments)
+        self.assertTrue(runner)
+        self.assertEqual(target.config_path, self.h.deploy / 'orbi.toml')
+        unit = helper.fleet_bound_unit(manager, name, target.config_path, values, fragments, runner=runner)
+        with mock.patch.object(helper, 'fleet_unit', return_value=values):
+            helper.fleet_verify_units(ctx, [unit])
+            self.assertEqual(snapshot(self.h.home), before)
+            replacement = wrapper.with_name('replacement')
+            replacement.write_bytes(wrapper.read_bytes())
+            replacement.chmod(0o700)
+            replacement.replace(wrapper)
+            with self.assertRaisesRegex(helper.ControlError, 'identity'):
+                helper.fleet_verify_units(ctx, [unit])
+
+    def test_fleet_allows_only_matching_runtime_cpu_quota_on_a_capped_worker(self):
+        ctx, manager, values, _, dropin = self.capped_worker()
+        name = values['Id']
+        runtime = self.h.root / 'run/user'
+        quota = runtime / str(manager.uid) / 'systemd/user.control' / f'{name}.d/50-CPUQuota.conf'
+        quota.parent.mkdir(parents=True)
+        quota.write_text('# Generated by systemd\n[Service]\nCPUQuota=150%\n')
+        quota.chmod(0o644)
+        values['DropInPaths'] = f'{quota} {dropin}'
+
+        def inspect():
+            fragments = helper.fleet_fragments(ctx, manager, name, values)
+            return helper.fleet_service(ctx, manager, name, values, fragments)
+
+        with mock.patch.object(helper, 'FLEET_RUNTIME_ROOT', runtime):
+            self.assertTrue(inspect()[1])
+            for change in ('CPUQuota=200%', 'CPUQuota=150%\nExecStart=/bin/false'):
+                quota.write_text(f'[Service]\n{change}\n')
+                with self.assertRaises(helper.ControlError):
+                    inspect()
+
+    def test_fleet_refuses_unverified_orbi_cap_and_extra_overrides(self):
+        ctx, manager, values, wrapper, dropin = self.capped_worker()
+        extra = dropin.with_name('another.conf')
+        extra.write_text('[Service]\nExecStop=/bin/false\n')
+
+        def refused(check_manager=manager, **changes):
+            observed = dict(values, **changes)
+            with self.assertRaises(helper.ControlError):
+                fragments = helper.fleet_fragments(ctx, check_manager, observed['Id'], observed)
+                helper.fleet_service(ctx, check_manager, observed['Id'], observed, fragments)
+
+        refused(check_manager=helper.FleetManager('system', ('--system',), 0, Path('/root')))
+        refused(DropInPaths='')
+        refused(DropInPaths=f'{dropin} {extra}')
+        refused(ExecStart=values['ExecStart'].replace(' ; ignore', ' update ; ignore'))
+        refused(ExecStart=values['ExecStart'].replace(f'path={wrapper}', 'path=/bin/sh'))
+        refused(Environment='ORBI_CONFIG=/wrong/orbi.toml')
+        refused(Environment=values['Environment'] + ' XDG_RUNTIME_DIR=/tmp/other')
+        refused(UnsetEnvironment='XDG_RUNTIME_DIR')
+        env_path = self.h.deploy / '.orbi/env'
+        env_path.parent.mkdir(exist_ok=True)
+        env_path.write_text('BASH_ENV=/tmp/other\n')
+        refused(EnvironmentFiles=f'{env_path} (ignore_errors=yes)')
+        env_path.unlink()
+        original = dropin.read_bytes()
+        dropin.write_bytes(original + b'Environment=OTHER=1\n')
+        refused()
+        dropin.write_bytes(original)
+        wrapper.chmod(0o720)
+        refused()
+        wrapper.chmod(0o700)
+        original = wrapper.read_bytes()
+        wrapper.write_bytes(original + b'echo changed\n')
+        refused()
+        wrapper.write_bytes(original)
+        wrapper.rename(wrapper.with_suffix('.real'))
+        wrapper.symlink_to(wrapper.with_suffix('.real'))
+        refused()
+
     def test_bound_unit_binding_ignores_dependency_order_after_daemon_reload(self):
         manager = helper.FleetManager('user', ('--user',), os.getuid(), self.h.home)
         values = dict(Id='w@1.service', LoadState='loaded', NeedDaemonReload='no', ActiveState='inactive',
@@ -4453,6 +4630,10 @@ class InstallerFleetTests(unittest.TestCase):
         )
         for units, live_jobs in same:
             self.assertEqual(helper.fleet_recheck_key(units, targets, live_jobs), key)
+            # A stopped predecessor sharing a checkout cannot join the stop plan.
+            preserved = helper.fleet_recheck_key(plan, targets, jobs, preserve={config})
+            self.assertNotEqual(helper.fleet_recheck_key(units, targets, jobs, preserve={config}), preserved)
+            self.assertNotEqual(helper.fleet_recheck_key(plan, targets, live_jobs, preserve={config}), preserved)
         changed = (
             # Timer activity decides restored scheduling.
             ((*plan[:1], unit(user, 'w@1.timer', 'inactive', '', 'w@1.service'), *plan[2:]), jobs),
@@ -5749,6 +5930,7 @@ class RunningStatusTests(unittest.TestCase):
                 self.assertEqual(slots[f'{self.prefix}@1.service']['phase'], 'session_pending')
                 self.assertEqual(slots[f'{self.prefix}@1.service']['issue']['title'], 'Issue 42')
                 self.assertEqual(doc['queue']['ready'], ['#43 Issue 43'])
+                self.assertEqual(doc['queue']['next_ready']['issue']['number'], 43)
                 self.assertEqual(doc['activity']['working'], {'state': 'ok', 'value': 2})
                 engine = doc['deployment']['engine']
                 self.assertEqual(engine['state'], 'verified')
@@ -5758,6 +5940,11 @@ class RunningStatusTests(unittest.TestCase):
                 self.assertEqual(engine['bootstrap_cli']['comparison'], 'mismatch')
             else:
                 self.assertTrue(proc.stdout.startswith(f'Repository: {REPO}\n'))
+                self.assertIn('Active: #42 Issue 42', proc.stdout.splitlines()[1])
+                self.assertIn('(slot 1, session_pending)', proc.stdout.splitlines()[1])
+                self.assertIn('#44 Issue 44', proc.stdout.splitlines()[1])
+                self.assertIn('(slot 2, session_pending)', proc.stdout.splitlines()[1])
+                self.assertIn('Next ready: #43 Issue 43', proc.stdout.splitlines()[2])
                 self.assertIn('Orbi: 0.7.56', proc.stdout)
                 self.assertIn('running #42 Issue 42', proc.stdout)
                 self.assertIn('running #44 Issue 44', proc.stdout)
@@ -5765,6 +5952,17 @@ class RunningStatusTests(unittest.TestCase):
             self.assertNotIn('/private', proc.stdout)
             self.assertNotIn('action=private', proc.stdout)
         self.assert_read_only(before)
+
+    def test_status_next_ready_excludes_held_issues_before_label_catches_up(self):
+        issue = PendingStatusTests.issue
+        self.rules(*self.binding(1, 42, '1234abcd'), services={1: 'active'},
+                   nodes=[issue(41, ['ai-ready']), issue(42, ['ai-ready', 'p0']),
+                          issue(43, ['ai-ready', 'bug']), issue(44, ['ai-ready', 'p0', 'ai-paused']),
+                          issue(45, ['ai-ready', 'bug'])])
+        code, doc, err = self.h.run('status')
+        self.assertEqual(code, 0, err)
+        self.assertEqual(doc['queue']['next_ready']['issue']['number'], 43)
+        self.assertEqual(doc['queue']['next_ready']['priority'], 'bug')
 
     def test_active_unknown_never_borrows_retained_issue(self):
         for kind in ('missing', 'stale_invocation', 'wrong_pid', 'wrong_repo', 'ended', 'conflict'):
@@ -6004,6 +6202,25 @@ class PendingStatusTests(unittest.TestCase):
         self.h.rules(*extra, {'tool': 'gh', 'argv_contains': ['api', 'graphql'],
                               'stdout': self.page(nodes)})
 
+    def test_status_next_ready_priority_coverage_and_empty_queue(self):
+        nodes = [self.issue(1, ['ai-ready']), self.issue(2, ['ai-ready', 'bug']),
+                 self.issue(3, ['ai-ready', 'p0']), self.issue(4, ['ai-ready', 'p0'])]
+        for rows, state in ((nodes, 'candidate'), ([], 'none')):
+            self.rules(rows)
+            code, doc, err = self.h.run('status')
+            self.assertEqual(code, 0, err)
+            candidate = doc['queue']['next_ready']
+            self.assertEqual(candidate['state'], state)
+            if rows:
+                self.assertEqual(candidate['issue']['number'], 3)
+                self.assertEqual(candidate['priority'], 'p0')
+                self.assertEqual(doc['queue']['ready'][0], '#3 Issue 3')
+            else:
+                out = io.StringIO()
+                helper.render_issue_status(helper.Context(stdout=out), doc)
+                self.assertIn('Next ready: none', out.getvalue())
+        self.assert_reads_only()
+
     def assert_reads_only(self):
         for call in self.h.calls():
             if call['tool'] == 'gh' and call['argv'] != policy_read(REPO):
@@ -6102,6 +6319,10 @@ class PendingStatusTests(unittest.TestCase):
         queue = doc['queue']
         self.assertEqual(doc['deployment']['state'], 'stopped')
         self.assertEqual(queue['ready'], ['#1 Issue 1'])
+        self.assertEqual(queue['next_ready']['state'], 'unknown')
+        out = io.StringIO()
+        helper.render_issue_status(helper.Context(stdout=out), doc)
+        self.assertIn('Next ready: unknown (queue policy or issue coverage incomplete)', out.getvalue())
         self.assertEqual(queue['pending']['native_dependency'][0]['prerequisites'], deps)
         self.assertEqual([i['number'] for i in queue['pending']['active_owned']], [4, 6])
         self.assertEqual([i['number'] for i in queue['pending']['unknown']], [5, 7])
@@ -6229,6 +6450,7 @@ class PendingStatusTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(doc['queue']['state'], 'partial')
         self.assertEqual(doc['queue']['pending_count'], 2)
+        self.assertEqual(doc['queue']['next_ready']['state'], 'unknown')
         self.assertNotIn('sensitive', json.dumps(doc))
         self.assertEqual(len([c for c in self.h.calls() if c['argv'][:2] == ['pr', 'view']]), 1)
         self.assertNotIn('retry_safe', doc['queue']['pending']['actionable_blocker'][0])
@@ -7146,6 +7368,7 @@ class SchedulingUpdateTests(unittest.TestCase):
                 else:
                     self.assertIn('Already running', doc)
                     self.assertIn('running #42 Issue 42', doc)
+                    self.assertIn('Next ready: #43 Issue 43', doc)
                     self.assertIn('Queue: ready=1', doc)
                     self.assertIn('#43 Issue 43', doc)
                 self.assertNotIn('/private', str(doc))

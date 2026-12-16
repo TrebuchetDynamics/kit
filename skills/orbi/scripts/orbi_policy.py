@@ -1,11 +1,12 @@
 """Resolve Kit's view of Orbi's repository policy without touching a deployment."""
 
 DEFAULT_QUEUE = 'ai-ready'
+READY_PRIORITIES = ('p0', 'bug')  # Ordered label scans before ordinary ready issues.
 HOLDS = frozenset({'ai-paused', 'ai-planning', 'ai-needs-detail', 'owner-task'})
 ACTIVE = frozenset({'ai-in-progress', 'ai-pr-opened', 'ai-fix-needed', 'ai-awaiting-merge'})
 TERMINAL = frozenset({'ai-merged', 'ai-epic', 'ai-blocked'})
 SPECIAL = frozenset({'ai-release', 'ai-content-only', 'ai-ops-only'})
-RESERVED = HOLDS | ACTIVE | TERMINAL | SPECIAL | {'p0', 'bug', 'ai-human-review'}
+RESERVED = HOLDS | ACTIVE | TERMINAL | SPECIAL | {*READY_PRIORITIES, 'ai-human-review'}
 
 
 def resolve(repo, read, host=None):

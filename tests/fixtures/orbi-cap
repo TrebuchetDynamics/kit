@@ -1,0 +1,15 @@
+#!/bin/bash
+# Use nonblocking locks so a busy scheduler simply retries on the next timer.
+set -eu
+: "${XDG_RUNTIME_DIR:?Missing user runtime directory}"
+limit=16
+for ((slot=1; slot<=limit; slot++)); do
+    exec 9>"$XDG_RUNTIME_DIR/orbi-worker-$slot.lock"
+    if /usr/bin/flock --nonblock 9; then
+        # Only the wrapper holds the lock. Detached children cannot keep it.
+        "$@" 9>&-
+        exit $?
+    fi
+    exec 9>&-
+done
+echo "$limit Orbi workers already active. Deferring this run to the next timer."

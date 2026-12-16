@@ -1,6 +1,6 @@
 ---
 name: repomix
-description: "Pack the repo and publish high-impact fixes as issues."
+description: "Analyze a repo and publish verified fixes as issues."
 disable-model-invocation: true
 ---
 

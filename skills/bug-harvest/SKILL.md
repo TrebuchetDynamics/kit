@@ -44,9 +44,9 @@ explicit continuing user no-write and delivery limits remain binding.
    or on supported outcomes within scope. Continue through the requested findings
    within caller limits; do not expand into unrelated discovery.
 
-   Before wide reading, rank leads with a local code graph when one exists, record
-   its [declared graph state](../shared/COMMON-CONTRACT.md#graph-state), and confirm
-   every graph lead in live source. For a lifecycle or event-ordering lead, apply
+   Trace the suspected path with native search and confirm each caller in
+   live source. Follow the [repository analysis](../shared/COMMON-CONTRACT.md#repository-analysis)
+   rules for broader impact. For a lifecycle or event-ordering lead, apply
    the [state-machine analysis](../state-machine/PROTOCOL.md) before choosing the repro.
 2. **Verify each defect.** Record source locations, a bounded reproducer with setup
    and current failure evidence, observed behavior, expected behavior and its governing

@@ -53,16 +53,13 @@ there is no local-main task-store admission gate.
 
 ## 2a. Targeted relationship analysis
 
-Routine link, wording and task-metadata repairs use direct source evidence;
-no Graphify or other supporting skill is required merely to edit documentation.
-For architecture, cross-component impact or uncertain task dependencies, use
-`graphify` and [Graphify analysis](references/graphify-analysis.md) when its map
-adds needed evidence. Corroborate graph findings in source and accepted intent.
-An explicit Graphify requirement remains binding. If graph tooling is unavailable,
-use bounded source inspection where sufficient and report material coverage gaps;
-never claim that source-only work completed a requested graph analysis. Audit
-reads existing artifacts only. Graph inference is not approval or executed validation.
-Report `Graph evidence:` and Graphify coverage/limitations with the source checks.
+Routine link, wording and task-metadata repairs use direct source evidence.
+For cross-component changes, follow [repository analysis](../shared/COMMON-CONTRACT.md#repository-analysis).
+Use native search for specific callers and a scoped Repomix pack for wider
+context when authorized. Audit reads existing evidence only. Verify each claim
+against accepted intent, current source and tests. Report paths, checks and
+material omissions. A code relationship alone establishes neither a requirement
+nor a native `blockedBy` dependency.
 
 ## 3. Intent and evidence
 

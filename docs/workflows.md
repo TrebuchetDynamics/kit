@@ -392,10 +392,22 @@ live bug-finding effectiveness.
 ## Repomix
 
 Use `/repomix` in Pi, `/kit:repomix` in Claude Code or `$kit:repomix` in Codex.
-The [workflow](../skills/repomix/SKILL.md) uses the Repomix CLI to create one local
-XML file and publishes verified high-impact fixes as GitHub issues for Orbi.
-Use `report` to get the XML file and ranked findings without publishing issues.
-Append a GitHub URL to compare upstream with the current project. From Kit,
+[Repomix](../skills/repomix/SKILL.md) is Kit's primary repository analysis
+workflow. Choose a mode before running it.
+
+| Pi example | Result |
+| --- | --- |
+| `/repomix map` | Compressed XML and an overview of entry points, modules and data flow. |
+| `/repomix scope "src/my app"` | Full-text XML for a single local file or directory. |
+| `/repomix impact validate_config` | Native source search for definitions, callers, affected behavior and tests. No pack or CLI required. |
+| `/repomix report` | Local full-text XML and ranked findings without issue publication. |
+| `/repomix` | Full review and publication of verified high-impact fixes as GitHub issues for Orbi. |
+
+Use native source search for targeted questions. Compression can omit calls.
+Read-only requests use existing evidence without creating files or issues.
+
+For the default review or `report`, append a GitHub URL to compare upstream
+with the current project. From Kit,
 `/repomix report https://github.com/orbi-build/orbi` proposes improvements to Kit.
 Omitting `report` publishes qualifying issues in Kit. Use `help` for
 [command usage](../skills/repomix/SKILL.md#usage).
@@ -439,47 +451,6 @@ Examples (Pi; Claude Code uses `/kit:test-optimizer`, Codex
 The [skill](../skills/test-optimizer/SKILL.md) defines the rare-scenario evidence
 gate and before/after receipt. Offline packaging and decision probes do not
 establish a measured suite speedup or live host effectiveness.
-
-## Graphify
-
-`/graphify` maps a project into a local knowledge graph, then answers questions
-against `graphify-out/graph.json` instead of long file reads. Claude Code, Codex
-and Pi load the local [adapter](../adapters/skills/graphify/SKILL.md), which uses an
-installed [Graphify](https://github.com/Graphify-Labs/graphify) CLI; Kit does not
-install it.
-
-The adapter requires the `graphify` command (PyPI `graphifyy`, Python 3.10+) and
-never installs it, adds hooks or asks a model for a semantic pass. It reuses a graph
-whose commit matches the current revision or whose queried nodes no changed file
-touches, or builds code-only output into an ignored directory, then verifies the
-file, node and link counts, schema and tool version. One shared graph serves a
-repository; later readers query it instead of rebuilding. `explain`, `path`,
-`affected`, `query` and `god-nodes` accept the usual exit codes `0`, `3` (several
-candidates) and `4` (no match).
-
-A graph is never perfectly current, so the adapter reports `graphify_fresh`,
-`graphify_stale`, `graphify_partial` or `graphify_unavailable` and says which reuse
-condition the state rests on. Only `graphify_fresh` supports a topology claim without a
-live-source check. The vocabulary is one home in the
-[shared contract](../skills/shared/COMMON-CONTRACT.md#graph-state).
-
-A graph is orientation. `EXTRACTED` edges are explicit in the source and `INFERRED`
-edges are resolved by Graphify; neither is runtime proof, and absent inbound edges
-never prove dead code. Unused Code keeps its own proof rules and uses the graph only
-to rank candidates. Unused Code, Bug Harvest, Improve Codebase Architecture, Split
-Folder and Test Optimizer record that declared state; other skills do not need a
-graph and pay nothing for its absence. `graphify-out/` is a generated artifact and stays uncommitted.
-A read-only request builds nothing.
-
-Examples (Pi; Claude Code uses `/kit:graphify`, Codex `$kit:graphify`):
-
-```text
-/graphify src/parser; explain parse_statement; read-only
-/graphify this repository; who calls validate_config; no commit
-```
-
-Link and packaging checks do not qualify a live graph build, dead-code finding or
-model behavior.
 
 ## Repository instruction reconciliation
 
@@ -694,9 +665,10 @@ job; decisions are the owner's.
 settles: an ADR for a decision with alternatives and a reason, a glossary entry for a
 named concept or resolved ambiguity. It follows Docs Sync for the write rules.
 
-`/improve-codebase-architecture` uses Graphify for scoped discovery and Ponytail to
+`/improve-codebase-architecture` uses Repomix maps and native source search
+for discovery. It applies Ponytail to
 challenge shallow modules, leaking seams, duplicated rules, concrete bugs and measured
-performance costs. It verifies graph leads in source and ranks defects before structural
+performance costs. It verifies findings in source and ranks defects before structural
 waste. The architecture publication pilot uses the shared
 [single-invocation specialist handoff](../skills/shared/PLAN-HANDOFF.md#single-invocation-specialist-handoff):
 one ordinary invocation analyzes and publishes warranted GitHub Issues, previews in
@@ -708,8 +680,8 @@ continues. No qualifying findings means no new issues. Other skills' defaults do
 
 Writable modes also produce a temporary HTML report, never a governing issue source.
 Explicit `report only`, `read-only`, `no-write` or `dry-run` returns inline findings
-without GitHub, document or scratch writes. Missing Graphify falls back to native
-search. Default publication does not implement findings or activate Orbi; no-dispatch,
+without GitHub, document or scratch writes. Default publication does not implement
+findings or activate Orbi. No-dispatch,
 ownership and human gates still apply. Explicit `fix`, `apply`, `patch` or `optimize`
 requests instead implement one bounded finding within the skill's accepted scope,
 with regression evidence, affected checks and Ponytail review in the existing review

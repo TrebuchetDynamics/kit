@@ -397,8 +397,8 @@ Removal has separate [closeout checks](references/worktree-closeout.md).
 ## Red lines
 
 - Never commit secrets, `.env*`, credentials, private keys, logs, caches, build output,
-  databases or service data roots, `graphify-out/`, `.understand-anything/` or other
-  generated artifacts, or machine state.
+  databases or service data roots, Repomix packs, generated code graphs,
+  `.understand-anything/` or other generated artifacts, or machine state.
 - **Project ledgers are not generated artifacts.** Legacy `tasks/` records remain
   preserved evidence, not an active backlog. Impeccable's `PRODUCT.md`,
   `DESIGN.md` (+ sidecar) and `.impeccable/` config/briefs are tracked project files.

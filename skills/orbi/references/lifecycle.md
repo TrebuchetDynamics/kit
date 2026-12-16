@@ -789,8 +789,11 @@ and dry-run create no config, lock, receipt or scratch file and suppress child
 Python bytecode writes.
 
 For slot attribution on Linux, require an owned service's current InvocationID/MainPID,
-deployment working directory and that invocation's journal `run_start`. A bounded
-read and binding recheck reject retained or conflicting attempts. Missing bindings
+deployment working directory and that invocation's journal `run_start`. With the
+reviewed `orbi-cap` override, MainPID holds the shared lock. Verify the launcher,
+its sole direct Orbi child and the child's start time across both reads. Match the
+child's journal PID. Its `shared_worker_limit` spans capped deployments for that user.
+A bounded read and binding recheck reject retained or conflicting attempts. Missing bindings
 mean **active/issue unknown**, never idle or the newest retained issue. On macOS,
 owned launchd job state is observed, but retained logs cannot bind a current run:
 an active job remains issue unknown. Titles come from the existing bounded queue
@@ -803,6 +806,13 @@ strings for issues with the queue label from the repository's `.github/orbi.toml
 (`dispatch_label`, default `ai-ready`) and no observed hold, owner or open native
 prerequisite. A missing policy (HTTP 404) or key uses the default; other read
 errors or invalid queue policy leave readiness unknown, not zero.
+`queue.next_ready` is the first ordinary ready candidate after excluding issues held
+by verified local workers. Orbi scans `p0`, then `bug`, then other issues, oldest
+created first within each group. A `candidate` includes priority and issue number,
+title and URL. Resumable work, other claims or queue changes can precede it.
+`none` means no eligible fresh issue was observed with complete readiness coverage.
+`unknown` means policy, listing or nested issue data was incomplete. Missing
+comment or PR detail alone does not affect this ranking.
 `queue.pending_count` counts all observed open issues, not PRs.
 `queue.pending` groups them into `actionable_blocker`, `active_owned`,
 `native_dependency`, `planning_paused`, `epic`, `human_owned`, `delivered`,

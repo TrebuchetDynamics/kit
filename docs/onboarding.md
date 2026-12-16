@@ -38,16 +38,16 @@ Answer the questions, then say `finish`. Expected evidence is a useful summary
 grounded in your actual answers, with unresolved choices left open and no file
 changes. This uses the configured model and ordinary repository read access;
 Questions-only mode does
-not run docs-sync Maintain and needs no Graphify, memory or speech service.
+not run docs-sync Maintain and needs no repository pack, memory or speech service.
 This is an operator-run exercise, not a recorded clean-install/model test.
 
 ## Optional: see decisions become a task
 
 This exercise writes documentation and a GitHub issue; it needs a configured model,
 file/terminal tools and authenticated GitHub issue-write access. Saving answers uses narrow docs-sync Maintain. A small utility
-with clear requirements can use direct source evidence without Graphify. Broader
-architecture or dependency analysis may benefit from that integration; Kit does
-not install it. No implementation worker is started here.
+with clear requirements can use direct source evidence. For broader architectural
+questions, consult an existing [Repomix overview](workflows.md#repomix).
+No implementation worker is started here.
 
 Use a disposable GitHub-backed repository with no real product data, no active
 delivery deployment and a configured model. Command registration alone is not

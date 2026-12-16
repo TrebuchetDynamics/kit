@@ -252,7 +252,7 @@ def read_issue(repo, number):
 def ready_issues(repo):
     scope = ['--milestone', SETTINGS['milestone']] if SETTINGS.get('milestone') else []
     seen = set()
-    for priority in ('p0', 'bug', None):
+    for priority in (*orbi_policy.READY_PRIORITIES, None):
         extra = ['--label', priority] if priority else []
         for limit in (200, 400, 800, 1000):
             issues = gh_json('issue', 'list', '--repo', repo, '--state', 'open', '--label', ready_label(),

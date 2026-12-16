@@ -6,12 +6,14 @@
    identities and revisions separately. A URL does not grant write access.
 2. For a writable extraction, use a trusted Repomix executable in an empty
    private directory outside both checkouts. Set `source_url` and `source_sha`
-   to the verified values. Leave remote configuration and credentials out.
+   to the verified values. Check global settings for the same output and
+   security restrictions as a local review. Leave remote configuration and
+   credentials out.
 
    ```sh
    pack_dir=$(mktemp -d) || exit 1
    (cd "$pack_dir" && repomix --remote "$source_url" --remote-branch "$source_sha" \
-     --style xml --output "$pack_dir/repo.xml")
+     --style xml --parsable-style --output "$pack_dir/repo.xml")
    ```
 
    Keep security scanning enabled. Never execute upstream scripts, load
@@ -21,7 +23,9 @@
    exclusions and truncated inventories. If extraction fails, stop publication.
 4. Trace each useful upstream behavior to a concrete gap in the destination.
    Check its supported version, callers, tests and intended differences.
-   Reproduce failures with local fixtures. Drop upstream-only defects and
+   Reproduce failures with local fixtures when writes are allowed. Drop upstream-only defects and
    features that do not serve the destination's requirements.
 5. Cite both revisions, the affected destination paths, expected benefit and
-   a local acceptance check. Return to the selected mode. A report ends here.
+   a local acceptance check. Verify and rank findings against current source
+   with the main workflow's evidence rules. A report ends here. Only a
+   default review continues to publication in the invoking repository.

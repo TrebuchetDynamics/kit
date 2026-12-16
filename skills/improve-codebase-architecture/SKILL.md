@@ -35,15 +35,15 @@ before naming anything; a decision an ADR records is not yours to re-open silent
    `read-only`, `no-write` or `dry-run` means report inline and write nothing.
    An explicit request to fix, apply, patch or optimize authorizes the bounded fix
    branch in step 5, not a repository-wide rewrite.
-2. **Map, then challenge.** Load `/graphify` before wide reading. On portable hosts,
-   read the [Graphify adapter](../../adapters/skills/graphify/SKILL.md).
-   Reuse a valid local graph to inspect hubs, cycles, callers and cross-module seams; follow that skill's
-   build, freshness and fallback rules. The source scan is read-only: build no graph
-   during analysis. Record the [declared graph
-   state](../shared/COMMON-CONTRACT.md#graph-state), queries and coverage gaps. Missing
-   Graphify means native search, not a blocked review or an invented graph result.
-   Verify every graph lead in current source, including dynamic entrypoints and tests;
-   hub size is not defect severity and missing edges do not prove dead code.
+2. **Map, then challenge.** For a broad review, use the `/repomix map`
+   method in the [Repomix workflow](../repomix/SKILL.md). Reuse a current map
+   or create a private compressed pack when scratch writes are allowed.
+   In read-only mode, create nothing. Follow the shared
+   [repository analysis](../shared/COMMON-CONTRACT.md#repository-analysis)
+   rules. Use native search for targeted questions, callers, cycles, module
+   boundaries and any missing context. Verify every lead in current source,
+   including dynamic entrypoints and tests. Popularity alone cannot establish
+   severity or prove a defect.
 
    Load the pinned [Ponytail protocol](../ponytail/upstream/skills/ponytail/PROTOCOL.md)
    for material choices under the shared scope/level rules. Challenge every shallow
@@ -93,7 +93,7 @@ Report CDN use in the report file, since the visuals load from the network when 
 An explicit no-write request also rules out the HTML file: report inline instead.
 
 **Receipt:** scope and why; files and areas inspected; candidates with badge and
-deletion-test evidence; severity and confidence; graph state and source confirmations;
+deletion-test evidence; severity and confidence; coverage gaps and source confirmations;
 report path or inline-only reason; ADR conflicts and held reasons; shared publication
 receipt or authorized fix candidate; Ponytail reuse and omission decisions; actual
 changes and checks; remaining findings and unverified claims.
@@ -102,7 +102,7 @@ changes and checks; remaining findings and unverified claims.
 
 | Rationalization | Reality |
 | --- | --- |
-| The graph proves this module is unused. | Verify runtime discovery and callers through `/unused-code`. |
+| The compressed map has no callers for this module. | Verify runtime discovery and callers through `/unused-code`. |
 | A smaller diff must be faster. | Measure the named workload and preserve behavior. |
 | Existing tests pass, so the bug is fixed. | Show a regression check fail before and pass after. |
 | Harsh optimization means rewriting everything. | Remove evidenced waste within the accepted scope. |

@@ -1300,7 +1300,7 @@ def orbi_fleet_summary(receipt, *, verbose=False):
             listed = [f"{', '.join(listed)} (home unreadable, no running manager, no linger)"]
         if verbose and running:
             listed.append(f"{len(running)} running system account{'s' if len(running) > 1 else ''}"
-                          ' (home unreadable, no login shell)')
+                          ' (home or manager inaccessible, no login shell)')
         if listed:
             summary += f"; not checked: {', '.join(listed)}"
     for path in receipt.get('ignored_configs', []):

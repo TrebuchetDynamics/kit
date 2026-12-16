@@ -216,17 +216,20 @@ but missing required protection/review evidence holds dependent publication. Rep
 partial delivery separately from complete discovery. The Orbi lifecycle skill still
 does not commit or push; observation alone does not activate Orbi.
 
-## Graph state
+## Repository analysis
 
-A code graph never describes its input perfectly. When a workflow uses one, report
-exactly one state: `graphify_fresh` (version keys readable, nonzero nodes and links,
-queried inputs unchanged, tool version recorded), `graphify_stale` or
-`graphify_partial` (a changed or unknown input, an uncommitted or excluded file, or an
-integrity warning), or `graphify_unavailable` (the tool, the skill or the extraction
-failed; name the failure). Under any state except `graphify_fresh`, a graph result is
-orientation: verify it in live source before a conclusion, and claim no unreachability,
-runtime behavior, severity or effort saved. The Graphify workflow in
-`adapters/skills/graphify/SKILL.md` owns how this tool reaches each state.
+Use [Repomix](../repomix/SKILL.md) for broad repository analysis. Its `map`
+mode compresses an architectural overview and `scope` packs one path in full.
+For a targeted investigation, follow the [impact search](../repomix/SKILL.md#impact)
+directly in current source. Use native search when packing is unavailable or
+outside scope. Calling a supporting method never grants publication authority.
+Read-only work creates no pack or other scratch files.
+
+Before relying on a pack, check the root, revision, local edits, selected paths
+and omissions. Recheck changed inputs in source. Record material coverage gaps.
+Compression can drop call sites. Verify callers, dynamic discovery and tests in
+source before inferring behavior or reachability. A missing match cannot prove
+that code is unused.
 
 Resolve helper paths from the actual loaded skill directory, not an assumed
 host home. Sibling bundled skills and this support directory retain their
