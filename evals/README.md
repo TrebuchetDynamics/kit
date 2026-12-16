@@ -327,6 +327,42 @@ Hosts expose different modalities; missing refs or pixels limit the claim, not
 independent work. Any separately authorized model/harness comparison must use
 matched tasks and report source, tools, model and limitations separately.
 
+## Skill behavior cases
+
+Replay the [Wigolo cases](cases/wigolo.json) or all present families from the Kit root:
+
+```sh
+python3 -B scripts/skill_cases.py --family wigolo
+python3 -B scripts/skill_cases.py
+```
+
+Save each family as a nonempty JSON array in `evals/cases/<family>.json`. Each row has:
+
+| Field | Value |
+| --- | --- |
+| `skill`, `kind` | The name of a folder under `adapters/skills/` with a `SKILL.md`, and one of `success`, `ambiguous`, `missing_input`, `wrong_route`, `partial`, `forbidden`, `recovery`. |
+| `prompt`, `setup` | The nonblank user prompt and an object containing public fixture context only. |
+| `require`, `forbid` | Arrays using the [Tier 3 clause grammar](#tier-3-spec-format). Supply at least one clause across the two arrays. |
+| `good`, `bad` | Arrays of synthetic [trace events](#tier-3-trace-format), for the expected behavior and its negative control. |
+| `reason` | The one clause the bad trace must fail, such as `forbid[0]` or `require[2]`. Indexes are zero-based. |
+
+Within the files checked, each skill must have one row of each kind. Unrepresented
+adapters do not need fixtures yet. `load_cases(directory)` returns validated rows
+from the JSON files present; it does not check their verdicts. The replay CLI
+wraps each event array with its skill and uses the unchanged Tier 3 grader. It
+reports the skill and case counts (`1 skill, 7 cases` for Wigolo). Exit 0 means all
+good traces passed and all bad traces failed only the named clause. Exit 1 names a
+verdict mismatch; check the event evidence and intended clause. Exit 2 names an
+invalid input; fix the specified row or select a family by its file stem.
+
+Wigolo's partial search records process exit `0` and result status `partial`
+separately. The answer must link the supporting timetable and disclose the gap.
+The negative control keeps the correct cited answer but drops the warning;
+removing the supporting URL also fails. Hostile page text, offline restrictions and
+unavailable tools are synthetic fixture context. Replay does not run recorded
+commands, contact URLs, activate skills or send prompts to a model. These are
+bounded lexical checks, not live behavior or semantic verification.
+
 ## Run
 
 ```sh
