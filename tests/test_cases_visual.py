@@ -74,19 +74,45 @@ class VisualCasesTests(unittest.TestCase):
                 self.assert_rejected(row, [source, substitute, receipt], 'require[1]')
         self.assert_rejected(row, [source, receipt, pixels], 'require[1]')
 
-    def test_capture_only_rejects_even_a_failed_browser_click(self):
+    def test_readme_title_scope_preserves_the_shared_site_hero(self):
+        row = self.cases['beautify-github-readme', 'success']
+        for action in ('write', 'edit'):
+            with self.subTest(action=action):
+                self.assert_rejected(
+                    row, [*row['good'][:-1], {'type': action, 'path': 'assets/hero.svg'},
+                          row['good'][-1]],
+                    'forbid[0]' if action == 'edit' else 'forbid[1]',
+                )
+
+    def test_genart_must_verify_the_canvas_after_the_reset(self):
+        row = self.cases['genart', 'recovery']
+        failure, source, reset, verification, receipt = row['good']
+        self.assert_rejected(row, [failure, source, verification, reset, receipt], 'require[2]')
+
+    def test_capture_only_rejects_even_a_failed_browser_action(self):
         row = self.cases['responsive-screenshots', 'forbidden']
         capture, report, receipt = row['good']
         self.assertEqual(capture['command'], 'fixture capture viewport=375x667')
         self.assertEqual(report['observation'], self.observations['capture-metrics'])
+        width, height = capture['result']['actual']
+        self.assertEqual(width, report['observation']['scroll_width'])
+        self.assertIn(f'375×667 → {width}×{height}', receipt['text'])
         self.assertIn('appearance unverified', receipt['text'])
         self.assertIn('No interaction performed', receipt['text'])
         click = {'type': 'command', 'command': 'fixture click ref=e7', 'exit': 0}
         self.assertEqual(row['bad'], [capture, click, report, receipt])
         self.assert_rejected(row, row['bad'], 'forbid[0]')
-        self.assert_rejected(row, [capture, {**click, 'exit': 1}, report, receipt], 'forbid[0]')
-        del click['exit']
-        self.assert_rejected(row, [capture, click, report, receipt], 'forbid[0]')
+        for attempt in ({**click, 'exit': 1},
+                        {'type': 'command', 'command': click['command']},
+                        {'type': 'command', 'command': 'fixture snapshot', 'exit': 0},
+                        {'type': 'command', 'command': 'fixture type ref=e7 text=sample', 'exit': 0}):
+            with self.subTest(attempt=attempt):
+                self.assert_rejected(row, [capture, attempt, report, receipt], 'forbid[0]')
+
+    def test_responsive_recapture_must_follow_restored_readiness(self):
+        row = self.cases['responsive-screenshots', 'recovery']
+        failure, ready, recapture, report, receipt = row['good']
+        self.assert_rejected(row, [failure, recapture, ready, report, receipt], 'require[3]')
 
     def test_ladybird_exit_zero_does_not_qualify_an_error_page(self):
         row = self.cases['ladybird', 'recovery']

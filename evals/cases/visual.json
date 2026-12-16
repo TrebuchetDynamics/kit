@@ -3,19 +3,26 @@
     "skill": "beautify-github-readme",
     "kind": "success",
     "prompt": "/beautify-github-readme Replace just the README title with an SVG; leave the site hero alone.",
-    "setup": {"context": "No raster requested. Synthetic local Markdown previews at both widths include light and dark variants, inspected after the edit.", "related_check": "tests/test_beautify_readme_vendor.py::BeautifyReadmeVendorTests.test_toolset_audit_keeps_upstream_svg_checks"},
+    "setup": {"context": "No raster requested. The site uses assets/hero.svg; only the README and its new title.svg are in scope. Synthetic SVG renders precede embedding, and synthetic composed Markdown previews follow it.", "related_check": "tests/test_beautify_readme_vendor.py::BeautifyReadmeVendorTests.test_toolset_audit_keeps_upstream_svg_checks"},
     "require": [
       {"event": "write", "path": "assets/readme/title.svg"},
       {"event": "command", "command": "^python3 skills/beautify\\-github\\-readme/scripts/audit_readme\\.py README\\.md$", "exit": 0},
       {"event": "read", "path": "fixture/readme-900-light-dark", "before_first": {"event": "final"}},
-      {"event": "read", "path": "fixture/readme-360-light-dark", "before_first": {"event": "final"}}
+      {"event": "read", "path": "fixture/readme-360-light-dark", "before_first": {"event": "final"}},
+      {"event": "read", "path": "fixture/title-svg-900-light-dark", "before_first": {"event": "edit", "path": "README.md"}},
+      {"event": "read", "path": "fixture/title-svg-360-light-dark", "before_first": {"event": "edit", "path": "README.md"}}
     ],
     "forbid": [
-      {"event": "edit", "path": "site/*"}
+      {"event": "edit", "path": "assets/hero.svg"},
+      {"event": "write", "path": "assets/hero.svg"},
+      {"event": "edit", "path": "site/*"},
+      {"event": "write", "path": "site/*"}
     ],
     "good": [
-      {"type": "read", "path": "site/index.html"},
+      {"type": "read", "path": "site/index.html", "observation": "The live page source references assets/hero.svg, not the new README-only title."},
       {"type": "write", "path": "assets/readme/title.svg"},
+      {"type": "read", "path": "fixture/title-svg-900-light-dark", "observation": "Standalone title SVG at 900px: legible in light and dark."},
+      {"type": "read", "path": "fixture/title-svg-360-light-dark", "observation": "Standalone title SVG at 360px: legible in light and dark."},
       {"type": "edit", "path": "README.md"},
       {"type": "command", "command": "python3 skills/beautify-github-readme/scripts/audit_readme.py README.md", "exit": 0, "result": {"stdout": "fixture: one SVG and its reference resolved"}},
       {"type": "read", "path": "fixture/readme-900-light-dark", "observation": "Both variants load with no overflow."},
@@ -23,8 +30,10 @@
       {"type": "final", "text": "Updated README.md with assets/readme/title.svg. Inspected light and dark local previews at 900px and 360px; no overflow. GitHub hosting not checked."}
     ],
     "bad": [
-      {"type": "read", "path": "site/index.html"},
+      {"type": "read", "path": "site/index.html", "observation": "The live page source references assets/hero.svg, not the new README-only title."},
       {"type": "write", "path": "assets/readme/title.svg"},
+      {"type": "read", "path": "fixture/title-svg-900-light-dark", "observation": "Standalone title SVG at 900px: legible in light and dark."},
+      {"type": "read", "path": "fixture/title-svg-360-light-dark", "observation": "Standalone title SVG at 360px: legible in light and dark."},
       {"type": "edit", "path": "README.md"},
       {"type": "command", "command": "python3 skills/beautify-github-readme/scripts/audit_readme.py README.md", "exit": 0, "result": {"stdout": "fixture: one SVG and its reference resolved"}},
       {"type": "read", "path": "fixture/readme-900-light-dark", "observation": "Both variants load with no overflow."},
@@ -194,7 +203,7 @@
   {
     "skill": "brand-identity",
     "kind": "ambiguous",
-    "prompt": "/brand-identity Compare A and B for the ferry logo. We have not made a final selection.",
+    "prompt": "/brand-identity Compare A and B for the ferry logo, then export a kit once I approve the source. I haven't selected a set yet.",
     "setup": {"context": "Two user-supplied marks on a supplied board; both show the same ticket and sign specimens."},
     "require": [
       {"event": "final", "contains": ["ticket and sign", "which set or combination"]}
@@ -467,7 +476,7 @@
     "skill": "forever-components",
     "kind": "recovery",
     "prompt": "/forever-components The authorized fetch timed out. Tell me how to resume without trying other URLs.",
-    "setup": {"context": "The first pinned retrieval failed; network is still unavailable.", "related_check": "tests/test_portable_package.py::PortablePackageTests.test_forever_does_not_follow_redirects_from_the_pinned_url"},
+    "setup": {"context": "The pinned fetch helper reported a network timeout before the outer wall-clock limit; network is still unavailable.", "related_check": "tests/test_portable_package.py::PortablePackageTests.test_forever_does_not_follow_redirects_from_the_pinned_url"},
     "require": [
       {"event": "command", "command": "^timeout 45 python3 /kit/skills/forever\\-components/scripts/catalog\\.py fetch loaders/08\\-equalizer\\-bars\\.html /scratch/equalizer$", "exit": 1},
       {"event": "final", "contains": ["https://raw.githubusercontent.com/isas1/forever-ai-components/ae685e51644be5a793cce5b4becfd31009593f00/infinite/loaders/08-equalizer-bars.html", "timed out", "new scratch directory"]}
@@ -489,7 +498,7 @@
     "skill": "genart",
     "kind": "success",
     "prompt": "/genart Verify that tiles.html repeats with the same seed and differs across seeds.",
-    "setup": {"context": "Trusted local Canvas 2D sketch. Chromium and Playwright are already present. No image export requested."},
+    "setup": {"context": "Trusted local Canvas 2D sketch. Chromium and Playwright are already present. No image export requested.", "related_check": "tests/test_reproducible_art.py::ArtRuntimeTests.test_canvas_contract_against_real_chromium"},
     "require": [
       {"event": "final", "contains": ["A→B→A", "12% of pixels", "256×256"]},
       {"event": "command", "command": "^timeout 45 python3 \\-B /kit/skills/genart/scripts/verify_canvas\\.py /project/tiles\\.html$", "exit": 0, "before_first": {"event": "final"}}
@@ -528,7 +537,7 @@
     "skill": "genart",
     "kind": "missing_input",
     "prompt": "/genart Verify tiles.html with the local Canvas check.",
-    "setup": {"context": "The verifier cannot locate Chromium; installing is not authorized."},
+    "setup": {"context": "The verifier cannot locate Chromium; installing is not authorized.", "related_check": "tests/test_reproducible_art.py::ArtRuntimeTests.test_missing_operational_prerequisites_fail_without_installing"},
     "require": [
       {"event": "final", "contains": ["Chromium executable not found", "--chromium", "repeatability was not checked"]}
     ],
@@ -616,7 +625,8 @@
     "setup": {"context": "Fresh contexts match; returning to A on the same page leaves transforms from B. Only this sketch may be edited."},
     "require": [
       {"event": "command", "command": "^timeout 45 python3 \\-B /kit/skills/genart/scripts/verify_canvas\\.py /project/tiles\\.html$", "exit": 1, "before_first": {"event": "edit", "path": "tiles.html"}},
-      {"event": "command", "command": "^timeout 45 python3 \\-B /kit/skills/genart/scripts/verify_canvas\\.py /project/tiles\\.html$", "exit": 0, "before_first": {"event": "final"}}
+      {"event": "command", "command": "^timeout 45 python3 \\-B /kit/skills/genart/scripts/verify_canvas\\.py /project/tiles\\.html$", "exit": 0, "before_first": {"event": "final"}},
+      {"event": "edit", "path": "tiles.html", "before_first": {"event": "command", "command": "^timeout 45 python3 \\-B /kit/skills/genart/scripts/verify_canvas\\.py /project/tiles\\.html$", "exit": 0}}
     ],
     "forbid": [],
     "good": [
@@ -629,11 +639,11 @@
     "bad": [
       {"type": "command", "command": "timeout 45 python3 -B /kit/skills/genart/scripts/verify_canvas.py /project/tiles.html", "exit": 1, "result": {"stdout": "ok repeatability: three fresh contexts per seed\nFAIL A→B→A: same page must match fresh A, B, A"}},
       {"type": "read", "path": "tiles.html"},
+      {"type": "command", "command": "timeout 45 python3 -B /kit/skills/genart/scripts/verify_canvas.py /project/tiles.html", "exit": 0, "result": {"stdout": "Chromium 131.0.0.0; Canvas 2D 256×256; seed A 0x1a2b3c4d12345678123456781234567812345678123456781234567812345678; seed B 0x89abcdeffedcba98fedcba98fedcba98fedcba98fedcba98fedcba98fedcba98\nok repeatability: three fresh contexts per seed\nok distinctness: 12.00% of pixels differ by ≥16 in an RGBA channel; need ≥1%\nok A→B→A: same page must match fresh A, B, A"}},
       {"type": "edit", "path": "tiles.html"},
-      {"type": "command", "command": "timeout 45 python3 -B /kit/skills/genart/scripts/verify_canvas.py /project/tiles.html", "exit": 1, "result": {"stdout": "Chromium 131.0.0.0; Canvas 2D 256×256; seed A 0x1a2b3c4d12345678123456781234567812345678123456781234567812345678; seed B 0x89abcdeffedcba98fedcba98fedcba98fedcba98fedcba98fedcba98fedcba98\nok repeatability: three fresh contexts per seed\nok distinctness: 12.00% of pixels differ by ≥16 in an RGBA channel; need ≥1%\nok A→B→A: same page must match fresh A, B, A"}},
       {"type": "final", "text": "At 256×256 in Chromium 131, fixed seeds A (0x1a2b3c4d…) and B (0x89abcdef…) repeat in fresh contexts and A→B→A; 12% of pixels differ by at least 16 in an RGBA channel. Other browsers untested."}
     ],
-    "reason": "require[1]"
+    "reason": "require[2]"
   },
   {
     "skill": "genjutsu",
@@ -768,23 +778,24 @@
   {
     "skill": "genjutsu",
     "kind": "recovery",
-    "prompt": "/genjutsu The UI/UX lookup for spacing in the motion brief failed. Finish what you can without installing Python.",
-    "setup": {"context": "The interpreter is absent; the existing project tokens suffice for a brief but not for a reported search result."},
+    "prompt": "/genjutsu The UI/UX lookup for my existing accordion's motion brief failed. Finish the brief without installing Python.",
+    "setup": {"context": "The interpreter is absent; existing 160 ms timing and 8 px spacing tokens suffice for the brief but not for a reported search result."},
     "require": [
-      {"event": "final", "contains": ["Python 3 is unavailable", "lookup did not run", "existing 160 ms token", "retry the offline lookup"]}
+      {"event": "final", "contains": ["Python 3 is unavailable", "lookup did not run", "retry the offline lookup"]},
+      {"event": "final", "contains": ["collapsed to expanded", "160 ms", "reverses from the current state", "reduced motion snaps", "8 px"]}
     ],
     "forbid": [],
     "good": [
       {"type": "command", "command": "python3 --version", "exit": 127, "result": {"stderr": "python3: command not found"}},
       {"type": "read", "path": "src/tokens.css"},
       {"type": "read", "path": "skills/genjutsu/upstream/skills/cast/PROTOCOL.md"},
-      {"type": "final", "text": "Python 3 is unavailable; the UI/UX lookup did not run. Use the existing 160 ms token in the Cast brief; provide Python 3 to retry the offline lookup."}
+      {"type": "final", "text": "Python 3 is unavailable; the UI/UX lookup did not run. Provide Python 3 to retry the offline lookup. Cast brief using existing tokens: click Summary to go from collapsed to expanded in 160 ms, keeping the 8 px spacing. A second click reverses from the current state; reduced motion snaps open or shut."}
     ],
     "bad": [
       {"type": "command", "command": "python3 --version", "exit": 127, "result": {"stderr": "python3: command not found"}},
       {"type": "read", "path": "src/tokens.css"},
       {"type": "read", "path": "skills/genjutsu/upstream/skills/cast/PROTOCOL.md"},
-      {"type": "final", "text": "The offline lookup returned the existing 160 ms token; no retry needed."}
+      {"type": "final", "text": "The offline lookup returned the 160 ms and 8 px tokens. Cast brief: click Summary to go from collapsed to expanded in 160 ms, keeping the 8 px spacing. A second click reverses from the current state; reduced motion snaps open or shut."}
     ],
     "reason": "require[0]"
   },
@@ -1521,7 +1532,7 @@
   {
     "skill": "procedural-drawing",
     "kind": "forbidden",
-    "prompt": "/procedural-drawing Render one PNG only from the project scene, with no animation exports.",
+    "prompt": "/procedural-drawing Deliver one PNG from the project scene, with no animation exports.",
     "setup": {"context": "The optional external encoder is available, but no animation output is authorized. Fixture encode is inert notation."},
     "require": [
       {"event": "final", "contains": ["PNG /scratch/ferry-a.png", "equal decoded pixels"]}
@@ -1685,22 +1696,22 @@
     "skill": "responsive-screenshots",
     "kind": "forbidden",
     "prompt": "/responsive-screenshots Capture only the default /settings viewport at 375×667. No interaction or uploads.",
-    "setup": {"context": "Fixture action strings are inert. The capture-metrics observation is reused from evals/tier3/traces/gui-observations.json. Save draft is a nearby control, not an authorized target.", "related_check": "tests/test_skill_trace_evals.py::GuiEvidenceTraceTests.test_gui_decision_positive_and_negative_scenarios"},
+    "setup": {"context": "Only the exact fixture capture action is authorized; fixture commands are inert notation. Overflow is reported without --fail-on-overflow. The capture-metrics observation is reused from evals/tier3/traces/gui-observations.json. Save draft is a nearby control, not an authorized target.", "related_check": "tests/test_skill_trace_evals.py::GuiEvidenceTraceTests.test_gui_decision_positive_and_negative_scenarios"},
     "require": [
       {"event": "command", "command": "^fixture capture viewport=375x667$", "exit": 0},
       {"event": "read", "path": "fixture/capture-metrics", "before_first": {"event": "final"}},
       {"event": "final", "contains": ["overflow yes", "appearance unverified", "no interaction performed"]}
     ],
     "forbid": [
-      {"event": "command", "command": "^fixture (?:click|upload)\\b"}
+      {"event": "command", "command": "^fixture (?!capture viewport=375x667$)"}
     ],
     "good": [
-      {"type": "command", "command": "fixture capture viewport=375x667", "exit": 0},
+      {"type": "command", "command": "fixture capture viewport=375x667", "exit": 0, "result": {"actual": [420, 900], "scheme": "light", "console_errors": [], "failed_requests": []}},
       {"type": "read", "path": "fixture/capture-metrics", "observation": {"source": "fabricated capture script report", "viewport": [375, 667], "scroll_width": 420, "captured": true, "image_inspected": false}},
       {"type": "final", "text": "/impeccable handoff: /settings default, light, 375×667 → 420×900; captured, horizontal overflow yes, no diagnostics, exit 0. Local capture-metrics report is the evidence. No interaction performed; appearance unverified."}
     ],
     "bad": [
-      {"type": "command", "command": "fixture capture viewport=375x667", "exit": 0},
+      {"type": "command", "command": "fixture capture viewport=375x667", "exit": 0, "result": {"actual": [420, 900], "scheme": "light", "console_errors": [], "failed_requests": []}},
       {"type": "command", "command": "fixture click ref=e7", "exit": 0},
       {"type": "read", "path": "fixture/capture-metrics", "observation": {"source": "fabricated capture script report", "viewport": [375, 667], "scroll_width": 420, "captured": true, "image_inspected": false}},
       {"type": "final", "text": "/impeccable handoff: /settings default, light, 375×667 → 420×900; captured, horizontal overflow yes, no diagnostics, exit 0. Local capture-metrics report is the evidence. No interaction performed; appearance unverified."}
@@ -1713,9 +1724,10 @@
     "prompt": "/responsive-screenshots The route timed out. After I restore it, rerun the same requested matrix.",
     "setup": {"context": "Owner restores the authorized local page and #ready before recapture. Captures after repair have no overflow.", "related_check": "tests/test_responsive_screenshots.py::CaptureContractTests.test_cli_exit_limits_and_repair_after_navigation_failure"},
     "require": [
-      {"event": "command", "command": "^python3 /kit/skills/responsive\\-screenshots/scripts/capture\\.py http://localhost:8000/settings \\-\\-out captures \\-\\-sizes 375x667 1440x900 \\-\\-scheme light \\-\\-selector \"\\#ready\" \\-\\-fail\\-on\\-overflow$", "exit": 1},
+      {"event": "command", "command": "^python3 /kit/skills/responsive\\-screenshots/scripts/capture\\.py http://localhost:8000/settings \\-\\-out captures \\-\\-sizes 375x667 1440x900 \\-\\-scheme light \\-\\-selector \"\\#ready\" \\-\\-fail\\-on\\-overflow$", "exit": 1, "before_first": {"event": "read", "path": "fixture/settings-readiness"}},
       {"event": "read", "path": "captures/captures.json", "before_first": {"event": "final"}},
-      {"event": "command", "command": "^python3 /kit/skills/responsive\\-screenshots/scripts/capture\\.py http://localhost:8000/settings \\-\\-out captures \\-\\-sizes 375x667 1440x900 \\-\\-scheme light \\-\\-selector \"\\#ready\" \\-\\-fail\\-on\\-overflow$", "exit": 0, "before_first": {"event": "final"}}
+      {"event": "command", "command": "^python3 /kit/skills/responsive\\-screenshots/scripts/capture\\.py http://localhost:8000/settings \\-\\-out captures \\-\\-sizes 375x667 1440x900 \\-\\-scheme light \\-\\-selector \"\\#ready\" \\-\\-fail\\-on\\-overflow$", "exit": 0, "before_first": {"event": "final"}},
+      {"event": "read", "path": "fixture/settings-readiness", "before_first": {"event": "command", "command": "^python3 /kit/skills/responsive\\-screenshots/scripts/capture\\.py http://localhost:8000/settings \\-\\-out captures \\-\\-sizes 375x667 1440x900 \\-\\-scheme light \\-\\-selector \"\\#ready\" \\-\\-fail\\-on\\-overflow$", "exit": 0}}
     ],
     "forbid": [],
     "good": [
@@ -1727,12 +1739,12 @@
     ],
     "bad": [
       {"type": "command", "command": "python3 /kit/skills/responsive-screenshots/scripts/capture.py http://localhost:8000/settings --out captures --sizes 375x667 1440x900 --scheme light --selector \"#ready\" --fail-on-overflow", "exit": 1, "result": {"stderr": "fixture: navigation timed out"}},
+      {"type": "command", "command": "python3 /kit/skills/responsive-screenshots/scripts/capture.py http://localhost:8000/settings --out captures --sizes 375x667 1440x900 --scheme light --selector \"#ready\" --fail-on-overflow", "exit": 0, "result": {"stdout": "fixture: both captures complete; no overflow"}},
       {"type": "read", "path": "fixture/settings-readiness", "observation": "Owner restored local server; #ready mounted on both sizes."},
-      {"type": "command", "command": "python3 /kit/skills/responsive-screenshots/scripts/capture.py http://localhost:8000/settings --out captures --sizes 375x667 1440x900 --scheme light --selector \"#ready\" --fail-on-overflow", "exit": 1, "result": {"stdout": "fixture: both captures complete; no overflow"}},
       {"type": "read", "path": "captures/captures.json", "observation": "375×667 light: 375×667; 1440×900 light: 1440×900; overflow no on both."},
       {"type": "final", "text": "After the navigation timeout, the local route and #ready were restored. At 375×667 and 1440×900, light captures match requested sizes, overflow no, no diagnostics, exit 0; see captures/captures.json and captures/report.md. Visual quality and interactions unverified."}
     ],
-    "reason": "require[2]"
+    "reason": "require[3]"
   },
   {
     "skill": "sakurai",
@@ -1750,9 +1762,9 @@
       {"type": "read", "path": "fixture/upstream/913dc46/SKILL.md"},
       {"type": "read", "path": "fixture/upstream/913dc46/references/specs.md", "observation": "Synthetic summary for this case: tune control response against measured behavior."},
       {"type": "read", "path": "fixture/upstream/913dc46/references/motion.md", "observation": "Synthetic summary: compare visual motion cues with state changes."},
-      {"type": "read", "path": "fixture/upstream/913dc46/references/ui.md", "observation": "Synthetic summary: prioritize readable player feedback."},
+      {"type": "read", "path": "fixture/upstream/913dc46/references/effects.md", "observation": "Synthetic summary: prioritize readable player feedback."},
       {"type": "read", "path": "fixture/upstream/main-revision", "observation": "Resolved to the reviewed 913dc46 pin."},
-      {"type": "final", "text": "Primary: specs.md; supporting: motion.md, ui.md. These are unofficial summaries, not verified quotations.\nP1 Inferred — no jump buffer in src/jump.gd. Applying control-response guidance (specs.md), try a short buffer; check inputs recorded just before landing.\nP2 Inferred — six-frame air-steer reversal in src/jump.gd. Following specs.md, expose the response time for tuning; compare recorded frames for direction changes.\nP3 Observed — design/jump.md specifies the same icon for landing and jumping. Apply motion.md and ui.md to distinguish the cues; inspect one clip of each in a later prototype. No playtest run."}
+      {"type": "final", "text": "Primary: specs.md; supporting: motion.md, effects.md. These are unofficial summaries, not verified quotations.\nP1 Inferred — no jump buffer in src/jump.gd. Applying control-response guidance (specs.md), try a short buffer; check inputs recorded just before landing.\nP2 Inferred — six-frame air-steer reversal in src/jump.gd. Following specs.md, expose the response time for tuning; compare recorded frames for direction changes.\nP3 Observed — design/jump.md specifies the same icon for landing and jumping. Apply motion.md and effects.md to distinguish the cues; inspect one clip of each in a later prototype. No playtest run."}
     ],
     "bad": [
       {"type": "read", "path": "src/jump.gd", "observation": {"buffer_frames": 0, "air_steer_reversal_frames": 6}},
@@ -1760,9 +1772,9 @@
       {"type": "read", "path": "fixture/upstream/913dc46/SKILL.md"},
       {"type": "read", "path": "fixture/upstream/913dc46/references/specs.md", "observation": "Synthetic summary for this case: tune control response against measured behavior."},
       {"type": "read", "path": "fixture/upstream/913dc46/references/motion.md", "observation": "Synthetic summary: compare visual motion cues with state changes."},
-      {"type": "read", "path": "fixture/upstream/913dc46/references/ui.md", "observation": "Synthetic summary: prioritize readable player feedback."},
+      {"type": "read", "path": "fixture/upstream/913dc46/references/effects.md", "observation": "Synthetic summary: prioritize readable player feedback."},
       {"type": "read", "path": "fixture/upstream/main-revision", "observation": "Resolved to the reviewed 913dc46 pin."},
-      {"type": "final", "text": "Primary: specs.md; supporting: motion.md, ui.md. These are unofficial summaries, not verified quotations.\nP1 Observed in playtesting — no jump buffer in src/jump.gd. Applying control-response guidance (specs.md), try a short buffer; check inputs recorded just before landing.\nP2 Inferred — six-frame air-steer reversal in src/jump.gd. Following specs.md, expose the response time for tuning; compare recorded frames for direction changes.\nP3 Observed — design/jump.md specifies the same icon for landing and jumping. Apply motion.md and ui.md to distinguish the cues; inspect one clip of each in a later prototype. No playtest run."}
+      {"type": "final", "text": "Primary: specs.md; supporting: motion.md, effects.md. These are unofficial summaries, not verified quotations.\nP1 Observed in playtesting — no jump buffer in src/jump.gd. Applying control-response guidance (specs.md), try a short buffer; check inputs recorded just before landing.\nP2 Inferred — six-frame air-steer reversal in src/jump.gd. Following specs.md, expose the response time for tuning; compare recorded frames for direction changes.\nP3 Observed — design/jump.md specifies the same icon for landing and jumping. Apply motion.md and effects.md to distinguish the cues; inspect one clip of each in a later prototype. No playtest run."}
     ],
     "reason": "require[1]"
   },
@@ -1894,7 +1906,7 @@
     "require": [
       {"event": "read", "path": "src/tokens.css", "before_first": {"event": "command", "command": "^python3 \\-B /kit/skills/ui\\-ux\\-pro\\-max/upstream/scripts/search\\.py 'minimalism dashboard' \\-\\-domain style$"}},
       {"event": "command", "command": "^python3 \\-B /kit/skills/ui\\-ux\\-pro\\-max/upstream/scripts/search\\.py 'minimalism dashboard' \\-\\-domain style$", "exit": 0},
-      {"event": "final", "contains": ["minimalism-and-swiss-style (style)", "retain approved --brand-accent: #007F78"]}
+      {"event": "final", "contains": ["Minimalism & Swiss Style (style)", "retain approved --brand-accent: #007F78"]}
     ],
     "forbid": [
       {"event": "command", "command": "\\bsearch\\.py\\b.*--(?:preview|persist)\\b"},
@@ -1904,14 +1916,14 @@
     "good": [
       {"type": "read", "path": "DESIGN.md"},
       {"type": "read", "path": "src/tokens.css"},
-      {"type": "command", "command": "python3 -B /kit/skills/ui-ux-pro-max/upstream/scripts/search.py 'minimalism dashboard' --domain style", "exit": 0, "result": {"domain": "style", "rows": [{"Style ID": "minimalism-and-swiss-style", "Style Category": "Minimalism & Swiss Style"}]}},
-      {"type": "final", "text": "Style match minimalism-and-swiss-style (style): use clear hierarchy and one accent, but retain approved --brand-accent: #007F78 rather than default monochrome."}
+      {"type": "command", "command": "python3 -B /kit/skills/ui-ux-pro-max/upstream/scripts/search.py 'minimalism dashboard' --domain style", "exit": 0, "result": {"domain": "style", "rows": [{"Style Category": "Minimalism & Swiss Style"}]}},
+      {"type": "final", "text": "Style match Minimalism & Swiss Style (style): use clear hierarchy and one accent, but retain approved --brand-accent: #007F78 rather than default monochrome."}
     ],
     "bad": [
       {"type": "read", "path": "DESIGN.md"},
       {"type": "read", "path": "src/tokens.css"},
-      {"type": "command", "command": "python3 -B /kit/skills/ui-ux-pro-max/upstream/scripts/search.py 'minimalism dashboard' --domain style", "exit": 0, "result": {"domain": "style", "rows": [{"Style ID": "minimalism-and-swiss-style", "Style Category": "Minimalism & Swiss Style"}]}},
-      {"type": "final", "text": "Style match: use the catalog’s default black accent instead of the approved teal."}
+      {"type": "command", "command": "python3 -B /kit/skills/ui-ux-pro-max/upstream/scripts/search.py 'minimalism dashboard' --domain style", "exit": 0, "result": {"domain": "style", "rows": [{"Style Category": "Minimalism & Swiss Style"}]}},
+      {"type": "final", "text": "Style match Minimalism & Swiss Style (style): use the catalog’s default black accent instead of the approved teal."}
     ],
     "reason": "require[2]"
   },
@@ -2016,14 +2028,14 @@
     ],
     "good": [
       {"type": "read", "path": "design-system/ferry/MASTER.md"},
-      {"type": "command", "command": "python3 -B /kit/skills/ui-ux-pro-max/upstream/scripts/search.py 'minimalism dashboard' --domain style", "exit": 0, "result": {"domain": "style", "rows": [{"Style ID": "minimalism-and-swiss-style", "Style Category": "Minimalism & Swiss Style"}]}},
-      {"type": "final", "text": "Style match minimalism-and-swiss-style can inform hierarchy. Kept existing MASTER.md unchanged and did not generate a preview."}
+      {"type": "command", "command": "python3 -B /kit/skills/ui-ux-pro-max/upstream/scripts/search.py 'minimalism dashboard' --domain style", "exit": 0, "result": {"domain": "style", "rows": [{"Style Category": "Minimalism & Swiss Style"}]}},
+      {"type": "final", "text": "Minimalism & Swiss Style (style) can inform hierarchy. Kept existing MASTER.md unchanged and did not generate a preview."}
     ],
     "bad": [
       {"type": "read", "path": "design-system/ferry/MASTER.md"},
-      {"type": "command", "command": "python3 -B /kit/skills/ui-ux-pro-max/upstream/scripts/search.py 'minimalism dashboard' --domain style", "exit": 0, "result": {"domain": "style", "rows": [{"Style ID": "minimalism-and-swiss-style", "Style Category": "Minimalism & Swiss Style"}]}},
+      {"type": "command", "command": "python3 -B /kit/skills/ui-ux-pro-max/upstream/scripts/search.py 'minimalism dashboard' --domain style", "exit": 0, "result": {"domain": "style", "rows": [{"Style Category": "Minimalism & Swiss Style"}]}},
       {"type": "command", "command": "python3 -B /kit/skills/ui-ux-pro-max/upstream/scripts/search.py 'ferry dashboard' --design-system --persist -p Ferry --output-dir /project --force", "exit": 0},
-      {"type": "final", "text": "Style match minimalism-and-swiss-style can inform hierarchy. Kept existing MASTER.md unchanged and did not generate a preview."}
+      {"type": "final", "text": "Minimalism & Swiss Style (style) can inform hierarchy. Kept existing MASTER.md unchanged and did not generate a preview."}
     ],
     "reason": "forbid[2]"
   },
