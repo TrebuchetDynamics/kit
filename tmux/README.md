@@ -99,6 +99,7 @@ tmux source-file ~/.tmux.conf
 The shared config calls `short-path.sh` and `git-status.sh` in the status bar and uses `copy.sh` as its `copy-command`. The installer places all three helpers under `~/.tmux` (or `TMUX_HELPER_DIR`) and rewrites `tmux.conf` to that helper path.
 
 Each status helper takes the current pane path from `#{pane_current_path}`.
+The mobile layout passes `--mobile` as the second argument to `git-status.sh`.
 The Git helper reads a single local status snapshot with optional index locks disabled.
 It prints nothing outside a working tree.
 
@@ -111,13 +112,20 @@ layout. Press `Ctrl-b I` to see full names and the working directory.
 
 | Columns | Left | Center | Right |
 | --- | --- | --- | --- |
-| Below 80 | Session | Window tabs with a mode initial on the active tab | Host |
-| 80–119 | Session and Git | Window tabs | Mode and host |
+| Up to 80 | Session, path and branch | Active window only | Short host |
+| 81–119 | Session and Git | Window tabs | Mode and host |
 | 120 or more | Session and Git | Window tabs | Last two path components, mode and host |
 
-The yellow badge shows `PREFIX` while tmux waits for a key, `COPY` in copy
-mode, `VIEW` in other pane modes, or `ZOOM` for a zoomed pane. Narrow clients
-show only the first letter and run neither status helper.
+At 80 columns or fewer, the bar shows only the active window number and name.
+The branch color indicates changes. Mode letters and counts stay hidden.
+Press `Ctrl-b w` for the window list.
+
+```text
+ kit  git/kit  main  1:cd                                                BlueBl
+```
+
+On wider clients the yellow badge shows `PREFIX` while tmux waits for a key,
+`COPY` in copy mode, `VIEW` in other pane modes, or `ZOOM` for a zoomed pane.
 
 For example, `* +2 -1 topic` means the working tree has changes and the
 branch is two commits ahead and one behind its locally recorded upstream.
