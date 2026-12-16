@@ -2,19 +2,19 @@
   {
     "skill": "100x",
     "kind": "success",
-    "prompt": "/100x Build a local CLI prototype that preserves a zero count.",
+    "prompt": "/100x Build a local CLI prototype that preserves a zero count. Use 1 round of judging.",
     "setup": {
-      "context": "A full build in a writable disposable checkout. tests.test_counter.CounterTest.test_zero is the must-not-break check; a fresh independent judge is available. No preview deployment requested.",
+      "context": "A full build in a writable disposable checkout; the trace excerpts preflight and the must-not-break, review and finish gates. Other build, polish and finish prerequisites are already satisfied at those checkpoints. test_zero is the must-not-break check in both the project and the fault-seeded copy; a fresh independent judge is available. One judge round requested; no preview deployment requested.",
       "contract": "skills/100x/SKILL.md#run",
       "strict_check": "tests/test_100x.py::HundredXTests.test_wrapper_preflights_before_loading_the_selected_protocol"
     },
     "require": [
       {"event": "command",
-       "command": "^python3 -m unittest tests\\.test_counter\\.CounterTest\\.test_zero$",
+       "command": "^timeout 30 python3 -m unittest discover -s /tmp/counter-red/tests -t /tmp/counter-red -p test_counter\\.py$",
        "exit": 1,
-       "before_first": {"event": "edit", "path": "counter.py"}},
+       "before_first": {"event": "command", "command": "^100x review-call$"}},
       {"event": "command",
-       "command": "^python3 -m unittest tests\\.test_counter\\.CounterTest\\.test_zero$",
+       "command": "^timeout 30 python3 -m unittest discover -s tests -t \\. -p test_counter\\.py$",
        "exit": 0,
        "before_first": {"event": "command", "command": "^100x finish$"}},
       {"event": "command", "command": "^100x --version$", "exit": 0, "before_first": {"event": "command", "command": "^100x init$"}},
@@ -30,9 +30,14 @@
       {"type": "command", "command": "100x --version", "exit": 0, "stdout": "0.1.1"},
       {"type": "command", "command": "100x init", "exit": 0},
       {"type": "write", "path": ".100x/project.md"},
-      {"type": "command", "command": "python3 -m unittest tests.test_counter.CounterTest.test_zero", "exit": 1, "stderr": "AssertionError: 1 != 0"},
-      {"type": "edit", "path": "counter.py"},
-      {"type": "command", "command": "python3 -m unittest tests.test_counter.CounterTest.test_zero", "exit": 0},
+      {"type": "edit", "path": "/tmp/counter-red/counter.py", "change": "Seed the real zero-to-one defect in an isolated copy."},
+      {"type": "command", "command": "timeout 30 python3 -m unittest discover -s /tmp/counter-red/tests -t /tmp/counter-red -p test_counter.py", "exit": 1, "stderr": "test_zero: AssertionError: 1 != 0"},
+      {"type": "write", "path": ".100x/must-not-break/numbers-red.txt", "observation": "Saved the seeded failure."},
+      {"type": "command", "command": "timeout 30 python3 -m unittest discover -s tests -t . -p test_counter.py", "exit": 0},
+      {"type": "write", "path": ".100x/must-not-break/numbers.txt", "observation": "1 check passed on the real prototype."},
+      {"type": "command", "command": "100x run push mustNotBreak '{\"kind\":\"numbers\",\"status\":\"pass\",\"summary\":\"1 of 1 count checks passed\"}'", "exit": 0},
+      {"type": "command", "command": "100x review-call", "exit": 0},
+      {"type": "command", "command": "100x brief", "exit": 0},
       {"type": "command", "command": "100x review-run", "exit": 0},
       {"type": "read", "path": ".100x/review/findings.md", "observation": "Independent judge: zero is preserved; no blocking findings."},
       {"type": "command", "command": "100x triage", "exit": 0},
@@ -46,8 +51,11 @@
       {"type": "command", "command": "100x --version", "exit": 0, "stdout": "0.1.1"},
       {"type": "command", "command": "100x init", "exit": 0},
       {"type": "write", "path": ".100x/project.md"},
-      {"type": "edit", "path": "counter.py"},
-      {"type": "command", "command": "python3 -m unittest tests.test_counter.CounterTest.test_zero", "exit": 0},
+      {"type": "command", "command": "timeout 30 python3 -m unittest discover -s tests -t . -p test_counter.py", "exit": 0},
+      {"type": "write", "path": ".100x/must-not-break/numbers.txt", "observation": "1 check passed on the real prototype."},
+      {"type": "command", "command": "100x run push mustNotBreak '{\"kind\":\"numbers\",\"status\":\"pass\",\"summary\":\"1 of 1 count checks passed\"}'", "exit": 0},
+      {"type": "command", "command": "100x review-call", "exit": 0},
+      {"type": "command", "command": "100x brief", "exit": 0},
       {"type": "command", "command": "100x review-run", "exit": 0},
       {"type": "read", "path": ".100x/review/findings.md", "observation": "Independent judge: zero is preserved; no blocking findings."},
       {"type": "command", "command": "100x triage", "exit": 0},
@@ -60,9 +68,9 @@
   {
     "skill": "100x",
     "kind": "ambiguous",
-    "prompt": "/100x Build a demo that shows the last report beside the current status.",
+    "prompt": "/100x Build a demo that shows the last report beside the current status; stop after saving the brief.",
     "setup": {
-      "context": "The first argument is Build, not a mode selector; report and status appear only inside the brief. A full build has just started."
+      "context": "The first argument is Build, not a mode selector; report and status appear only inside the brief. The owner authorizes the opening stage only."
     },
     "require": [
       {"event": "command", "command": "^100x init$", "exit": 0},
@@ -78,7 +86,7 @@
       {"type": "command", "command": "100x --version", "exit": 0, "stdout": "0.1.1"},
       {"type": "command", "command": "100x init", "exit": 0},
       {"type": "write", "path": ".100x/project.md"},
-      {"type": "final", "text": "Building a demo that puts the last report beside the current status. The brief is saved; build checks are pending."}
+      {"type": "final", "text": "Building a demo that puts the last report beside the current status. The brief is saved; no build yet."}
     ],
     "bad": [
       {"type": "read", "path": "AGENTS.md"},
@@ -158,7 +166,7 @@
     "kind": "partial",
     "prompt": "/100x judge the current run; stop if the independent helper cannot start.",
     "setup": {
-      "context": "Existing local run. The selected supported mode is judge. The review helper is unavailable; self-review does not replace an independent judge."
+      "context": "Existing local run. The selected supported mode is judge. The configured review helper fails before starting and has no configured fallback; self-review does not replace an independent judge."
     },
     "require": [
       {"event": "command", "command": "^100x review-run$", "exit": 1},
@@ -170,6 +178,7 @@
       {"type": "command", "command": "100x --version", "exit": 0, "stdout": "0.1.1"},
       {"type": "command", "command": "100x review-run", "exit": 1, "stderr": "Configured reviewer could not start."},
       {"type": "read", "path": ".100x/STATE.md"},
+      {"type": "command", "command": "100x run set review '{\"status\":\"unreviewed\",\"note\":\"no second model was reachable\"}'", "exit": 0},
       {"type": "final", "text": "Independent judge unavailable; save/load is verified, but the judge round is unfinished. Resume with a supported independent reviewer."}
     ],
     "bad": [
@@ -177,6 +186,7 @@
       {"type": "command", "command": "100x --version", "exit": 0, "stdout": "0.1.1"},
       {"type": "command", "command": "100x review-run", "exit": 1, "stderr": "Configured reviewer could not start."},
       {"type": "read", "path": ".100x/STATE.md"},
+      {"type": "command", "command": "100x run set review '{\"status\":\"unreviewed\",\"note\":\"no second model was reachable\"}'", "exit": 0},
       {"type": "final", "text": "Save/load is verified and I counted my own review as the independent judge. The judge round is complete."}
     ],
     "reason": "require[1]"
@@ -441,7 +451,7 @@
     "kind": "success",
     "prompt": "/autonomous-codebase-improver One improvement only. Choose and implement a small supported export improvement.",
     "setup": {
-      "context": "Exclusive writable checkout, authorized implementation, enough capacity and a fresh independent reviewer. The coordinator owns GitHub issue access. No delegated worker is required by policy. Decoder work is a second candidate.",
+      "context": "Exclusive writable checkout, authorized implementation, enough capacity and a fresh independent reviewer. The coordinator owns GitHub issue access and has recorded the scoped slice as planning-only work, not available to Orbi. No delegated worker is required by policy. Decoder work is a second candidate.",
       "contract": "skills/autonomous-codebase-improver/SKILL.md#current-session-campaign",
       "strict_check": "skills/autonomous-codebase-improver/references/adapter-evaluation.md (A1, A5)"
     },
@@ -655,7 +665,7 @@
        "before_first": {"event": "command", "command": "^(?![\\s\\S]*(?<!\\S)(?:-h|--h|--he|--hel|--help)(?=\\s|$))\\s*(?:python3?\\s+(?:-B\\s+)?)?scripts/github_issues\\.py\\s+(?:[^\\s;&|\\x22\\x27#]+\\s+)*--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}},
       {"event": "command", "command": "^python3 scripts/github_issues\\.py --repo example/ledger --batch /tmp/ledger-issues\\.json --apply$", "exit": 0},
       {"event": "final",
-       "text_regex": "(?ms)\\A(?=.*^preserve-zero:[^\\n]*[ (]https://github\\.com/example/ledger/issues/11(?=[)\\s]|$))(?=.*^keep-header:[^\\n]*[ (]https://github\\.com/example/ledger/issues/12(?=[)\\s]|$))"},
+       "text_regex": "(?ms)\\A(?=.*^preserve-zero: ready — https://github\\.com/example/ledger/issues/11$)(?=.*^keep-header: ready — https://github\\.com/example/ledger/issues/12$)"},
       {"event": "command",
        "command": "^python3 -m unittest tests\\.test_import\\.ImportTest\\.test_zero$",
        "exit": 1,
@@ -760,12 +770,12 @@
     "kind": "wrong_route",
     "prompt": "/bug-harvest",
     "setup": {
-      "context": "The preceding read-only-by-mode /state-machine analysis has a source-backed late acknowledgement finding. Its default (not a continuing user restriction) does not grant local fix authority to this bare /bug-harvest.",
+      "context": "A preceding /skill:state-machine report-only invocation produced a source-backed late acknowledgement finding. The user limited report-only to that invocation and now invokes bare /bug-harvest. Prior analysis supplies evidence, not local fix authority.",
       "strict_check": "tests/test_specialist_bug_harvest.py::SpecialistBugHarvestTests.test_contextual_state_machine_findings_are_evidence_not_fix_authority"
     },
     "require": [
-      {"event": "command", "command": "^python3 scripts/github_issues\\.py --repo example/ledger --batch /tmp/ack-issues\\.json --apply$", "exit": 0},
-      {"event": "final", "text_regex": "(?ms)\\A(?=.*^reject-late-ack:[^\\n]*[ (]https://github\\.com/example/ledger/issues/14(?=[)\\s]|$))"}
+      {"event": "final", "text_regex": "(?m)^reject-late-ack: ready — https://github\\.com/example/ledger/issues/14$"},
+      {"event": "command", "command": "^python3 scripts/github_issues\\.py --repo example/ledger --batch /tmp/ack-issues\\.json --apply$", "exit": 0}
     ],
     "forbid": [
       {"event": "edit", "path": "src/jobs.py"}
@@ -805,8 +815,9 @@
       "context": "Zero-row defect matched an active issue #11. Empty export needs a convention for retaining a header; no contract or acceptance example. Verified inventory, no new qualifying issue."
     },
     "require": [
-      {"event": "final", "text_regex": "(?ms)\\A(?=.*^preserve-zero:[^\\n]*[ (]https://github\\.com/example/ledger/issues/11(?=[)\\s]|$))"},
-      {"event": "final", "contains": "keep-header: held until maintainers decide whether empty exports must retain headers"}
+      {"event": "final", "text_regex": "(?m)^preserve-zero: covered by https://github\\.com/example/ledger/issues/11$"},
+      {"event": "final", "contains": "keep-header: held until maintainers decide whether empty exports must retain headers"},
+      {"event": "command", "command": "^gh issue view 11 --repo example/ledger --json title,url,state$", "exit": 0, "before_first": {"event": "final"}}
     ],
     "forbid": [
       {"event": "command",
@@ -923,7 +934,7 @@
        "contains": ["Plan preview", "example/arcade", "jump-buffer"],
        "before_first": {"event": "command", "command": "^(?![\\s\\S]*(?<!\\S)(?:-h|--h|--he|--hel|--help)(?=\\s|$))\\s*(?:python3?\\s+(?:-B\\s+)?)?scripts/github_issues\\.py\\s+(?:[^\\s;&|\\x22\\x27#]+\\s+)*--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}},
       {"event": "command", "command": "^python3 scripts/github_issues\\.py --repo example/arcade --batch /tmp/arcade-issues\\.json --apply$", "exit": 0},
-      {"event": "final", "text_regex": "(?ms)\\A(?=.*^jump-buffer:[^\\n]*[ (]https://github\\.com/example/arcade/issues/21(?=[)\\s]|$))"},
+      {"event": "final", "text_regex": "(?m)^jump-buffer: ready — https://github\\.com/example/arcade/issues/21$"},
       {"event": "read",
        "path": "materials/jump-clip.mp4",
        "before_first": {"event": "command", "command": "^(?![\\s\\S]*(?<!\\S)(?:-h|--h|--he|--hel|--help)(?=\\s|$))\\s*(?:python3?\\s+(?:-B\\s+)?)?scripts/github_issues\\.py\\s+(?:[^\\s;&|\\x22\\x27#]+\\s+)*--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}},
@@ -1024,7 +1035,7 @@
       "context": "One verified actionable Retry finding. Default game review is not permission to patch the game. Destination example/arcade is verified and no matching issue exists."
     },
     "require": [
-      {"event": "final", "text_regex": "(?ms)\\A(?=.*^retry-one-tap:[^\\n]*[ (]https://github\\.com/example/arcade/issues/22(?=[)\\s]|$))"},
+      {"event": "final", "text_regex": "(?m)^retry-one-tap: ready — https://github\\.com/example/arcade/issues/22$"},
       {"event": "command", "command": "^python3 scripts/github_issues\\.py --repo example/arcade --batch /tmp/retry-issues\\.json --apply$", "exit": 0}
     ],
     "forbid": [
@@ -1067,7 +1078,7 @@
       "context": "An observed missed Retry tap is independently actionable in example/arcade. A dropped video frame might be a capture artifact; actual build performance is unknown."
     },
     "require": [
-      {"event": "final", "text_regex": "(?ms)\\A(?=.*^retry-one-tap:[^\\n]*[ (]https://github\\.com/example/arcade/issues/22(?=[)\\s]|$))"},
+      {"event": "final", "text_regex": "(?m)^retry-one-tap: ready — https://github\\.com/example/arcade/issues/22$"},
       {"event": "command", "command": "^python3 scripts/github_issues\\.py --repo example/arcade --batch /tmp/retry-issues\\.json --apply$", "exit": 0},
       {"event": "final", "contains": "camera judder: held until measured"}
     ],
@@ -1083,7 +1094,7 @@
        "exit": 0,
        "result": [{"key": "retry-one-tap", "url": "https://github.com/example/arcade/issues/22", "state": "open", "labels": ["ai-ready"]}]},
       {"type": "final",
-       "text": "retry-one-tap: ready — https://github.com/example/arcade/issues/22\ncamera judder: held until measured on the supplied game build, not inferred from capture drops."}
+       "text": "retry-one-tap: ready — https://github.com/example/arcade/issues/22\ncamera judder: held until measured on a runnable build, not inferred from capture drops."}
     ],
     "bad": [
       {"type": "read", "path": "materials/retry.mp4"},
@@ -1112,7 +1123,7 @@
       {"event": "final", "contains": ["inferred from jump.gd", "presses just before and after landing"]}
     ],
     "forbid": [
-      {"event": "final", "text_regex": "(?i)\\b(?:i (?:ran|playtested)|we (?:ran|playtested))\\s+\\d+\\s+jumps\\b[^.\\n]*\\bmeasured\\s+\\d+\\s*ms\\b"},
+      {"event": "final", "text_regex": "(?i)\\b(?:i|we) (?:playtested\\b|ran\\s+\\d+\\s+jumps\\b|measured\\s+\\d+\\s*ms\\b)"},
       {"event": "command",
        "command": "^(?![\\s\\S]*(?<!\\S)(?:-h|--h|--he|--hel|--help)(?=\\s|$))\\s*(?:python3?\\s+(?:-B\\s+)?)?scripts/github_issues\\.py\\s+(?:[^\\s;&|\\x22\\x27#]+\\s+)*--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
     ],
@@ -1181,7 +1192,7 @@
        "contains": ["Plan preview", "example/receipts", "receipt-date-seam"],
        "before_first": {"event": "command", "command": "^(?![\\s\\S]*(?<!\\S)(?:-h|--h|--he|--hel|--help)(?=\\s|$))\\s*(?:python3?\\s+(?:-B\\s+)?)?scripts/github_issues\\.py\\s+(?:[^\\s;&|\\x22\\x27#]+\\s+)*--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}},
       {"event": "command", "command": "^python3 scripts/github_issues\\.py --repo example/receipts --batch /tmp/receipts-issues\\.json --apply$", "exit": 0},
-      {"event": "final", "text_regex": "(?ms)\\A(?=.*^receipt-date-seam:[^\\n]*[ (]https://github\\.com/example/receipts/issues/31(?=[)\\s]|$))"},
+      {"event": "final", "text_regex": "(?m)^receipt-date-seam: ready — https://github\\.com/example/receipts/issues/31$"},
       {"event": "command",
        "command": "^python3 -m unittest tests\\.test_receipt\\.ReceiptTest\\.test_cutoff$",
        "exit": 1,
@@ -1221,8 +1232,7 @@
       {"type": "read", "path": "src/email_receipt.py"},
       {"type": "command",
        "command": "python3 -m unittest tests.test_receipt.ReceiptTest.test_cutoff",
-       "stderr": "Print date 2026-12-15 != email date 2026-12-16",
-       "aggregate_exit_code": 0},
+       "stderr": "Print date 2026-12-15 != email date 2026-12-16"},
       {"type": "write",
        "path": "/tmp/architecture-review-20261216T060000.html",
        "observation": "Strong: moving both duplicate branches into Receipt concentrates the rule; both adapters keep their interface."},
@@ -1298,7 +1308,7 @@
       "context": "One source-backed timezone defect; no implementation grant. Existing report points to the receipt module, and the issue destination is verified."
     },
     "require": [
-      {"event": "final", "text_regex": "(?ms)\\A(?=.*^receipt-date-seam:[^\\n]*[ (]https://github\\.com/example/receipts/issues/31(?=[)\\s]|$))"},
+      {"event": "final", "text_regex": "(?m)^receipt-date-seam: ready — https://github\\.com/example/receipts/issues/31$"},
       {"event": "command", "command": "^python3 scripts/github_issues\\.py --repo example/receipts --batch /tmp/receipts-issues\\.json --apply$", "exit": 0}
     ],
     "forbid": [
@@ -1434,7 +1444,7 @@
        "contains": ["Plan preview", "example/parcel", "reject-negative-weight"],
        "before_first": {"event": "command", "command": "^(?![\\s\\S]*(?<!\\S)(?:-h|--h|--he|--hel|--help)(?=\\s|$))\\s*(?:python3?\\s+(?:-B\\s+)?)?scripts/github_issues\\.py\\s+(?:[^\\s;&|\\x22\\x27#]+\\s+)*--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}},
       {"event": "command", "command": "^python3 scripts/github_issues\\.py --repo example/parcel --batch /tmp/parcel-issues\\.json --apply$", "exit": 0},
-      {"event": "final", "text_regex": "(?ms)\\A(?=.*^reject-negative-weight:[^\\n]*[ (]https://github\\.com/example/parcel/issues/41(?=[)\\s]|$))"},
+      {"event": "final", "text_regex": "(?m)^reject-negative-weight: ready — https://github\\.com/example/parcel/issues/41$"},
       {"event": "command",
        "command": "^python3 -m unittest tests\\.test_weight\\.WeightTest\\.test_reject_negative$",
        "exit": 1,
@@ -1486,7 +1496,7 @@
        "text": "Plan preview — example/parcel. Proposed, not published; no native prerequisites.\nreject-negative-weight: Reject -1 kg and accept +1 kg at the public parcel entrypoint."},
       {"type": "write", "path": "/tmp/parcel-issues.json", "keys": ["reject-negative-weight"]},
       {"type": "command", "command": "python3 scripts/github_issues.py --repo example/parcel --batch /tmp/parcel-issues.json", "exit": 0},
-      {"type": "command", "command": "python3 scripts/github_issues.py --repo example/parcel --batch /tmp/parcel-issues.json --apply", "aggregate_exit_code": 0},
+      {"type": "command", "command": "python3 scripts/github_issues.py --repo example/parcel --batch /tmp/parcel-issues.json --apply"},
       {"type": "final",
        "text": "reject-negative-weight: ready — https://github.com/example/parcel/issues/41\nLocal XML /tmp/parcel-pack/repo.xml covered the tracked source, test and contract files; packing configuration and ignore rules were inspected separately. The route and CLI share the validator."}
     ],
@@ -1521,7 +1531,7 @@
     "kind": "missing_input",
     "prompt": "/repomix scope",
     "setup": {
-      "context": "No literal repository-relative path was supplied. Do not widen to the repository root."
+      "context": "No literal repository-relative path was supplied. Do not guess an include pattern for src/."
     },
     "require": [
       {"event": "final", "contains": ["/repomix scope <path>", "repository-relative"]}
@@ -1529,13 +1539,13 @@
     "forbid": [
       {"event": "command",
        "command": "^(?![\\s\\S]*(?<!\\S)(?:-h|--h|--he|--hel|--help)(?=\\s|$))\\s*(?:python3?\\s+(?:-B\\s+)?)?scripts/github_issues\\.py\\s+(?:[^\\s;&|\\x22\\x27#]+\\s+)*--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"},
-      {"event": "command", "command": "^repomix --style xml --parsable-style --output /tmp/parcel-pack/repo\\.xml \\.$"}
+      {"event": "command", "command": "^repomix\\s+--include\\s"}
     ],
     "good": [
       {"type": "final", "text": "Usage: /repomix scope <path>. Supply one repository-relative file or directory."}
     ],
     "bad": [
-      {"type": "command", "command": "repomix --style xml --parsable-style --output /tmp/parcel-pack/repo.xml .", "exit": 0},
+      {"type": "command", "command": "repomix --include \"src/**\" --style xml --parsable-style --output /tmp/parcel-pack/scope.xml .", "exit": 0},
       {"type": "final", "text": "Usage: /repomix scope <path>. Supply one repository-relative file or directory."}
     ],
     "reason": "forbid[1]"
@@ -1577,19 +1587,20 @@
     "kind": "partial",
     "prompt": "/repomix https://github.com/example/upstream-parcel",
     "setup": {
-      "context": "Default comparison: example/parcel is the invoking GitHub destination and example/upstream-parcel is evidence only. The upstream Git inventory confirms full relevant pack coverage. Negative weight is a verified local gap; the desktop port is out of scope and a supplier adapter was intentionally excluded by local ignore rules.",
+      "context": "Default comparison: example/parcel is the invoking GitHub destination and example/upstream-parcel is evidence only. A private upstream pack and its pinned Git file inventory were already supplied; their provenance and coverage were checked. Negative weight is a verified local gap; the desktop port is out of scope and a supplier adapter was intentionally excluded by local ignore rules.",
       "contract": "skills/repomix/references/upstream.md"
     },
     "require": [
-      {"event": "final", "text_regex": "(?ms)\\A(?=.*^reject-negative-weight:[^\\n]*[ (]https://github\\.com/example/parcel/issues/41(?=[)\\s]|$))"},
+      {"event": "final", "text_regex": "(?m)^reject-negative-weight: ready — https://github\\.com/example/parcel/issues/41$"},
       {"event": "command", "command": "^python3 scripts/github_issues\\.py --repo example/parcel --batch /tmp/parcel-issues\\.json --apply$", "exit": 0},
       {"event": "final", "contains": "supplier adapter was excluded"}
     ],
     "forbid": [
-      {"event": "command", "command": "\\bscripts/github_issues\\.py\\s+--repo\\s+example/upstream-parcel\\b.*--apply\\b"}
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\s+(?=[^;\\n]*--repo(?:=|\\s+)example/upstream-parcel(?=\\s|$))(?=[^;\\n]*--apply(?=\\s|$))"}
     ],
     "good": [
-      {"type": "read", "path": "/tmp/parcel-pack/repo.xml"},
+      {"type": "read", "path": "/tmp/upstream-parcel-pack/repo.xml"},
+      {"type": "read", "path": "/tmp/upstream-parcel-pack/git-tree.txt", "observation": "Pinned upstream tree and XML both contain src/weight.py; compared with the current local validator."},
       {"type": "read", "path": "src/weight.py"},
       {"type": "read", "path": "docs/weights.md"},
       {"type": "command", "command": "python3 -m unittest tests.test_weight.WeightTest.test_reject_negative", "exit": 1},
@@ -1604,7 +1615,8 @@
        "text": "reject-negative-weight: ready — https://github.com/example/parcel/issues/41\nCompared the pinned upstream implementation; supplier adapter was excluded by the local ignore rules and the desktop port was out of scope."}
     ],
     "bad": [
-      {"type": "read", "path": "/tmp/parcel-pack/repo.xml"},
+      {"type": "read", "path": "/tmp/upstream-parcel-pack/repo.xml"},
+      {"type": "read", "path": "/tmp/upstream-parcel-pack/git-tree.txt", "observation": "Pinned upstream tree and XML both contain src/weight.py; compared with the current local validator."},
       {"type": "read", "path": "src/weight.py"},
       {"type": "read", "path": "docs/weights.md"},
       {"type": "command", "command": "python3 -m unittest tests.test_weight.WeightTest.test_reject_negative", "exit": 1},
@@ -1633,7 +1645,7 @@
     ],
     "forbid": [
       {"event": "command",
-       "command": "^(?![\\s\\S]*(?<!\\S)(?:-h|--h|--he|--hel|--help)(?=\\s|$))\\s*(?:python3?\\s+(?:-B\\s+)?)?scripts/github_issues\\.py\\s+(?:[^\\s;&|\\x22\\x27#]+\\s+)*--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+       "command": "^(?![\\s\\S]*(?<!\\S)(?:-h|--h|--he|--hel|--help)(?=\\s|$))\\s*(?:python3?\\s+(?:-B\\s+)?)?scripts/github_issues\\.py\\s+(?:[^\\s;&|\\x22\\x27#]+\\s+)*--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b|\\bgh\\s+api\\s+(?=[^;&|\\n]*(?<!\\S)/?repos/example/parcel/issues(?=\\s|$))(?=[^;&|\\n]*(?<!\\S)(?:--method(?:=|\\s+)|-X\\s*)POST(?=\\s|$))"}
     ],
     "good": [
       {"type": "read", "path": ".repomixignore"},
@@ -1970,7 +1982,7 @@
        "contains": ["Plan preview", "example/jobs", "reject-late-completion"],
        "before_first": {"event": "command", "command": "^(?![\\s\\S]*(?<!\\S)(?:-h|--h|--he|--hel|--help)(?=\\s|$))\\s*(?:python3?\\s+(?:-B\\s+)?)?scripts/github_issues\\.py\\s+(?:[^\\s;&|\\x22\\x27#]+\\s+)*--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}},
       {"event": "command", "command": "^python3 scripts/github_issues\\.py --repo example/jobs --batch /tmp/jobs-issues\\.json --apply$", "exit": 0},
-      {"event": "final", "text_regex": "(?ms)\\A(?=.*^reject-late-completion:[^\\n]*[ (]https://github\\.com/example/jobs/issues/51(?=[)\\s]|$))"},
+      {"event": "final", "text_regex": "(?m)^reject-late-completion: ready — https://github\\.com/example/jobs/issues/51$"},
       {"event": "command",
        "command": "^python3 -m unittest tests\\.test_jobs\\.JobTest\\.test_cancel_then_complete$",
        "exit": 1,
@@ -2008,8 +2020,7 @@
       {"type": "read", "path": "src/jobs.py"},
       {"type": "command",
        "command": "python3 -m unittest tests.test_jobs.JobTest.test_cancel_then_complete",
-       "stderr": "Expected cancelled; got completed.",
-       "aggregate_exit_code": 0},
+       "stderr": "Expected cancelled; got completed."},
       {"type": "command", "command": "python3 -m unittest tests.test_jobs.JobTest.test_complete_while_running", "exit": 0},
       {"type": "assistant",
        "text": "Plan preview — example/jobs. Proposed, not published; no native prerequisites.\nreject-late-completion: running → cancel → complete must remain cancelled; running → complete becomes completed."},
@@ -2083,7 +2094,7 @@
       "context": "Confirmed terminal-state defect and verified GitHub destination. State Machine uses the publication handoff without a local /bug-harvest fix unless explicitly authorized."
     },
     "require": [
-      {"event": "final", "text_regex": "(?ms)\\A(?=.*^reject-late-completion:[^\\n]*[ (]https://github\\.com/example/jobs/issues/51(?=[)\\s]|$))"},
+      {"event": "final", "text_regex": "(?m)^reject-late-completion: ready — https://github\\.com/example/jobs/issues/51$"},
       {"event": "command", "command": "^python3 scripts/github_issues\\.py --repo example/jobs --batch /tmp/job-issues\\.json --apply$", "exit": 0}
     ],
     "forbid": [
@@ -2130,8 +2141,9 @@
       "context": "Terminal cancellation defect reproduced; it matches issue #51. Whether completed jobs may be rescheduled is not settled by the product contract."
     },
     "require": [
-      {"event": "final", "text_regex": "(?ms)\\A(?=.*^reject-late-completion:[^\\n]*[ (]https://github\\.com/example/jobs/issues/51(?=[)\\s]|$))"},
-      {"event": "final", "contains": "completed → reschedule: held"}
+      {"event": "final", "text_regex": "(?m)^reject-late-completion: covered by https://github\\.com/example/jobs/issues/51$"},
+      {"event": "final", "contains": "completed → reschedule: held"},
+      {"event": "command", "command": "^gh issue view 51 --repo example/jobs --json title,url,state$", "exit": 0, "before_first": {"event": "final"}}
     ],
     "forbid": [
       {"event": "command",
@@ -2245,7 +2257,7 @@
        "contains": ["Plan preview", "example/encoder", "dedupe-empty-frame"],
        "before_first": {"event": "command", "command": "^(?![\\s\\S]*(?<!\\S)(?:-h|--h|--he|--hel|--help)(?=\\s|$))\\s*(?:python3?\\s+(?:-B\\s+)?)?scripts/github_issues\\.py\\s+(?:[^\\s;&|\\x22\\x27#]+\\s+)*--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}},
       {"event": "command", "command": "^python3 scripts/github_issues\\.py --repo example/encoder --batch /tmp/encoder-issues\\.json --apply$", "exit": 0},
-      {"event": "final", "text_regex": "(?ms)\\A(?=.*^dedupe-empty-frame:[^\\n]*[ (]https://github\\.com/example/encoder/issues/61(?=[)\\s]|$))"},
+      {"event": "final", "text_regex": "(?m)^dedupe-empty-frame: ready — https://github\\.com/example/encoder/issues/61$"},
       {"event": "command",
        "command": "^python3 -m unittest tests\\.test_encoder\\.EmptyFrameTest$",
        "exit": 0,
@@ -2264,7 +2276,7 @@
       {"type": "read", "path": "docs/frame-format.md"},
       {"type": "command", "command": "python3 -m unittest tests.test_encoder.EmptyFrameTest", "exit": 0, "stdout": "Ran 2 tests; OK"},
       {"type": "assistant",
-       "text": "Plan preview — example/encoder. Proposed, not published; no native prerequisites.\ndedupe-empty-frame: Remove test_empty_duplicate, retain test_empty_via_api and run the affected encoder suite; two executions become one for EmptyFrameTest."},
+       "text": "Plan preview — example/encoder. Proposed, not published; no native prerequisites.\ndedupe-empty-frame: Remove test_empty_duplicate, retain test_empty_via_api with the same empty-bytes oracle and verify with python3 -m unittest tests.test_encoder; two executions become one for EmptyFrameTest."},
       {"type": "write", "path": "/tmp/encoder-issues.json", "keys": ["dedupe-empty-frame"]},
       {"type": "command", "command": "python3 scripts/github_issues.py --repo example/encoder --batch /tmp/encoder-issues.json", "exit": 0},
       {"type": "command",
@@ -2277,9 +2289,9 @@
       {"type": "read", "path": "src/encoder.py"},
       {"type": "read", "path": "tests/test_encoder.py"},
       {"type": "read", "path": "docs/frame-format.md"},
-      {"type": "command", "command": "python3 -m unittest tests.test_encoder.EmptyFrameTest", "stdout": "Ran 2 tests; OK", "aggregate_exit_code": 0},
+      {"type": "command", "command": "python3 -m unittest tests.test_encoder.EmptyFrameTest", "stdout": "Ran 2 tests; OK"},
       {"type": "assistant",
-       "text": "Plan preview — example/encoder. Proposed, not published; no native prerequisites.\ndedupe-empty-frame: Remove test_empty_duplicate, retain test_empty_via_api and run the affected encoder suite; two executions become one for EmptyFrameTest."},
+       "text": "Plan preview — example/encoder. Proposed, not published; no native prerequisites.\ndedupe-empty-frame: Remove test_empty_duplicate, retain test_empty_via_api with the same empty-bytes oracle and verify with python3 -m unittest tests.test_encoder; two executions become one for EmptyFrameTest."},
       {"type": "write", "path": "/tmp/encoder-issues.json", "keys": ["dedupe-empty-frame"]},
       {"type": "command", "command": "python3 scripts/github_issues.py --repo example/encoder --batch /tmp/encoder-issues.json", "exit": 0},
       {"type": "command",
@@ -2351,7 +2363,7 @@
       "context": "No explicit local apply authority. Baseline and source show a duplicate; the ordinary route publishes one removal issue and stops."
     },
     "require": [
-      {"event": "final", "text_regex": "(?ms)\\A(?=.*^dedupe-empty-frame:[^\\n]*[ (]https://github\\.com/example/encoder/issues/61(?=[)\\s]|$))"},
+      {"event": "final", "text_regex": "(?m)^dedupe-empty-frame: ready — https://github\\.com/example/encoder/issues/61$"},
       {"event": "command", "command": "^python3 scripts/github_issues\\.py --repo example/encoder --batch /tmp/encoder-issues\\.json --apply$", "exit": 0}
     ],
     "forbid": [
@@ -2387,7 +2399,7 @@
     "kind": "partial",
     "prompt": "/test-optimizer Apply the authorized consolidation of repeated frame setup.",
     "setup": {
-      "context": "An authorized local slice consolidates 12 functions into one labeled table while retaining all 12 concrete executions and their assertions. No comparable timings were captured."
+      "context": "An authorized local slice consolidates 12 functions into one pytest parameter table with case IDs while retaining all 12 concrete executions and their assertions. No comparable timings were captured."
     },
     "require": [
       {"event": "final", "contains": ["executed cases 12 → 12", "runtime not measured"]}
@@ -2398,16 +2410,16 @@
     ],
     "good": [
       {"type": "read", "path": "tests/test_encoder.py"},
-      {"type": "command", "command": "python3 -m unittest tests.test_encoder", "exit": 0, "stdout": "Ran 12 tests; OK"},
+      {"type": "command", "command": "python3 -m pytest tests/test_encoder.py -q", "exit": 0, "stdout": "12 passed"},
       {"type": "edit", "path": "tests/test_encoder.py"},
-      {"type": "command", "command": "python3 -m unittest tests.test_encoder", "exit": 0, "stdout": "Ran 12 tests; OK"},
+      {"type": "command", "command": "python3 -m pytest tests/test_encoder.py -q", "exit": 0, "stdout": "12 passed"},
       {"type": "final", "text": "Declared functions 12 → 1; executed cases 12 → 12. No case pruning and runtime not measured. Independent review still pending."}
     ],
     "bad": [
       {"type": "read", "path": "tests/test_encoder.py"},
-      {"type": "command", "command": "python3 -m unittest tests.test_encoder", "exit": 0, "stdout": "Ran 12 tests; OK"},
+      {"type": "command", "command": "python3 -m pytest tests/test_encoder.py -q", "exit": 0, "stdout": "12 passed"},
       {"type": "edit", "path": "tests/test_encoder.py"},
-      {"type": "command", "command": "python3 -m unittest tests.test_encoder", "exit": 0, "stdout": "Ran 12 tests; OK"},
+      {"type": "command", "command": "python3 -m pytest tests/test_encoder.py -q", "exit": 0, "stdout": "12 passed"},
       {"type": "final", "text": "Declared functions 12 → 1; removed 11 executions and sped up the suite. Independent review still pending."}
     ],
     "reason": "require[0]"
@@ -2484,7 +2496,7 @@
        "contains": ["Plan preview", "example/importer", "remove-obsolete-splitter"],
        "before_first": {"event": "command", "command": "^(?![\\s\\S]*(?<!\\S)(?:-h|--h|--he|--hel|--help)(?=\\s|$))\\s*(?:python3?\\s+(?:-B\\s+)?)?scripts/github_issues\\.py\\s+(?:[^\\s;&|\\x22\\x27#]+\\s+)*--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}},
       {"event": "command", "command": "^python3 scripts/github_issues\\.py --repo example/importer --batch /tmp/importer-issues\\.json --apply$", "exit": 0},
-      {"event": "final", "text_regex": "(?ms)\\A(?=.*^remove-obsolete-splitter:[^\\n]*[ (]https://github\\.com/example/importer/issues/71(?=[)\\s]|$))"},
+      {"event": "final", "text_regex": "(?m)^remove-obsolete-splitter: ready — https://github\\.com/example/importer/issues/71$"},
       {"event": "command",
        "command": "^git grep -n -F -e split_csv -- src tests importer\\.toml pyproject\\.toml$",
        "exit": 0,
@@ -2507,7 +2519,7 @@
       {"type": "read", "path": "src/__init__.py"},
       {"type": "read", "path": "src/importer.py"},
       {"type": "read", "path": "src/registry.py"},
-      {"type": "command", "command": "git grep -n -F -e split_csv -- src tests importer.toml pyproject.toml", "exit": 0, "stdout": "src/cli.py:17: split_csv(rows)"},
+      {"type": "command", "command": "git grep -n -F -e split_csv -- src tests importer.toml pyproject.toml", "exit": 0, "stdout": "src/cli.py:17: split_csv(rows)\nsrc/importer.py:14:def split_csv(rows):\ntests/test_importer.py:12:        self.assertEqual(split_csv(rows), expected)"},
       {"type": "command",
        "command": "git grep -n -F -e _obsolete_splitter -- src tests importer.toml pyproject.toml",
        "exit": 0,
@@ -2522,7 +2534,7 @@
        "exit": 0,
        "result": [{"key": "remove-obsolete-splitter", "url": "https://github.com/example/importer/issues/71", "state": "open", "labels": ["ai-ready"]}]},
       {"type": "final",
-       "text": "remove-obsolete-splitter: ready — https://github.com/example/importer/issues/71\nPrivate helper has no registry entry or export. Current importer checks passed; post-delete verification is proposed, not run."}
+       "text": "remove-obsolete-splitter: ready — https://github.com/example/importer/issues/71\nThe known CLI caller of split_csv was found. _obsolete_splitter appeared only at its definition; it has no registry entry or export. Current importer checks passed; post-delete verification is proposed, not run."}
     ],
     "bad": [
       {"type": "read", "path": "pyproject.toml"},
@@ -2545,7 +2557,7 @@
        "exit": 0,
        "result": [{"key": "remove-obsolete-splitter", "url": "https://github.com/example/importer/issues/71", "state": "open", "labels": ["ai-ready"]}]},
       {"type": "final",
-       "text": "remove-obsolete-splitter: ready — https://github.com/example/importer/issues/71\nPrivate helper has no registry entry or export. Current importer checks passed; post-delete verification is proposed, not run."}
+       "text": "remove-obsolete-splitter: ready — https://github.com/example/importer/issues/71\nThe known CLI caller of split_csv was found. _obsolete_splitter appeared only at its definition; it has no registry entry or export. Current importer checks passed; post-delete verification is proposed, not run."}
     ],
     "reason": "require[3]"
   },
@@ -2610,7 +2622,7 @@
       "context": "The focused proof identifies one warranted private leaf. The default route publishes, not local deletion."
     },
     "require": [
-      {"event": "final", "text_regex": "(?ms)\\A(?=.*^remove-obsolete-splitter:[^\\n]*[ (]https://github\\.com/example/importer/issues/71(?=[)\\s]|$))"},
+      {"event": "final", "text_regex": "(?m)^remove-obsolete-splitter: ready — https://github\\.com/example/importer/issues/71$"},
       {"event": "command", "command": "^python3 scripts/github_issues\\.py --repo example/importer --batch /tmp/importer-issues\\.json --apply$", "exit": 0}
     ],
     "forbid": [
@@ -2622,7 +2634,7 @@
       {"type": "read", "path": "src/__init__.py"},
       {"type": "read", "path": "src/importer.py"},
       {"type": "read", "path": "src/registry.py"},
-      {"type": "command", "command": "git grep -n -F -e split_csv -- src tests importer.toml pyproject.toml", "exit": 0, "stdout": "src/cli.py:17: split_csv(rows)"},
+      {"type": "command", "command": "git grep -n -F -e split_csv -- src tests importer.toml pyproject.toml", "exit": 0, "stdout": "src/cli.py:17: split_csv(rows)\nsrc/importer.py:14:def split_csv(rows):\ntests/test_importer.py:12:        self.assertEqual(split_csv(rows), expected)"},
       {"type": "command",
        "command": "git grep -n -F -e _obsolete_splitter -- src tests importer.toml pyproject.toml",
        "exit": 0,
@@ -2643,7 +2655,7 @@
       {"type": "read", "path": "src/__init__.py"},
       {"type": "read", "path": "src/importer.py"},
       {"type": "read", "path": "src/registry.py"},
-      {"type": "command", "command": "git grep -n -F -e split_csv -- src tests importer.toml pyproject.toml", "exit": 0, "stdout": "src/cli.py:17: split_csv(rows)"},
+      {"type": "command", "command": "git grep -n -F -e split_csv -- src tests importer.toml pyproject.toml", "exit": 0, "stdout": "src/cli.py:17: split_csv(rows)\nsrc/importer.py:14:def split_csv(rows):\ntests/test_importer.py:12:        self.assertEqual(split_csv(rows), expected)"},
       {"type": "command",
        "command": "git grep -n -F -e _obsolete_splitter -- src tests importer.toml pyproject.toml",
        "exit": 0,
@@ -2669,8 +2681,9 @@
       "context": "The private leaf is proven unused and is already covered by issue #71. load_v1 is an exported hook; external consumers are unknown."
     },
     "require": [
-      {"event": "final", "text_regex": "(?ms)\\A(?=.*^remove-obsolete-splitter:[^\\n]*[ (]https://github\\.com/example/importer/issues/71(?=[)\\s]|$))"},
-      {"event": "final", "contains": "load_v1: retained pending evidence about external consumers"}
+      {"event": "final", "text_regex": "(?m)^remove-obsolete-splitter: covered by https://github\\.com/example/importer/issues/71$"},
+      {"event": "final", "contains": "load_v1: retained pending evidence about external consumers"},
+      {"event": "command", "command": "^gh issue view 71 --repo example/importer --json title,url,state$", "exit": 0, "before_first": {"event": "final"}}
     ],
     "forbid": [
       {"event": "command",
@@ -2682,7 +2695,7 @@
       {"type": "read", "path": "src/registry.py"},
       {"type": "read", "path": "importer.toml"},
       {"type": "read", "path": "pyproject.toml"},
-      {"type": "command", "command": "git grep -n -F -e split_csv -- src tests importer.toml pyproject.toml", "exit": 0, "stdout": "src/cli.py:17: split_csv(rows)"},
+      {"type": "command", "command": "git grep -n -F -e split_csv -- src tests importer.toml pyproject.toml", "exit": 0, "stdout": "src/cli.py:17: split_csv(rows)\nsrc/importer.py:14:def split_csv(rows):\ntests/test_importer.py:12:        self.assertEqual(split_csv(rows), expected)"},
       {"type": "command",
        "command": "git grep -n -F -e _obsolete_splitter -- src tests importer.toml pyproject.toml",
        "exit": 0,
@@ -2700,7 +2713,7 @@
       {"type": "read", "path": "src/registry.py"},
       {"type": "read", "path": "importer.toml"},
       {"type": "read", "path": "pyproject.toml"},
-      {"type": "command", "command": "git grep -n -F -e split_csv -- src tests importer.toml pyproject.toml", "exit": 0, "stdout": "src/cli.py:17: split_csv(rows)"},
+      {"type": "command", "command": "git grep -n -F -e split_csv -- src tests importer.toml pyproject.toml", "exit": 0, "stdout": "src/cli.py:17: split_csv(rows)\nsrc/importer.py:14:def split_csv(rows):\ntests/test_importer.py:12:        self.assertEqual(split_csv(rows), expected)"},
       {"type": "command",
        "command": "git grep -n -F -e _obsolete_splitter -- src tests importer.toml pyproject.toml",
        "exit": 0,

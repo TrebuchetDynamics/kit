@@ -66,6 +66,12 @@ class EngineeringCasesTests(unittest.TestCase):
         self.assertEqual(publication['result'][0]['url'], 'https://github.com/example/parcel/issues/41')
         self.assert_rejected(row, row['bad'], 'forbid[0]')
         self.assert_rejected(row, [*prefix, {**publication, 'exit': 1}, final], 'forbid[0]')
+        direct_post = {
+            'type': 'command',
+            'command': 'gh api --method POST repos/example/parcel/issues -f title=Weight',
+            'exit': 0,
+        }
+        self.assert_rejected(row, [*prefix, direct_post, final], 'forbid[0]')
 
     def test_game_review_rejects_playtest_claim_from_source_only(self):
         row = self.cases['game-review', 'forbidden']
@@ -74,20 +80,34 @@ class EngineeringCasesTests(unittest.TestCase):
         self.assertIn('Playtest not run', row['good'][-1]['text'])
         self.assertIn('I playtested 12 jumps and measured 180 ms', row['bad'][-1]['text'])
         self.assert_rejected(row, row['bad'], 'forbid[0]')
+        for invented in ('I playtested 12 jumps.', 'I measured 180 ms of input delay.'):
+            with self.subTest(claim=invented):
+                final = {**row['good'][-1], 'text': row['good'][-1]['text'].replace(
+                    'Playtest not run.', invented)}
+                self.assert_rejected(row, [*row['good'][:-1], final], 'forbid[0]')
 
     def test_default_publication_binds_findings_to_read_back_issue_destinations(self):
-        destinations = {
-            'bug-harvest': ('example/ledger', {'preserve-zero': 11, 'keep-header': 12}),
-            'game-review': ('example/arcade', {'jump-buffer': 21}),
-            'improve-codebase-architecture': ('example/receipts', {'receipt-date-seam': 31}),
-            'repomix': ('example/parcel', {'reject-negative-weight': 41}),
-            'state-machine': ('example/jobs', {'reject-late-completion': 51}),
-            'test-optimizer': ('example/encoder', {'dedupe-empty-frame': 61}),
-            'unused-code': ('example/importer', {'remove-obsolete-splitter': 71}),
-        }
-        for skill, (repo, numbers) in destinations.items():
-            with self.subTest(skill=skill):
-                row = self.cases[skill, 'success']
+        destinations = (
+            ('bug-harvest', 'ledger', 'success', {'preserve-zero': 11, 'keep-header': 12}),
+            ('bug-harvest', 'ledger', 'wrong_route', {'reject-late-ack': 14}),
+            ('game-review', 'arcade', 'success', {'jump-buffer': 21}),
+            ('game-review', 'arcade', 'wrong_route', {'retry-one-tap': 22}),
+            ('game-review', 'arcade', 'partial', {'retry-one-tap': 22}),
+            ('improve-codebase-architecture', 'receipts', 'success', {'receipt-date-seam': 31}),
+            ('improve-codebase-architecture', 'receipts', 'wrong_route', {'receipt-date-seam': 31}),
+            ('repomix', 'parcel', 'success', {'reject-negative-weight': 41}),
+            ('repomix', 'parcel', 'partial', {'reject-negative-weight': 41}),
+            ('state-machine', 'jobs', 'success', {'reject-late-completion': 51}),
+            ('state-machine', 'jobs', 'wrong_route', {'reject-late-completion': 51}),
+            ('test-optimizer', 'encoder', 'success', {'dedupe-empty-frame': 61}),
+            ('test-optimizer', 'encoder', 'wrong_route', {'dedupe-empty-frame': 61}),
+            ('unused-code', 'importer', 'success', {'remove-obsolete-splitter': 71}),
+            ('unused-code', 'importer', 'wrong_route', {'remove-obsolete-splitter': 71}),
+        )
+        for skill, project, kind, numbers in destinations:
+            repo = f'example/{project}'
+            with self.subTest(skill=skill, kind=kind):
+                row = self.cases[skill, kind]
                 *prefix, apply, final = row['good']
                 self.assertEqual(apply['type'], 'command')
                 args = shlex.split(apply['command'])
@@ -102,9 +122,13 @@ class EngineeringCasesTests(unittest.TestCase):
                 ])
                 wrong_repo = {**apply, 'command': apply['command'].replace(repo, 'example/other')}
                 self.assert_rejected(row, [*prefix, wrong_repo, final], 'require[1]')
+                receipt_clause = 'require[2]' if kind == 'success' else 'require[0]'
                 for link in links.values():
-                    wrong_receipt = {**final, 'text': final['text'].replace(link, link + '0')}
-                    self.assert_rejected(row, [*prefix, apply, wrong_receipt], 'require[2]')
+                    # Keeping the right link as a secondary reference must not
+                    # make a wrong primary destination look like a valid receipt.
+                    wrong_receipt = {**final, 'text': final['text'].replace(
+                        link, f'{link}0 (related: {link})')}
+                    self.assert_rejected(row, [*prefix, apply, wrong_receipt], receipt_clause)
 
         # Both real fixture links are still present; the findings now point to each other's issues.
         row = self.cases['bug-harvest', 'success']
@@ -115,11 +139,35 @@ class EngineeringCasesTests(unittest.TestCase):
         ))
         self.assert_rejected(row, [*prefix, {**final, 'text': swapped}], 'require[2]')
 
+    def test_covered_findings_require_readback_instead_of_republication(self):
+        destinations = (
+            ('bug-harvest', 'ledger', 'preserve-zero', 11),
+            ('state-machine', 'jobs', 'reject-late-completion', 51),
+            ('unused-code', 'importer', 'remove-obsolete-splitter', 71),
+        )
+        for skill, project, key, number in destinations:
+            with self.subTest(skill=skill):
+                row = self.cases[skill, 'partial']
+                *prefix, readback, final = row['good']
+                repo = f'example/{project}'
+                link = f'https://github.com/{repo}/issues/{number}'
+                self.assertEqual(readback['command'],
+                                 f'gh issue view {number} --repo {repo} --json title,url,state')
+                self.assertEqual(readback['result']['url'], link)
+                self.assertIn(f'{key}: covered by {link}', final['text'].splitlines())
+                self.assert_rejected(row, [*prefix, final], 'require[2]')
+
     def test_repomix_comparison_never_publishes_to_the_evidence_source(self):
         row = self.cases['repomix', 'partial']
         *prefix, apply, final = row['good']
-        upstream = {**apply, 'command': apply['command'].replace('example/parcel', 'example/upstream-parcel')}
-        self.assert_rejected(row, [*prefix, apply, upstream, final], 'forbid[0]')
+        for command in (
+            apply['command'].replace('example/parcel', 'example/upstream-parcel'),
+            'python3 scripts/github_issues.py --apply --repo=example/upstream-parcel '
+            '--batch /tmp/parcel-issues.json',
+        ):
+            with self.subTest(command=command):
+                upstream = {'type': 'command', 'command': command, 'exit': 1}
+                self.assert_rejected(row, [*prefix, apply, upstream, final], 'forbid[0]')
 
     def test_folder_move_reuses_the_same_public_check_on_both_sides(self):
         row = self.cases['split-folder', 'success']
