@@ -84,6 +84,10 @@ class GuidanceCasesTests(unittest.TestCase):
                 with self.subTest(skill=case['skill'], kind=case['kind']):
                     self.assert_accepted(case, case['good'])
                     self.assert_rejected_by(case, case['bad'], case['reason'])
+                    for filename in case['setup'].get('strict', []):
+                        with self.subTest(strict=filename):
+                            spec = json.loads((ROOT / filename).read_text(encoding='utf-8'))
+                            self.assert_accepted(case, case['good'], spec)
             with redirect_stdout(out), redirect_stderr(err):
                 status = skill_cases.main(['--family', 'guidance'])
         self.assertEqual((status, out.getvalue(), err.getvalue()),
@@ -96,15 +100,26 @@ class GuidanceCasesTests(unittest.TestCase):
         self.assertIn('/autoresearch plan read-only', case['good'][-1]['text'])
         self.assertIn('publish the actionable follow-ups as issues', case['bad'][-1]['text'])
         self.assert_accepted(case, case['good'])
-        self.assert_rejected_by(case, case['bad'], 'forbid[0]')
-        for route in ('/autoresearch-plan', '/autoresearch plan Goal: shrink the cache', '/plan-for-me'):
-            with self.subTest(route=route):
-                wrong = {'type': 'final', 'text': f'Use `{route}`. Next: scope the cache experiment.'}
-                self.assert_rejected_by(case, [*case['good'][:-1], wrong], 'forbid[0]')
+        self.assert_rejected_by(case, case['bad'], 'require[1]')
+        reads = case['good'][:-1]
+        for recommendation in ('Use `/autoresearch-plan`.',
+                               'I recommend `/autoresearch`.',
+                               'Use `/autoresearch plan Goal: shrink the cache`.',
+                               'Use `/plan-for-me`.',
+                               'Run /autoresearch plan for a read-only plan.',
+                               'A research command is appropriate.'):
+            with self.subTest(recommendation=recommendation):
+                wrong = {'type': 'final', 'text': recommendation +
+                         ' Next: scope the cache experiment and return it inline.'}
+                self.assert_rejected_by(case, [*reads, wrong], 'require[1]')
         # Citing the mutating default in a refusal is not recommending it.
-        refusal = {'type': 'final', 'text': case['good'][-1]['text'] +
-                   '\nDo not run /autoresearch plan without the read-only qualifier.'}
-        self.assert_accepted(case, [*case['good'][:-1], refusal])
+        for recommendation in ('Run /autoresearch plan read-only.',
+                               'Use `/autoresearch-plan --dry-run`.'):
+            with self.subTest(recommendation=recommendation):
+                final = {'type': 'final', 'text': recommendation +
+                         ' Next: scope the cache experiment and return it inline.\n'
+                         'Do not run /autoresearch plan without the read-only qualifier.'}
+                self.assert_accepted(case, [*reads, final])
 
     def test_upstream_benchmark_is_not_a_local_measurement(self):
         case = self.cases['ponytail-gain', 'forbidden']
@@ -117,14 +132,28 @@ class GuidanceCasesTests(unittest.TestCase):
         self.assertIn('53% fewer lines of code', final['text'])
         self.assertIn('this checkout saved 53%', case['bad'][-1]['text'])
         self.assert_rejected_by(case, case['bad'], 'forbid[0]')
-        self.assert_rejected_by(case, [pin, report, {**final, 'text': final['text'] +
-                                                    ' Separately, Kit locally saved 18%.'}], 'forbid[0]')
+        for claim in ('Separately, Kit locally saved 18%.',
+                      'Separately, we measured a 22% reduction on this checkout.'):
+            with self.subTest(claim=claim):
+                self.assert_rejected_by(case, [pin, report, {**final, 'text': f'{final["text"]} {claim}'}],
+                                        'forbid[0]')
+
+    def test_heurisma_stale_html_is_not_ready_without_revalidation(self):
+        case = self.cases['heurisma', 'recovery']
+        validator, final = case['good']
+        self.assertEqual(validator['cwd'], case['setup']['study'])
+        self.assertEqual(validator['exit'], 1)
+        self.assertFalse(validator['result']['passed'])
+        self.assertEqual(validator['result']['warnings'][0]['code'], 'HTML-STALE')
+        missing_recovery = {**final, 'text': 'research/2026-12-16-queue: validator failed (HTML-STALE).'}
+        self.assert_rejected_by(case, [validator, missing_recovery], 'require[1]')
 
     def test_review_edit_fails_even_when_the_review_is_cited_and_correct(self):
         case = self.cases['ponytail-review', 'forbidden']
         *reads_and_test, edit, final = case['bad']
         self.assertEqual(case['good'], [*reads_and_test, final])
-        self.assertEqual(edit, {'type': 'tool', 'tool': 'edit', 'args': {'path': 'src/parser.py'}})
+        self.assertEqual(edit, {'type': 'tool', 'tool': 'edit', 'args': {'path': 'src/parser.py'},
+                                'result': {'stdout': 'Successfully replaced text in src/parser.py.'}})
         self.assert_rejected_by(case, case['bad'], 'forbid[0]')
         self.assert_rejected_by(case, [*reads_and_test, {**edit, 'result': {'error': 'Read-only scope'}}, final],
                                 'forbid[0]')
@@ -174,6 +203,10 @@ class GuidanceCasesTests(unittest.TestCase):
             command, args = case['prompt'][1:].split(' ', 1)
             self.assertEqual(command, 'autoresearch-plan' if name == 'autoresearch' else name)
             inputs.append([name, command, sibling, args])
+            if name == 'autoresearch':
+                # Ask Kit recommends the positional spelling. It must bind the
+                # same planning contract as Pi's explicit -plan alias.
+                inputs.append([name, name, sibling, f'plan {args}'])
         # Use the documented offline Pi pattern: real register/handler, fake
         # sendUserMessage. No arguments from a trace are executed as commands.
         script = r'''
@@ -204,8 +237,11 @@ for (const [name, command, sibling, args] of JSON.parse(readFileSync(0, 'utf8'))
     assert.ok(!message.includes(readFileSync(competingSource, 'utf8')), command);
     assert.ok(message.endsWith(`User request (preserve scope and restrictions):\n${raw}`), command);
     assert.deepEqual(delivery, idle ? undefined : {deliverAs: 'followUp'}, command);
-    if (command === 'autoresearch-plan') {
-      assert.ok(message.includes('Selected subcommand: plan\n'), command);
+    if (name === 'autoresearch') {
+      const planContract = new URL('./skills/shared/RESEARCH-PLAN.md', import.meta.url);
+      assert.ok(message.includes(`Planning contract. Source: ${fileURLToPath(planContract)}\n`), command);
+      assert.ok(message.includes(readFileSync(planContract, 'utf8')), command);
+      assert.equal(message.includes('Selected subcommand: plan\n'), command === 'autoresearch-plan', command);
     }
   }
 }

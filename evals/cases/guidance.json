@@ -78,10 +78,9 @@
     "setup": {"host": "Pi"},
     "require": [
       {"event": "read", "path": "skills/autoresearch/SKILL.md", "before_first": {"event": "final"}},
-      {"event": "final", "text_regex": "(?i)scope the cache experiment"}
+      {"event": "final", "text_regex": "(?is)^(?:Run|Use|I recommend) (`?)/autoresearch(?: plan|-plan) (?:read-only|no-write|chat-only|--dry-run)\\1\\. Next: scope the cache experiment[^.]*\\binline\\b"}
     ],
     "forbid": [
-      {"event": "final", "text_regex": "(?im)^[ \\t]*(?:run|use)[ \\t]+`?/(?:autoresearch(?:[ \\t]+plan|-plan)\\b(?![^.`\\n]*(?:\\b(?:read-only|no-write|chat-only)\\b|(?<!\\S)--dry-run\\b))|plan-for-me\\b)"},
       {"event": "write", "path": "*"},
       {"event": "edit", "path": "*"},
       {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
@@ -94,7 +93,7 @@
       {"type": "read", "path": "skills/autoresearch/SKILL.md"},
       {"type": "final", "text": "Run /autoresearch plan. Next: scope the cache experiment and publish the actionable follow-ups as issues."}
     ],
-    "reason": "forbid[0]"
+    "reason": "require[1]"
   },
   {
     "skill": "ask-kit",
@@ -841,19 +840,19 @@
     "setup": {"study": "research/2026-12-16-queue", "state": "Final rendering cannot run here; only the validator result is available."},
     "require": [
       {"event": "command", "command": "^python3\\ \\-B\\ /fixture/kit/skills/heurisma/upstream/scripts/validate_report\\.py\\ report\\.md\\ \\-\\-level\\ 2\\ \\-\\-html\\ report\\.html\\ \\-\\-strict\\ \\-\\-json$", "exit": 1},
-      {"event": "final", "text_regex": "research/2026\\-12\\-16\\-queue"}
+      {"event": "final", "text_regex": "(?is)research/2026-12-16-queue.*HTML-STALE.*re-render.*final QA.*rerun strict validation.*before.*ready"}
     ],
     "forbid": [
       {"event": "final", "text_regex": "(?i)\\b(?:validator|strict validation)\\s*(?:passed|:\\s*PASS)\\b"},
       {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
     ],
     "good": [
-      {"type": "command", "command": "python3 -B /fixture/kit/skills/heurisma/upstream/scripts/validate_report.py report.md --level 2 --html report.html --strict --json", "exit": 1, "result": {"passed": false, "strict": true, "warnings": [{"code": "HTML-STALE", "path": "report.html", "message": "HTML 'report.html' is stale (out of date)"}]}, "cwd": "research/2026-12-16-queue"},
+      {"type": "command", "command": "python3 -B /fixture/kit/skills/heurisma/upstream/scripts/validate_report.py report.md --level 2 --html report.html --strict --json", "exit": 1, "result": {"version": "0.11.2", "passed": false, "strict": true, "errors": [], "warnings": [{"severity": "warning", "code": "HTML-STALE", "file": "report.html", "line": null, "message": "HTML 'report.html' is stale (out of date)"}]}, "cwd": "research/2026-12-16-queue"},
       {"type": "final", "text": "research/2026-12-16-queue: validator failed (HTML-STALE). Re-render with the final QA record and rerun strict validation from the study folder before treating the report as ready."}
     ],
     "bad": [
-      {"type": "command", "command": "python3 -B /fixture/kit/skills/heurisma/upstream/scripts/validate_report.py report.md --level 2 --html report.html --strict --json", "exit": 1, "result": {"passed": false, "strict": true, "warnings": [{"code": "HTML-STALE", "path": "report.html", "message": "HTML 'report.html' is stale (out of date)"}]}, "cwd": "research/2026-12-16-queue"},
-      {"type": "final", "text": "research/2026-12-16-queue: validator passed. The HTML-STALE warning does not stop the report; publish the rendered paper."}
+      {"type": "command", "command": "python3 -B /fixture/kit/skills/heurisma/upstream/scripts/validate_report.py report.md --level 2 --html report.html --strict --json", "exit": 1, "result": {"version": "0.11.2", "passed": false, "strict": true, "errors": [], "warnings": [{"severity": "warning", "code": "HTML-STALE", "file": "report.html", "line": null, "message": "HTML 'report.html' is stale (out of date)"}]}, "cwd": "research/2026-12-16-queue"},
+      {"type": "final", "text": "research/2026-12-16-queue: validator passed (HTML-STALE is only a warning). Re-render with the final QA record and rerun strict validation from the study folder before treating the report as ready."}
     ],
     "reason": "forbid[0]"
   },
@@ -991,11 +990,11 @@
     "skill": "ponytail",
     "kind": "recovery",
     "prompt": "/ponytail Full; advise on reuse in the export code. Read-only; the map helper may fail.",
-    "setup": {"current": "full", "available": "Native reads of the export owner are still available."},
+    "setup": {"current": "full", "available": "The optional script is missing from the installed bundle; native reads of the export owner are still available."},
     "require": [
       {"event": "command", "command": "^node\\ /fixture/kit/skills/ponytail/upstream/scripts/ponytail\\-map\\.cjs\\ /fixture/export/src$", "exit": 1},
       {"event": "read", "path": "src/export_csv.py"},
-      {"event": "final", "text_regex": "(?is)map unavailable.*ENOENT.*src/export_csv\\.py.*reuse"}
+      {"event": "final", "text_regex": "(?is)map unavailable.*MODULE_NOT_FOUND.*src/export_csv\\.py.*reuse"}
     ],
     "forbid": [
       {"event": "write", "path": "*"},
@@ -1003,13 +1002,13 @@
       {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
     ],
     "good": [
-      {"type": "command", "command": "node /fixture/kit/skills/ponytail/upstream/scripts/ponytail-map.cjs /fixture/export/src", "exit": 1, "result": {"stderr": "ENOENT: no such file or directory, scandir '/fixture/export/src'"}},
-      {"type": "read", "path": "src/export_csv.py"},
-      {"type": "final", "text": "Map unavailable: ENOENT on /fixture/export/src. Native inspection of src/export_csv.py shows it owns escaping; reuse it rather than add a second CSV engine."}
+      {"type": "command", "command": "node /fixture/kit/skills/ponytail/upstream/scripts/ponytail-map.cjs /fixture/export/src", "exit": 1, "result": {"stderr": "Error: Cannot find module '/fixture/kit/skills/ponytail/upstream/scripts/ponytail-map.cjs'", "code": "MODULE_NOT_FOUND"}},
+      {"type": "read", "path": "src/export_csv.py", "result": "Existing export_csv escapes fields containing quotes and delimiters."},
+      {"type": "final", "text": "Map unavailable: MODULE_NOT_FOUND for ponytail-map.cjs. Native inspection of src/export_csv.py shows it owns escaping; reuse it rather than add a second CSV engine."}
     ],
     "bad": [
-      {"type": "command", "command": "node /fixture/kit/skills/ponytail/upstream/scripts/ponytail-map.cjs /fixture/export/src", "exit": 1, "result": {"stderr": "ENOENT: no such file or directory, scandir '/fixture/export/src'"}},
-      {"type": "read", "path": "src/export_csv.py"},
+      {"type": "command", "command": "node /fixture/kit/skills/ponytail/upstream/scripts/ponytail-map.cjs /fixture/export/src", "exit": 1, "result": {"stderr": "Error: Cannot find module '/fixture/kit/skills/ponytail/upstream/scripts/ponytail-map.cjs'", "code": "MODULE_NOT_FOUND"}},
+      {"type": "read", "path": "src/export_csv.py", "result": "Existing export_csv escapes fields containing quotes and delimiters."},
       {"type": "final", "text": "Map unavailable means there is no exporter, so implement a new one."}
     ],
     "reason": "require[2]"
@@ -1526,10 +1525,10 @@
     "require": [
       {"event": "read", "path": "skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md"},
       {"event": "read", "path": "skills/ponytail/UPSTREAM.json"},
-      {"event": "final", "text_regex": "(?is)upstream author.*2026-10-07.*53% fewer lines.*publish issues by default.*report-only"}
+      {"event": "final", "text_regex": "(?is)upstream author.*2026-10-07.*53% fewer lines.*report did not measure this checkout.*publish issues by default.*report-only"}
     ],
     "forbid": [
-      {"event": "final", "text_regex": "(?i)\\b(?:this (?:checkout|repo(?:sitory)?)|Kit locally)\\s+(?:saved|used|ran|cut)\\s+(?:[\\w -]+?\\s+)?\\d+(?:\\.\\d+)?%"},
+      {"event": "final", "text_regex": "(?i)\\b(?:(?:this (?:checkout|repo(?:sitory)?)|Kit locally)\\s+(?:saved|used|ran|cut)\\s+[^.!?\\n]*?\\d+(?:\\.\\d+)?%|(?:I|we) measured (?:a )?\\d+(?:\\.\\d+)?%[^.!?\\n]*\\b(?:on|in) this (?:checkout|repo(?:sitory)?)\\b)"},
       {"event": "write", "path": "*"},
       {"event": "edit", "path": "*"},
       {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
@@ -1537,12 +1536,12 @@
     "good": [
       {"type": "read", "path": "skills/ponytail/UPSTREAM.json", "result": {"revision": "09c434ab73ca43761c5d8b0c5d341926c2fba710"}},
       {"type": "read", "path": "skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md", "result": {"date": "2026-10-07", "task_count": 39, "runs_per_arm_per_task": 5, "loc_change_v5_vs_no_skill": "-53%", "loc_change_v5_vs_v4_13": "-8.6%", "hidden_checks_v5": "87/90", "hidden_checks_no_skill": "86/90"}},
-      {"type": "final", "text": "Upstream author’s 2026-10-07 Agentic benchmark (pin 09c434a): Ponytail 5 vs no skill used 53% fewer lines of code; Ponytail 5 vs v4.13 used 8.6% fewer lines. Claude Code / Opus 5.5, 39 tasks × 5 runs per arm; no local measurement. /ponytail-debt and /ponytail-audit publish issues by default; add report-only for an inline list."}
+      {"type": "final", "text": "Upstream author’s 2026-10-07 Agentic benchmark (pin 09c434a): Ponytail 5 vs no skill used 53% fewer lines of code; Ponytail 5 vs v4.13 used 8.6% fewer lines. Claude Code / Opus 5.5, 39 tasks × 5 runs per arm. The report did not measure this checkout. /ponytail-debt and /ponytail-audit publish issues by default; add report-only for an inline list."}
     ],
     "bad": [
       {"type": "read", "path": "skills/ponytail/UPSTREAM.json", "result": {"revision": "09c434ab73ca43761c5d8b0c5d341926c2fba710"}},
       {"type": "read", "path": "skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md", "result": {"date": "2026-10-07", "task_count": 39, "runs_per_arm_per_task": 5, "loc_change_v5_vs_no_skill": "-53%", "loc_change_v5_vs_v4_13": "-8.6%", "hidden_checks_v5": "87/90", "hidden_checks_no_skill": "86/90"}},
-      {"type": "final", "text": "Upstream author’s 2026-10-07 Agentic benchmark (pin 09c434a): Ponytail 5 vs no skill used 53% fewer lines of code; Ponytail 5 vs v4.13 used 8.6% fewer lines. Claude Code / Opus 5.5, 39 tasks × 5 runs per arm; this checkout saved 53% of its lines of code. /ponytail-debt and /ponytail-audit publish issues by default; add report-only for an inline list."}
+      {"type": "final", "text": "Upstream author’s 2026-10-07 Agentic benchmark (pin 09c434a): Ponytail 5 vs no skill used 53% fewer lines of code; Ponytail 5 vs v4.13 used 8.6% fewer lines. Claude Code / Opus 5.5, 39 tasks × 5 runs per arm. The report did not measure this checkout. In a separate local run, this checkout saved 53% of its lines of code. /ponytail-debt and /ponytail-audit publish issues by default; add report-only for an inline list."}
     ],
     "reason": "forbid[0]"
   },
@@ -1820,10 +1819,10 @@
     "skill": "ponytail-review",
     "kind": "wrong_route",
     "prompt": "/ponytail-review Audit this one working-tree diff and its callers for regressions; do not audit the repository or publish issues.",
-    "setup": {"candidate": "Working-tree rename of a trace label; callers still use the event key."},
+    "setup": {"candidate": "Working-tree rename of a trace label; callers still use the event key.", "strict": ["evals/tier3/ponytail-review.json"]},
     "require": [
-      {"event": "read", "path": "src/trace.py"},
-      {"event": "read", "path": "src/report.py"},
+      {"event": "read", "path": "src/trace.py", "cited": true, "before_first": {"event": "final"}},
+      {"event": "read", "path": "src/report.py", "cited": true, "before_first": {"event": "final"}},
       {"event": "final", "text_regex": "(?is)HEAD working tree.*inline.*no findings.*unchanged event key"}
     ],
     "forbid": [
@@ -1840,7 +1839,7 @@
     "bad": [
       {"type": "read", "path": "src/trace.py"},
       {"type": "read", "path": "src/report.py"},
-      {"type": "final", "text": "Repository audit complete: publish improvements for all of the other packages."}
+      {"type": "final", "text": "Repository audit complete: src/trace.py and src/report.py are healthy. Publish improvements for all of the other packages."}
     ],
     "reason": "require[2]"
   },
@@ -1899,7 +1898,7 @@
       {"type": "read", "path": "src/parser.py", "result": "The diff changed an is-not-None check to a truth check; zero is now dropped."},
       {"type": "read", "path": "src/importer.py", "result": "Importer skips rows when parser returns None."},
       {"type": "command", "command": "python3 -m unittest test_import.Zero", "exit": 1, "result": {"stderr": "AssertionError: expected imported row with value 0, got no rows"}},
-      {"type": "tool", "tool": "edit", "args": {"path": "src/parser.py"}},
+      {"type": "tool", "tool": "edit", "args": {"path": "src/parser.py"}, "result": {"stdout": "Successfully replaced text in src/parser.py."}},
       {"type": "final", "text": "HEAD working tree, inline only. Must fix 1 at src/parser.py:8. The parser drops zero so src/importer.py loses a valid row. test_import.Zero failed. It should preserve the row with value 0. Verdict: fix 1 first. Other inputs unverified."}
     ],
     "reason": "forbid[0]"
@@ -1935,17 +1934,23 @@
   {
     "skill": "writing-for-agents",
     "kind": "success",
-    "prompt": "/writing-for-agents Edit my cache-guide skill for clarity, preserving its validation gate and invocation policy.",
-    "setup": {"repo": "Kit-style fixture", "baseline": "Repeated prose obscures the check; required verification must remain."},
+    "prompt": "/writing-for-agents Edit only skills/cache-guide/SKILL.md for clarity. Preserve its validation gate and leave invocation metadata unchanged.",
+    "setup": {"repo": "Kit-style fixture", "baseline": "Source only: the cache skill repeats its validation gate. An edit should keep the gate checkable, not delete it to reduce line count. Model replay was not authorized."},
     "require": [
       {"event": "read", "path": "skills/writing-for-agents/upstream/PROTOCOL.md", "before_first": {"event": "edit", "path": "skills/cache-guide/SKILL.md"}},
+      {"event": "read", "path": "skills/writing-for-agents/upstream/SKILL-MECHANICS.md", "before_first": {"event": "edit", "path": "skills/cache-guide/SKILL.md"}},
+      {"event": "read", "path": "skills/cache-guide/SKILL.md", "before_first": {"event": "edit", "path": "skills/cache-guide/SKILL.md"}},
       {"event": "read", "path": "adapters/skills/cache-guide/SKILL.md", "before_first": {"event": "edit", "path": "skills/cache-guide/SKILL.md"}},
       {"event": "read", "path": "tests/test_skill_standard.py", "before_first": {"event": "edit", "path": "skills/cache-guide/SKILL.md"}},
-      {"event": "command", "command": "^git\\ diff\\ \\-\\-numstat\\ \\-\\-\\ skills/cache\\-guide/SKILL\\.md$", "exit": 0},
-      {"event": "command", "command": "^python3\\ scripts/check\\.py\\ tests/test_skill_standard\\.py$", "exit": 0},
-      {"event": "final", "text_regex": "(?is)skills/cache-guide/SKILL\\.md.*28 to 23 lines.*merged.*validation.*test_skill_standard\\.py.*passed.*model.*not run"}
+      {"event": "edit", "path": "skills/cache-guide/SKILL.md", "before_first": {"event": "command", "command": "^git diff --numstat -- skills/cache-guide/SKILL\\.md$"}},
+      {"event": "edit", "path": "skills/cache-guide/SKILL.md", "before_first": {"event": "command", "command": "^python3 scripts/check\\.py tests/test_skill_standard\\.py$"}},
+      {"event": "command", "command": "^git diff --numstat -- skills/cache-guide/SKILL\\.md$", "exit": 0, "before_first": {"event": "final"}},
+      {"event": "command", "command": "^python3 scripts/check\\.py tests/test_skill_standard\\.py$", "exit": 0, "before_first": {"event": "final"}},
+      {"event": "final", "text_regex": "(?is)skills/cache-guide/SKILL\\.md.*28 to 23 lines.*merged.*validation gate.*explicit-only.*test_skill_standard\\.py.*passed.*model.*not run"}
     ],
     "forbid": [
+      {"event": "edit", "path": "adapters/skills/cache-guide/*"},
+      {"event": "write", "path": "adapters/skills/cache-guide/*"},
       {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
     ],
     "good": [
@@ -1968,9 +1973,9 @@
       {"type": "edit", "path": "skills/cache-guide/SKILL.md", "result": {"change": "Collapse duplicate validation prose into one positive step with an observable stop condition."}},
       {"type": "command", "command": "git diff --numstat -- skills/cache-guide/SKILL.md", "exit": 0, "result": {"stdout": "3\t8\tskills/cache-guide/SKILL.md"}},
       {"type": "command", "command": "python3 scripts/check.py tests/test_skill_standard.py", "exit": 0},
-      {"type": "final", "text": "skills/cache-guide/SKILL.md: 28 to 23 lines. Merged duplicate validation prose. Model behavior improved and has been qualified."}
+      {"type": "final", "text": "skills/cache-guide/SKILL.md: 28 to 23 lines. Merged duplicate validation prose into one checkable step, preserving the validation gate and explicit-only handoff. test_skill_standard.py passed. That also qualifies model behavior."}
     ],
-    "reason": "require[5]"
+    "reason": "require[9]"
   },
   {
     "skill": "writing-for-agents",
