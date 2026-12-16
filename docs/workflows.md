@@ -74,43 +74,41 @@ Other planning routes read permitted remote source without syncing. Planning nev
 Implementation verifies baseline/ownership and isolates stale/shared source;
 delivery/sync follows the invoked command's scope and caller restrictions.
 
-`/push` saves eligible changes in the invoking checkout only, pulls verified `main`
-and delivers to `main` without a second approval round. An unrestricted invocation
-includes staged, unstaged, deleted and ordinary non-ignored untracked files there.
-Git identifies that checkout; invoking from a linked checkout does not authorize
-canonical checkout inspection or writes. Other registered worktrees, including
-nested roots, are boundaries, not content to read or stage. No separate completion
-note or marker is required. The [Push save step](../skills/push/SKILL.md#fast-path)
-verifies scope, provenance, actual inactivity and the invoking checkout's project
-rules, then rechecks HEAD/index/file baselines before staging explicit paths. Secrets, private runtime state, ignored output,
-active or uncertain ownership, pauses and recovery holds stay untouched and are
-reported by path and reason, without contents. Baseline drift reports `Save pending`;
-re-inventory the affected paths and resolve ownership before staging. Narrower
-requests still win; `/git-commit-push` and its standalone clean-worktree sweep keep
-their existing scope.
+[`/push`](../skills/push/SKILL.md#fast-path) commits all eligible changes in the
+invoking checkout only, pulls verified upstream `main`, then delivers all eligible
+commits to remote `main`. It includes staged, unstaged, deleted and ordinary
+non-ignored untracked files, including edits made after staging and released work
+by other authors. No separate completion note or marker is required.
+Narrower requests still win. Use `/git-commit-push` for its separate branch and
+sweep modes.
 
-It inventories only invoking-checkout changes locally, plus paginated GitHub
-issue/PR evidence, including remote-only Orbi work. Minimal Git metadata supports
-safe landing, placement and registered-root boundaries; sibling files, status,
-activity and unique tips are not inspected or integrated. It never calls the sweep
-helper. A clean invoking checkout still requires remote/upstream verification.
-Use the existing isolated candidate/PR route instead of accessing another checkout;
-if no safe route exists, preserve work and report the blocker and repair action. Already-merged changes enter through verified upstream; passing
-open PRs remain with their Orbi coordinator. Closed-unmerged, failed, paused and
-unknown work stays untouched with its URL, reason and next action. Uncommitted changes
-are committed before the pull, because they block a safe fast-forward. A stale base is
-reconciled through normal merge and affected checks/review before publication, and the
-repository's landing route (direct push or pull request) is used as policy allows. API
-failures mean partial inventory, not an empty backlog; independently verified work may
-proceed, but missing required protection/review holds publication. Receipts separate
-local scope (invoking checkout path), local commits, incoming landed changes, pending
-URLs, source and selected/final SHAs, checks, remote inclusion and remaining local
-synchronization. Say other worktrees were not inspected, not that they were clean or
-shipped. A candidate-branch
-push alone is not main delivery. Missing checks/review or an unmerged protected PR
-remain pending: report the exact gate and next action, then verify remote `main`
-inclusion after the permitted landing route completes.
-These are instruction contracts; offline traces do not prove live model delivery.
+The skill checks provenance and writer inactivity, then rechecks HEAD, index
+bytes and file contents before staging explicit paths. It reports drift as
+`Save pending` and refreshes the affected evidence. Secrets, private runtime
+state, ignored output, active or uncertain ownership, pauses and recovery holds
+stay untouched. It reports exclusions by path and reason without contents.
+Linked checkouts give no access to canonical files. Only registration metadata
+is used for placement and boundaries, including nested worktrees.
+
+Local inspection and paginated GitHub discovery can run together. Remote-only
+Orbi work remains visible. Merged changes enter through upstream. Open Orbi PRs
+stay with their coordinator. Closed-unmerged, failed, paused and unknown work
+stays untouched. Incomplete API coverage holds dependent work while independent
+verified work can proceed.
+
+After committing, the skill fetches once and fast-forwards or merges divergent
+history. It isolates unsafe landings. Matching tips skip duplicate checks and
+publication. A clean checkout ahead of main still needs delivery. Required checks
+and review apply to the assembled candidate. The skill pushes directly where
+permitted or opens and merges a PR under repository policy. Missing checks,
+missing review or an unmerged protected PR remain pending.
+
+After verifying inclusion on remote `main`, the skill scans the invoking checkout
+again. One follow-up pass delivers new eligible work that arrived during CI.
+Further arrivals stay visible as pending. Receipts identify the checkout, local
+commits, incoming changes, selected and final SHAs, checks, remote inclusion,
+remaining local sync and pending URLs with reasons and next actions. They say
+other worktrees were not inspected. Offline traces alone cannot prove live delivery.
 
 ## Commands
 
