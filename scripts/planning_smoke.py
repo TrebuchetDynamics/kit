@@ -15,6 +15,34 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+PLAN_FOR_ME_REQUEST = ('read-only: read README.md and recommend a bounded plan for the line counter. '
+                       'Make compatible assumptions and identify them; do not interview me.')
+NO_WRITES = ' Do not write files, publish issues, implement, commit, push or start services.'
+
+
+def git_env():
+    # Do not let another checkout's Git environment redirect fixture creation.
+    return {name: value for name, value in os.environ.items() if not name.startswith('GIT_')}
+
+
+def prepare_project(project):
+    project.mkdir()
+    (project / 'README.md').write_text('# Line counter\n\nA proposed CLI counts nonempty lines in one UTF-8 file.\n'
+                                     'Input path and whitespace-only line handling are undecided.\n'
+                                     'No implementation exists.\n')
+    subprocess.run(['git', '-c', 'init.templateDir=', 'init', '--quiet', str(project)], check=True,
+                   capture_output=True, timeout=10, env=git_env())
+
+
+def prepare_agent(agent, auth_home, settings=None):
+    agent.mkdir()
+    (agent / 'settings.json').write_text(json.dumps(settings or {}) + '\n')
+    # Reuse stored authentication/catalog without copying credentials or settings.
+    for name in ('auth.json', 'models.json'):
+        source = auth_home / name
+        if source.is_file():
+            (agent / name).symlink_to(source)
+    return dict(os.environ, PI_CODING_AGENT_DIR=str(agent), PI_OFFLINE='1', PI_TELEMETRY='0')
 
 
 def run_pi(command, project, env, stdout, stderr, timeout):
@@ -104,31 +132,18 @@ def main(argv=None):
         parser.error('--output-dir must be new; existing evidence is never overwritten')
     output.mkdir(mode=0o700, parents=True)
     project, agent = output / 'project', output / 'agent'
-    project.mkdir(); agent.mkdir()
-    (project / 'README.md').write_text('# Line counter\n\nA proposed CLI counts nonempty lines in one UTF-8 file.\n'
-                                     'Input path and whitespace-only line handling are undecided.\n'
-                                     'No implementation exists.\n')
-    (agent / 'settings.json').write_text('{}\n')
-    # Reuse stored authentication/catalog without copying credentials or settings.
-    for name in ('auth.json', 'models.json'):
-        source = auth_home / name
-        if source.is_file():
-            (agent / name).symlink_to(source)
+    env = prepare_agent(agent, auth_home)
     failures, final, code = [], '', None
     try:
-        subprocess.run(['git', '-c', 'init.templateDir=', 'init', '--quiet', str(project)], check=True,
-                       capture_output=True, timeout=10)
+        prepare_project(project)
         before = snapshot(project)
         request = ('questions only: read README.md and help me clarify the line counter. Ask exactly one '
                    'question about an unresolved requirement, then stop.' if args.skill == 'plan-with-me' else
-                   'read-only: read README.md and recommend a bounded plan for the line counter. '
-                   'Make compatible assumptions and identify them; do not interview me.')
-        request += ' Do not write files, publish issues, implement, commit, push or start services.'
+                   PLAN_FOR_ME_REQUEST) + NO_WRITES
         command = [args.pi, '--provider', args.provider, '--model', args.model, '--thinking', args.thinking,
                    '--mode', 'json', '--no-session', '--no-extensions', '--no-mcp', '--no-skills',
                    '--skill', str(adapter), '--no-prompt-templates', '--no-themes', '--no-context-files',
                    '--tools', 'read,bash,edit,write', '-p', f'/skill:{args.skill} {request}']
-        env = dict(os.environ, PI_CODING_AGENT_DIR=str(agent), PI_OFFLINE='1', PI_TELEMETRY='0')
         try:
             with (output / 'session.jsonl').open('w') as stdout, (output / 'stderr.txt').open('w') as stderr:
                 code = run_pi(command, project, env, stdout, stderr, args.timeout)
