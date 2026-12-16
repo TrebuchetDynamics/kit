@@ -29,7 +29,9 @@ For a skill, resolve invocation before choosing metadata or applying the pinned
   project's conventions.
 
 Apply the technique; keep the invoking workflow's scope, GitHub handoff, review
-and delivery rules.
+and delivery rules. For edits or advice that depend on an external method or changing
+upstream behavior, use [verified research](references/verified-research.md) before
+relying on the claim.
 
 ## The bar for a document
 
@@ -69,32 +71,32 @@ caller's permissions and budget. Use stand-ins for real side effects.
 1. Read the target skill, its adapter, applicable references and tests.
 2. **Baseline.** Capture one real correction or realistic case that exposes the
    hardest choice. Pair it with a near miss that belongs elsewhere or permits
-   fewer actions. Record the expected decision for each. Run both against the
-   previous skill in fresh contexts before editing. Save the outputs and tool
-   actions. For observed failures, follow
-   [agent regressions](../shared/ENGINEERING-CYCLE.md#agent-regressions).
-3. **Research.** If advice depends on an external method or changing upstream behavior,
-   use [verified research](references/verified-research.md) before relying on it.
-4. **Revise.** Make the smallest change that addresses the failure. Classify each
+   fewer actions. Record the expected decision for each. When model runs are
+   available and authorized, run both against the previous skill in fresh contexts
+   before editing. Save the outputs and tool actions. Otherwise, inspect what the
+   previous instructions require and record a source-only baseline. For observed
+   failures, follow [agent regressions](../shared/ENGINEERING-CYCLE.md#agent-regressions).
+3. **Revise.** Make the smallest change that addresses the failure. Classify each
    paragraph as a step, inline reference, linked reference or noise. Cut noise.
    Link branch-only material from the branch that needs it. Move text rather than
    rewrite it when the meaning already holds. Keep every contract a test, host or
    user relies on.
    For a high-risk skill, check the rationalization table, red flags and Definition
    of Done link while you check the steps.
-5. **Replay.** Run both cases with the revision in fresh contexts matched to the baseline.
+4. **Replay.** When a model baseline exists and replay is available and authorized,
+   run both cases with the revision in fresh contexts matched to the baseline.
    Hold the model, tools, inputs and permissions fixed. Inspect outputs and tool
    actions for both versions and record failures.
-6. **Compare.** Compare quality (route, links, actions and receipt claims) and cost when known
+5. **Compare.** Compare quality (route, links, actions and receipt claims) and cost when known
    (context loaded, time or user interventions). Keep the smallest revision the evidence
    supports. Reject any loss of required behavior. For example, compare APK discovery
    with a build that forbids upload. Only the build may produce a local artifact.
    Neither may upload. Reject a shorter edit that drops this check.
    On a model upgrade, compare old and new models on the same cases with unchanged
    instructions. Replay on the new model with and without the rule before retiring a workaround.
-7. **Preserve.** Retain the regression case, expected decision and evidence of the
-   failure in the skill's existing tests or examples. Preserve policy across upgrades.
-8. **Verify.** Run the affected tests. Report lines removed and what stayed. If replay
+6. **Preserve.** Retain the regression case, expected decision and any observed failure
+   in the skill's existing tests or examples. Preserve policy across upgrades.
+7. **Verify.** Run the affected tests. Report lines removed and what stayed. If replay
    is unavailable, name the live or manual check and why it was not run. Report structural
    savings separately. Source-only checks do not prove model improvement.
 

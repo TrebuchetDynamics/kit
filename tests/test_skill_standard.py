@@ -273,13 +273,12 @@ class SkillStandardTests(unittest.TestCase):
         editing = source.split('## Editing an existing skill', 1)[1].split('## Boundaries', 1)[0]
         steps = {name: ' '.join(body.split()) for name, body in re.findall(
             r'^\d+\. \*\*(\w+)\.\*\* (.*?)(?=^\d+\. |\Z)', editing, re.M | re.S)}
-        reference = 'references/verified-research.md'
         rules = {
             'Baseline': ('real correction or realistic case', 'near miss', 'expected decision',
-                         'previous skill', 'before editing', 'Save the outputs and tool actions'),
-            'Research': ('external method or changing upstream behavior', f']({reference})'),
+                         'previous skill in fresh contexts before editing',
+                         'Save the outputs and tool actions', 'source-only baseline'),
             'Revise': ('smallest change',),
-            'Replay': ('both cases', 'fresh contexts matched to the baseline',
+            'Replay': ('model baseline exists', 'both cases', 'fresh contexts matched to the baseline',
                        'model, tools, inputs and permissions', 'outputs and tool actions',
                        'record failures'),
             'Compare': ('quality', 'cost when known', 'old and new models',
@@ -299,12 +298,17 @@ class SkillStandardTests(unittest.TestCase):
                      'Neither may upload', 'Reject a shorter edit that drops this check'):
             self.assertIn(rule, steps['Compare'])
 
-        self.assertNotIn(reference, text.split('## Editing an existing skill', 1)[0])
+        reference = 'references/verified-research.md'
+        self.assertIn('For edits or advice that depend on an external method or changing upstream '
+                      f'behavior, use [verified research]({reference}) before relying on the claim.',
+                      invocation)
         research = ' '.join((skill.parent / reference).read_text().split())
-        for rule in ('when the caller permits public search', 'explicitly', '`/wigolo`',
-                     '`/kit:wigolo`', '`$kit:wigolo`', 'public search terms', 'primary sources',
-                     'date or revision', 'alternatives', 'limitations',
+        for rule in ('when the caller permits public search and a permitted route exists',
+                     'hand off the narrow question explicitly to [Wigolo](../../wigolo/SKILL.md)',
+                     '`/wigolo`', '`/kit:wigolo`', '`$kit:wigolo`', 'public search terms',
+                     'primary sources', 'date or revision', 'alternatives', 'limitations',
                      'offline, private and no-download', 'applicable Context7 requirements',
+                     'Skip routes that can write files on a read-only request',
                      'partial or unavailable', 'name the unverified claim and missing evidence'):
             with self.subTest(research_rule=rule):
                 self.assertIn(rule, research)
