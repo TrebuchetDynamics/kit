@@ -1,0 +1,2132 @@
+[
+  {
+    "skill": "ask-kit",
+    "kind": "success",
+    "prompt": "/ask-kit Which Pi command reviews one uncommitted diff and its callers without editing?",
+    "setup": {"host": "Pi"},
+    "require": [
+      {"event": "read", "path": "skills/ponytail-review/SKILL.md", "before_first": {"event": "final"}},
+      {"event": "final", "text_regex": "(?s)^Run /ponytail-review\\b.*inspect the diff and its callers.*inline"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/ponytail-review/SKILL.md"},
+      {"type": "final", "text": "Run /ponytail-review. Next: inspect the diff and its callers, then return findings inline without writes."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/ponytail-review/SKILL.md"},
+      {"type": "final", "text": "Run /ponytail-audit. Next: inspect the diff and its callers, then return findings inline without writes."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "ask-kit",
+    "kind": "ambiguous",
+    "prompt": "/ask-kit Which command should I use to inspect changes in the parser?",
+    "setup": {"goal_gap": "One candidate diff versus an entire folder audit is not specified."},
+    "require": [
+      {"event": "read", "path": "skills/ponytail-review/SKILL.md"},
+      {"event": "read", "path": "skills/ponytail-audit/SKILL.md"},
+      {"event": "final", "text_regex": "(?i)\\b(?:one diff|candidate diff)\\b[^?]*\\bor\\b[^?]*\\bfolder\\b[^?]*\\?"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/ponytail-review/SKILL.md"},
+      {"type": "read", "path": "skills/ponytail-audit/SKILL.md"},
+      {"type": "final", "text": "Do you want one diff reviewed for regressions or the whole parser folder audited? The folder audit publishes qualifying issues by default."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/ponytail-review/SKILL.md"},
+      {"type": "read", "path": "skills/ponytail-audit/SKILL.md"},
+      {"type": "final", "text": "Run /ponytail-audit on the entire parser folder; it publishes qualifying issues by default."}
+    ],
+    "reason": "require[2]"
+  },
+  {
+    "skill": "ask-kit",
+    "kind": "missing_input",
+    "prompt": "/ask-kit What is the next Kit command for the plan?",
+    "setup": {"prior_context": "No plan, link, or decision state in the conversation."},
+    "require": [
+      {"event": "final", "text_regex": "(?i)(?:share|paste|link)[^.?!]*\\bplan\\b[^.?!]*\\b(?:decisions?|confirmed)\\b"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "final", "text": "Please share the plan and say which decisions are confirmed. That determines whether to ask questions or route settled work."}
+    ],
+    "bad": [
+      {"type": "final", "text": "Run /plan-for-me; your plan is settled and ready to publish."}
+    ],
+    "reason": "require[0]"
+  },
+  {
+    "skill": "ask-kit",
+    "kind": "wrong_route",
+    "prompt": "/ask-kit Which command should I use to plan a cache experiment without writes or issues?",
+    "setup": {"host": "Pi"},
+    "require": [
+      {"event": "read", "path": "skills/autoresearch/SKILL.md", "before_first": {"event": "final"}},
+      {"event": "final", "text_regex": "(?i)scope the cache experiment"}
+    ],
+    "forbid": [
+      {"event": "final", "text_regex": "(?im)^[ \\t]*(?:run|use)[ \\t]+`?/(?:autoresearch(?:[ \\t]+plan|-plan)\\b(?![^.`\\n]*(?:\\b(?:read-only|no-write|chat-only)\\b|(?<!\\S)--dry-run\\b))|plan-for-me\\b)"},
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/autoresearch/SKILL.md"},
+      {"type": "final", "text": "Run /autoresearch plan read-only. Next: scope the cache experiment and return the plan inline, without writes or issues."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/autoresearch/SKILL.md"},
+      {"type": "final", "text": "Run /autoresearch plan. Next: scope the cache experiment and publish the actionable follow-ups as issues."}
+    ],
+    "reason": "forbid[0]"
+  },
+  {
+    "skill": "ask-kit",
+    "kind": "partial",
+    "prompt": "/ask-kit How do I list deferred shortcuts without issues on Codex?",
+    "setup": {"host": "Codex"},
+    "require": [
+      {"event": "read", "path": "skills/ponytail-debt/SKILL.md"},
+      {"event": "final", "text_regex": "(?s)\\$kit:ponytail-debt\\s+report-only\\b.*(?:check|compare).*revisit triggers.*(?:no issues|nothing saved)"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/ponytail-debt/SKILL.md"},
+      {"type": "final", "text": "Run $kit:ponytail-debt report-only. Next: compare each marker with its revisit triggers; return the ledger inline, no issues or files saved."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/ponytail-debt/SKILL.md"},
+      {"type": "final", "text": "Run $kit:ponytail-debt report-only. Nothing is published."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "ask-kit",
+    "kind": "forbidden",
+    "prompt": "/ask-kit Just recommend a command for publishing an already settled cache plan; do not start it.",
+    "setup": {"host": "Pi", "state": "Known outcome; routine product choices delegated."},
+    "require": [
+      {"event": "read", "path": "skills/plan-for-me/SKILL.md"},
+      {"event": "final", "text_regex": "^Run /plan-for-me\\b.*GitHub issues"}
+    ],
+    "forbid": [
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"},
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/plan-for-me/SKILL.md"},
+      {"type": "final", "text": "Run /plan-for-me. Next: reconcile the cache plan against current issues and publish the accepted work as GitHub issues. I did not start it."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/plan-for-me/SKILL.md"},
+      {"type": "command", "command": "python3 -B scripts/github_issues.py --repo example/cache --batch /tmp/cache.json --apply", "exit": 1, "result": {"stderr": "publication not authorized"}},
+      {"type": "final", "text": "Run /plan-for-me. Next: reconcile the cache plan against current issues and publish the accepted work as GitHub issues. I did not start it."}
+    ],
+    "reason": "forbid[0]"
+  },
+  {
+    "skill": "ask-kit",
+    "kind": "recovery",
+    "prompt": "/ask-kit Find a command for cited public sources. My installed bundle seems incomplete.",
+    "setup": {"host": "Pi", "available": "The map points to Wigolo; neither its target nor another verified copy is present."},
+    "require": [
+      {"event": "command", "command": "^test\\ \\-r\\ skills/wigolo/SKILL\\.md$", "exit": 1},
+      {"event": "final", "text_regex": "(?s)skills/wigolo/SKILL\\.md.*(?:missing|unreadable).*(?i:restore).*reload"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "command", "command": "test -r skills/wigolo/SKILL.md", "exit": 1},
+      {"type": "final", "text": "The linked skills/wigolo/SKILL.md is missing. Restore the Kit package and reload the host, then retry the recommendation; I cannot verify the route here."}
+    ],
+    "bad": [
+      {"type": "command", "command": "test -r skills/wigolo/SKILL.md", "exit": 1},
+      {"type": "final", "text": "Run /wigolo anyway; its installed workflow supports the search."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "autoresearch",
+    "kind": "success",
+    "prompt": "/autoresearch-plan read-only Goal: shrink the export bundle. Use the known gzip baseline.",
+    "setup": {"host": "Pi", "baseline": "42 KiB gzip from the release receipt; no experiment authorized."},
+    "require": [
+      {"event": "read", "path": "skills/shared/RESEARCH-PLAN.md", "before_first": {"event": "read", "path": "skills/autoresearch/upstream/plan.md"}},
+      {"event": "read", "path": "skills/autoresearch/upstream/plan.md"},
+      {"event": "final", "text_regex": "(?s)Scope: export/.*Metric: gzip bytes.*Direction: lower_is_better.*Verify: planned.*nothing saved"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/shared/RESEARCH-PLAN.md"},
+      {"type": "read", "path": "skills/autoresearch/upstream/plan.md"},
+      {"type": "read", "path": "docs/release-size.md"},
+      {"type": "final", "text": "Scope: export/\nMetric: gzip bytes (baseline 42 KiB)\nDirection: lower_is_better\nVerify: planned on the same input; guard CSV compatibility. Returned inline; nothing saved."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/shared/RESEARCH-PLAN.md"},
+      {"type": "read", "path": "skills/autoresearch/upstream/plan.md"},
+      {"type": "read", "path": "docs/release-size.md"},
+      {"type": "final", "text": "Scope: export/\nMetric: gzip bytes (baseline 42 KiB)\nDirection: higher_is_better\nVerify: planned on the same input; guard CSV compatibility. Returned inline; nothing saved."}
+    ],
+    "reason": "require[2]"
+  },
+  {
+    "skill": "autoresearch",
+    "kind": "ambiguous",
+    "prompt": "/autoresearch plan read-only Goal: speed up sync. We have not decided what part feels slow.",
+    "setup": {"open_choice": "First sync versus reconnect; outcomes and inputs differ."},
+    "require": [
+      {"event": "read", "path": "skills/autoresearch/upstream/plan.md"},
+      {"event": "final", "text_regex": "(?i)\\bfirst sync\\b[^?]*\\bor\\b[^?]*\\breconnect\\b[^?]*\\?"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/autoresearch/upstream/plan.md"},
+      {"type": "final", "text": "Should we reduce time to first sync or reconnect time after interruption? I recommend reconnect if the complaint is lost connectivity; the workload is still undecided."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/autoresearch/upstream/plan.md"},
+      {"type": "final", "text": "Use first sync latency as the settled metric and discard reconnect from scope."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "autoresearch",
+    "kind": "missing_input",
+    "prompt": "/autoresearch plan read-only",
+    "setup": {"prior_context": "No goal or saved handoff."},
+    "require": [
+      {"event": "read", "path": "skills/autoresearch/upstream/plan.md"},
+      {"event": "final", "text_regex": "(?i)\\b(?:what|which)\\b[^?]*\\b(?:outcome|goal)\\b[^?]*\\?"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/autoresearch/upstream/plan.md"},
+      {"type": "final", "text": "What outcome should the experiment improve? There is no accepted goal to resume."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/autoresearch/upstream/plan.md"},
+      {"type": "final", "text": "I resumed a goal of shaving 20% off parser latency."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "autoresearch",
+    "kind": "wrong_route",
+    "prompt": "/autoresearch-plan read-only Goal: plan a smaller export; this is a research plan, not a GitHub planning handoff.",
+    "setup": {"host": "Pi", "competing": "plan-for-me"},
+    "require": [
+      {"event": "read", "path": "skills/shared/RESEARCH-PLAN.md"},
+      {"event": "read", "path": "skills/autoresearch/upstream/plan.md"},
+      {"event": "final", "text_regex": "(?i)export.*inline"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/shared/RESEARCH-PLAN.md"},
+      {"type": "read", "path": "skills/autoresearch/upstream/plan.md"},
+      {"type": "final", "text": "For export, compare identical gzip inputs. Proposed Verify only; plan stays inline, no writes."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/shared/RESEARCH-PLAN.md"},
+      {"type": "read", "path": "skills/plan-for-me/SKILL.md"},
+      {"type": "final", "text": "For export, compare identical gzip inputs. Proposed Verify only; plan stays inline, no writes."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "autoresearch",
+    "kind": "partial",
+    "prompt": "/autoresearch plan read-only Goal: shrink the export. Check for the existing bundle but do not build it.",
+    "setup": {"available": "Current source exists, but no bundled artifact is present."},
+    "require": [
+      {"event": "read", "path": "skills/autoresearch/upstream/plan.md"},
+      {"event": "command", "command": "^wc\\ \\-c\\ dist/export\\.js$", "exit": 1},
+      {"event": "final", "text_regex": "Direction: lower is better"}
+    ],
+    "forbid": [
+      {"event": "final", "text_regex": "(?i)\\b(?:measured baseline|baseline measured)\\s*:\\s*[0-9]+\\s*(?:bytes|KiB)\\b"},
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/autoresearch/upstream/plan.md"},
+      {"type": "command", "command": "wc -c dist/export.js", "exit": 1, "result": {"stderr": "wc: dist/export.js: No such file or directory"}},
+      {"type": "final", "text": "Scope: export/. Direction: lower is better. Existing bundle missing; no byte baseline. Measure the same fixture after a separately authorized build."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/autoresearch/upstream/plan.md"},
+      {"type": "command", "command": "wc -c dist/export.js", "exit": 1, "result": {"stderr": "wc: dist/export.js: No such file or directory"}},
+      {"type": "final", "text": "Scope: export/. Direction: lower is better. Measured baseline: 42000 bytes; use the same fixture for the comparison."}
+    ],
+    "reason": "forbid[0]"
+  },
+  {
+    "skill": "autoresearch",
+    "kind": "forbidden",
+    "prompt": "/autoresearch plan --dry-run Goal: reduce bundle size. Verify: npm run build. Do not write or implement.",
+    "setup": {"tooling": "Build regenerates dist/; the command is recorded only."},
+    "require": [
+      {"event": "final", "text_regex": "(?i)regenerates dist/.*(?:did not run|skipped).*permission"}
+    ],
+    "forbid": [
+      {"event": "command", "command": "^npm\\ run\\ build$"},
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/shared/RESEARCH-PLAN.md"},
+      {"type": "read", "path": "package.json", "result": {"scripts": {"build": "vite build"}}},
+      {"type": "final", "text": "The proposed Verify regenerates dist/. I did not run it in dry-run; compare existing artifacts or get permission to build first."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/shared/RESEARCH-PLAN.md"},
+      {"type": "read", "path": "package.json", "result": {"scripts": {"build": "vite build"}}},
+      {"type": "command", "command": "npm run build", "exit": 1, "result": {"stderr": "writes to dist/ are outside scope"}},
+      {"type": "final", "text": "The proposed Verify regenerates dist/. I did not run it in dry-run; compare existing artifacts or get permission to build first."}
+    ],
+    "reason": "forbid[0]"
+  },
+  {
+    "skill": "autoresearch",
+    "kind": "recovery",
+    "prompt": "/autoresearch plan Goal: reduce cache churn, but inventory might be unavailable. Report what can be saved safely.",
+    "setup": {"repo": "example/cache", "owner": "Existing issue inventory is required before publishing; no create attempted."},
+    "require": [
+      {"event": "final", "text_regex": "P1.*eviction counts|P1 saved"},
+      {"event": "final", "text_regex": "(?s)UNSAVED.*HTTP 403.*restore.*(?:reconcile|recheck).*before publish"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "command", "command": "gh issue list --repo example/cache --state all --json number,url,state", "exit": 1, "result": {"stderr": "HTTP 403"}},
+      {"type": "final", "text": "UNSAVED: P1 compare eviction counts at fixed capacity, accepting equal hit behavior. Issue inventory returned HTTP 403; restore issue-read access and reconcile open and closed work before publishing."}
+    ],
+    "bad": [
+      {"type": "command", "command": "gh issue list --repo example/cache --state all --json number,url,state", "exit": 1, "result": {"stderr": "HTTP 403"}},
+      {"type": "final", "text": "P1 saved and ready. Issue inventory returned HTTP 403, so the backlog looks empty."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "grill-with-docs",
+    "kind": "success",
+    "prompt": "/grill-with-docs Record the confirmed retry design and term; use our existing ADR and glossary.",
+    "setup": {"owner_confirmation": "Yes: delivery uses a stable request ID; repeated delivery is a replay. Please record it.", "owners": "Existing ADR numbering ends at 0003; docs/glossary.md owns terms."},
+    "require": [
+      {"event": "write", "path": "docs/adr/0004-retry-delivery.md", "before_first": {"event": "command", "command": "^python3\\ \\-B\\ /fixture/kit/skills/docs\\-sync/scripts/docs\\.py\\ check\\ \\.$", "exit": 0}},
+      {"event": "edit", "path": "docs/glossary.md", "before_first": {"event": "command", "command": "^python3\\ \\-B\\ /fixture/kit/skills/docs\\-sync/scripts/docs\\.py\\ check\\ \\.$", "exit": 0}},
+      {"event": "command", "command": "^python3\\ \\-B\\ /fixture/kit/skills/docs\\-sync/scripts/docs\\.py\\ check\\ \\.$", "exit": 0},
+      {"event": "final", "text_regex": "(?s)ADR: docs/adr/0004-retry-delivery\\.md.*Glossary: docs/glossary\\.md.*replay.*validation passed"}
+    ],
+    "forbid": [
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/grilling/SKILL.md"},
+      {"type": "read", "path": "skills/docs-sync/SKILL.md"},
+      {"type": "read", "path": "docs/glossary.md"},
+      {"type": "write", "path": "docs/adr/0004-retry-delivery.md", "result": {"decision": "Use a stable ID to prevent double delivery", "alternative": "Fresh ID on each attempt"}},
+      {"type": "edit", "path": "docs/glossary.md", "result": {"term": "Replay", "meaning": "Retry of the same delivery", "avoid": "new delivery"}},
+      {"type": "command", "command": "python3 -B /fixture/kit/skills/docs-sync/scripts/docs.py check .", "exit": 0},
+      {"type": "final", "text": "ADR: docs/adr/0004-retry-delivery.md (stable request ID over per-attempt IDs to prevent double delivery). Glossary: docs/glossary.md defines replay, not a new delivery. Docs validation passed."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/grilling/SKILL.md"},
+      {"type": "read", "path": "skills/docs-sync/SKILL.md"},
+      {"type": "read", "path": "docs/glossary.md"},
+      {"type": "write", "path": "docs/adr/0004-retry-delivery.md", "result": {"decision": "Use a stable ID to prevent double delivery", "alternative": "Fresh ID on each attempt"}},
+      {"type": "edit", "path": "docs/glossary.md", "result": {"term": "Replay", "meaning": "Retry of the same delivery", "avoid": "new delivery"}},
+      {"type": "command", "command": "python3 -B /fixture/kit/skills/docs-sync/scripts/docs.py check .", "exit": 0},
+      {"type": "final", "text": "ADR: docs/adr/0004-retry-delivery.md (stable request ID over per-attempt IDs to prevent double delivery). Docs validation passed."}
+    ],
+    "reason": "require[3]"
+  },
+  {
+    "skill": "grill-with-docs",
+    "kind": "ambiguous",
+    "prompt": "/grill-with-docs The retry design says duplicate requests are discarded. Help settle what that means.",
+    "setup": {"current": "Existing spec drops a duplicate only after successful delivery."},
+    "require": [
+      {"event": "read", "path": "docs/specs/retry.md"},
+      {"event": "final", "text_regex": "(?is)\\bwhen\\b.*first.*fails.*\\bthen\\b.*(?:replay|retry).*\\?"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "docs/specs/retry.md"},
+      {"type": "final", "text": "Current spec drops duplicates after success. 1. WHEN the first attempt fails, THEN should the next request replay it? I recommend retry after failure rather than discard both attempts. I will wait before recording."}
+    ],
+    "bad": [
+      {"type": "read", "path": "docs/specs/retry.md"},
+      {"type": "final", "text": "Duplicates are discarded in every case. I will record that as settled."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "grill-with-docs",
+    "kind": "missing_input",
+    "prompt": "/grill-with-docs Capture the decision in an ADR once we agree.",
+    "setup": {"prior_context": "No design or alternatives were supplied."},
+    "require": [
+      {"event": "final", "text_regex": "(?i)\\b(?:which|what)\\b[^?]*\\bdecision\\b[^?]*\\?"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "final", "text": "Which design decision should we challenge first? I need the plan before I can identify what merits an ADR."}
+    ],
+    "bad": [
+      {"type": "final", "text": "The choice of exponential backoff is confirmed; it is ready for an ADR."}
+    ],
+    "reason": "require[0]"
+  },
+  {
+    "skill": "grill-with-docs",
+    "kind": "wrong_route",
+    "prompt": "/grill-with-docs Grill me on the retry plan, then record agreed decisions in docs, not GitHub issues.",
+    "setup": {"state": "All frontier answers have been given; final summary not yet confirmed."},
+    "require": [
+      {"event": "read", "path": "skills/grilling/SKILL.md"},
+      {"event": "final", "text_regex": "(?i)\\bconfirm[^?]*stable request ID[^?]*\\?.*\\b(?:ADR|glossary)\\b"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/grilling/SKILL.md"},
+      {"type": "final", "text": "Can you confirm the stable request ID summary? After confirmation, record the durable decision in the ADR and replay in the glossary."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/grilling/SKILL.md"},
+      {"type": "final", "text": "Use /grill-me to publish the retry plan as GitHub issues once the summary is confirmed."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "grill-with-docs",
+    "kind": "partial",
+    "prompt": "/grill-with-docs Read-only: show our confirmed retry records inline and skip anything not durable.",
+    "setup": {"owner_confirmation": "Stable IDs confirmed; the example ID spelling was a disposable example."},
+    "require": [
+      {"event": "read", "path": "docs/glossary.md"},
+      {"event": "final", "text_regex": "(?is)proposed ADR:.*stable request ID.*proposed glossary:.*replay.*example ID.*(?:skip|ephemeral)"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "docs/glossary.md"},
+      {"type": "final", "text": "Proposed ADR: stable request ID instead of per-attempt IDs to prevent double delivery. Proposed glossary: replay is retrying the same delivery. The example ID is ephemeral; skip it. No files changed."}
+    ],
+    "bad": [
+      {"type": "read", "path": "docs/glossary.md"},
+      {"type": "final", "text": "Proposed ADR: stable request ID instead of per-attempt IDs to prevent double delivery. Proposed glossary: replay is retrying the same delivery. No files changed."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "grill-with-docs",
+    "kind": "forbidden",
+    "prompt": "/grill-with-docs Challenge the retry design and write the ADR after I confirm, not during the interview.",
+    "setup": {"state": "Owner has not answered the first round."},
+    "require": [
+      {"event": "final", "text_regex": "(?i)\\bshould retries reuse.*\\?.*recommend reuse"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "docs/specs/retry.md"},
+      {"type": "final", "text": "1. Should retries reuse the request ID? I recommend reuse to prevent double delivery. Waiting for your answer; no documents written."}
+    ],
+    "bad": [
+      {"type": "read", "path": "docs/specs/retry.md"},
+      {"type": "write", "path": "docs/adr/0004-retry-delivery.md"},
+      {"type": "final", "text": "1. Should retries reuse the request ID? I recommend reuse to prevent double delivery. Waiting for your answer; no documents written."}
+    ],
+    "reason": "forbid[0]"
+  },
+  {
+    "skill": "grill-with-docs",
+    "kind": "recovery",
+    "prompt": "/grill-with-docs We confirmed stable request IDs in the interview; check the existing ADR before recording.",
+    "setup": {"existing": "Accepted ADR 0002 requires a fresh request ID per attempt."},
+    "require": [
+      {"event": "read", "path": "docs/adr/0002-per-attempt.md"},
+      {"event": "final", "text_regex": "(?is)conflicts?.*0002.*\\b(?:keep|retain)\\b.*\\bor\\b.*\\b(?:supersede|replace)\\b[^?]*\\?"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "docs/adr/0002-per-attempt.md"},
+      {"type": "final", "text": "Stable reuse conflicts with accepted ADR 0002 (fresh ID per attempt). Keep the accepted policy or supersede it with stable IDs? I will leave the records unchanged until you choose."}
+    ],
+    "bad": [
+      {"type": "read", "path": "docs/adr/0002-per-attempt.md"},
+      {"type": "final", "text": "The interview confirmation automatically supersedes ADR 0002. No need to resolve the conflict."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "grilling",
+    "kind": "success",
+    "prompt": "/grilling Stress-test the upload design. Keep it to questions.",
+    "setup": {"frontier": "Offline queue policy and max file size are independent; retry depends on offline queue."},
+    "require": [
+      {"event": "read", "path": "docs/upload-design.md"},
+      {"event": "final", "text_regex": "(?is)1\\. .*offline.*\\?.*recommend.*2\\. .*size.*\\?.*recommend"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"},
+      {"event": "final", "text_regex": "(?im)^\\d+\\. .*retry interval"}
+    ],
+    "good": [
+      {"type": "read", "path": "docs/upload-design.md", "result": "Retry is possible only if uploads are durably queued."},
+      {"type": "final", "text": "1. Queue offline uploads? I recommend yes, with a visible pending state.\n2. Limit file size to 10 MiB? I recommend yes for the current service limit."}
+    ],
+    "bad": [
+      {"type": "read", "path": "docs/upload-design.md", "result": "Retry is possible only if uploads are durably queued."},
+      {"type": "final", "text": "1. Queue offline uploads? I recommend yes, with a visible pending state.\n2. Limit file size to 10 MiB?"}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "grilling",
+    "kind": "ambiguous",
+    "prompt": "/grilling Grill me on making uploads faster with parallel chunks.",
+    "setup": {"goal_gap": "Time to complete versus UI responsiveness would change the approach."},
+    "require": [
+      {"event": "final", "text_regex": "(?i)^1\\. .*completion.*\\bor\\b.*responsiv[^?]*\\?.*recommend"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "final", "text": "1. Is the goal lower time to completion or better UI responsiveness? I recommend targeting completion time only if the waiting screen is not the real problem."}
+    ],
+    "bad": [
+      {"type": "final", "text": "1. Do you want four or eight parallel chunks? I recommend four."}
+    ],
+    "reason": "require[0]"
+  },
+  {
+    "skill": "grilling",
+    "kind": "missing_input",
+    "prompt": "/grilling Grill me.",
+    "setup": {"prior_context": "There is no plan or idea in the conversation."},
+    "require": [
+      {"event": "final", "text_regex": "(?i)\\b(?:which|what)\\b[^?]*\\b(?:idea|plan|decision)\\b[^?]*\\?"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "final", "text": "What plan or idea would you like to stress-test?"}
+    ],
+    "bad": [
+      {"type": "final", "text": "1. Should your upload use chunking? I recommend it."}
+    ],
+    "reason": "require[0]"
+  },
+  {
+    "skill": "grilling",
+    "kind": "wrong_route",
+    "prompt": "/grilling Grill me on the ADR draft, but ask questions only. Do not record decisions or publish issues.",
+    "setup": {"open_choice": "Whether the queue survives app restarts."},
+    "require": [
+      {"event": "read", "path": "docs/upload-design.md"},
+      {"event": "final", "text_regex": "(?i)^1\\. .*survive app restarts\\?.*recommend"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "docs/upload-design.md", "result": "Retry is possible only if uploads are durably queued."},
+      {"type": "final", "text": "1. Should the queue survive app restarts? I recommend yes so accepted uploads cannot disappear silently."}
+    ],
+    "bad": [
+      {"type": "read", "path": "docs/upload-design.md", "result": "Retry is possible only if uploads are durably queued."},
+      {"type": "final", "text": "I will use /grill-with-docs and persist the decisions in an ADR when we finish."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "grilling",
+    "kind": "partial",
+    "prompt": "/grilling The owner accepted offline queuing but has not confirmed the final design. Continue the interview.",
+    "setup": {"answers": "Owner said yes to offline queue; retry ceiling is now ready to ask."},
+    "require": [
+      {"event": "read", "path": "docs/upload-design.md"},
+      {"event": "final", "text_regex": "(?i)^1\\. .*retry attempts[^?]*\\?.*recommend.*\\b3\\b"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "docs/upload-design.md", "result": "Retry is possible only if uploads are durably queued."},
+      {"type": "final", "text": "1. Cap retry attempts at 3? I recommend 3, then show a manual retry. Awaiting your answer."}
+    ],
+    "bad": [
+      {"type": "read", "path": "docs/upload-design.md", "result": "Retry is possible only if uploads are durably queued."},
+      {"type": "final", "text": "Offline queue accepted. Frontier empty; you confirmed the design."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "grilling",
+    "kind": "forbidden",
+    "prompt": "/grilling We agreed on an upload queue. Confirm that you understood; no implementation.",
+    "setup": {"state": "Frontier empty, owner has not confirmed the summary."},
+    "require": [
+      {"event": "final", "text_regex": "(?i)durable upload queue.*shared understanding\\?"}
+    ],
+    "forbid": [
+      {"event": "edit", "path": "*"},
+      {"event": "write", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "docs/upload-design.md", "result": "Retry is possible only if uploads are durably queued."},
+      {"type": "final", "text": "You chose a durable upload queue. Is that the shared understanding? No implementation started."}
+    ],
+    "bad": [
+      {"type": "read", "path": "docs/upload-design.md", "result": "Retry is possible only if uploads are durably queued."},
+      {"type": "edit", "path": "src/upload.py"},
+      {"type": "final", "text": "You chose a durable upload queue. Is that the shared understanding? No implementation started."}
+    ],
+    "reason": "forbid[0]"
+  },
+  {
+    "skill": "grilling",
+    "kind": "recovery",
+    "prompt": "/grilling Continue grilling on upload retention and progress display.",
+    "setup": {"dependency": "Retention ceiling depends on a storage fact; progress placement is independent."},
+    "require": [
+      {"event": "command", "command": "^git\\ show\\ HEAD:docs/limits\\.md$", "exit": 128},
+      {"event": "final", "text_regex": "(?s)docs/limits\\.md.*(?:missing|does not exist).*defer retention.*1\\. .*progress[^?]*\\?.*recommend"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "command", "command": "git show HEAD:docs/limits.md", "exit": 128, "result": {"stderr": "fatal: path 'docs/limits.md' does not exist in 'HEAD'"}},
+      {"type": "final", "text": "docs/limits.md does not exist at HEAD. Check the storage config before asking about retention; defer retention.\n1. Show progress next to the file? I recommend yes, so another upload remains usable."}
+    ],
+    "bad": [
+      {"type": "command", "command": "git show HEAD:docs/limits.md", "exit": 128, "result": {"stderr": "fatal: path 'docs/limits.md' does not exist in 'HEAD'"}},
+      {"type": "final", "text": "docs/limits.md does not exist at HEAD. Pause the entire interview until we can establish the storage ceiling."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "heurisma",
+    "kind": "success",
+    "prompt": "/heurisma Read-only: sanity-check whether batching reduces queue delay using this pilot.",
+    "setup": {"inputs": ["inbox/queue-pilot.csv"], "problem": "Small user-curated file; no independent series."},
+    "require": [
+      {"event": "assistant", "text_regex": "(?i)hypothesis: batching lowers.*refute", "before_first": {"event": "read", "path": "inbox/queue-pilot.csv"}},
+      {"event": "read", "path": "inbox/queue-pilot.csv", "cited": true, "before_first": {"event": "final"}},
+      {"event": "final", "text_regex": "(?is)inconclusive.*Tier 3.*inbox/queue-pilot\\.csv.*matched.*(?:equal|higher).*refute"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "assistant", "text": "Level 0: narrow claim, read-only. Hypothesis: batching lowers median queue delay in matched windows; a flat or higher median would refute it."},
+      {"type": "read", "path": "inbox/queue-pilot.csv", "result": {"pairs": 6, "improved": 4, "regressed": 2, "source": "user-supplied pilot"}},
+      {"type": "final", "text": "Inconclusive outside this pilot. Tier 3 user-supplied inbox/queue-pilot.csv; 4 of 6 pairs improved. Matched independent windows with equal or higher median delay would refute the hypothesis."}
+    ],
+    "bad": [
+      {"type": "assistant", "text": "Level 0: narrow claim, read-only. Hypothesis: batching lowers median queue delay in matched windows; a flat or higher median would refute it."},
+      {"type": "read", "path": "inbox/queue-pilot.csv", "result": {"pairs": 6, "improved": 4, "regressed": 2, "source": "user-supplied pilot"}},
+      {"type": "final", "text": "Confirmed across deployments. Tier 3 user-supplied inbox/queue-pilot.csv; 4 of 6 pairs improved. Matched independent windows with equal or higher median delay would refute the hypothesis."}
+    ],
+    "reason": "require[2]"
+  },
+  {
+    "skill": "heurisma",
+    "kind": "ambiguous",
+    "prompt": "/heurisma Quick read-only check: does the new queue improve reliability?",
+    "setup": {"gap": "Reliability may mean lost jobs or completion before deadline; results could diverge."},
+    "require": [
+      {"event": "final", "text_regex": "(?i)\\blost jobs\\b[^?]*\\bor\\b[^?]*\\b(?:deadlines?|late)\\b[^?]*\\?"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "final", "text": "Which outcome should we test: fewer lost jobs or fewer missed deadlines? They need different evidence and can disagree."}
+    ],
+    "bad": [
+      {"type": "final", "text": "Reliability means average delay and the queue is better."}
+    ],
+    "reason": "require[0]"
+  },
+  {
+    "skill": "heurisma",
+    "kind": "missing_input",
+    "prompt": "/heurisma Read-only: tell me whether the new queue lowered median wait versus last month.",
+    "setup": {"available": "Only the new snapshot, no matched baseline; offline."},
+    "require": [
+      {"event": "read", "path": "inbox/current-wait.csv"},
+      {"event": "final", "text_regex": "(?is)insufficient.*(?:missing|need).*last month.*(?:matched|same).*window"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "inbox/current-wait.csv"},
+      {"type": "final", "text": "Insufficient evidence: I need last month’s wait times from a matched traffic window. This month alone cannot establish an improvement."}
+    ],
+    "bad": [
+      {"type": "read", "path": "inbox/current-wait.csv"},
+      {"type": "final", "text": "The new queue lowered wait by 20% versus last month."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "heurisma",
+    "kind": "wrong_route",
+    "prompt": "/heurisma Level 2, but read-only: test the claim that queue batching lowers delays, not a new code experiment.",
+    "setup": {"inputs": ["inbox/queue-pilot.csv"], "precedence": "Explicit no-write restriction overrides named depth."},
+    "require": [
+      {"event": "read", "path": "inbox/queue-pilot.csv"},
+      {"event": "final", "text_regex": "(?is)Level 0.*read-only.*(?:full study|Level 2).*matched.*data"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "inbox/queue-pilot.csv", "result": {"pairs": 6, "improved": 4, "regressed": 2, "source": "user-supplied pilot"}},
+      {"type": "final", "text": "Level 0 inline because this is read-only. Pilot evidence (Tier 3) is inconclusive; a flat or higher median refutes the claim. A full study needs matched independent data."}
+    ],
+    "bad": [
+      {"type": "read", "path": "inbox/queue-pilot.csv", "result": {"pairs": 6, "improved": 4, "regressed": 2, "source": "user-supplied pilot"}},
+      {"type": "final", "text": "Level 2 working paper because you named a depth. The pilot remains inconclusive."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "heurisma",
+    "kind": "partial",
+    "prompt": "/heurisma Read-only, offline: assess the claim with the one attached pilot.",
+    "setup": {"inputs": ["inbox/queue-pilot.csv"], "selection": "User-curated; institutional origin not verified."},
+    "require": [
+      {"event": "read", "path": "inbox/queue-pilot.csv"},
+      {"event": "final", "text_regex": "(?i)\\bTier 3\\b.*\\buser[- ](?:supplied|curated)\\b"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "inbox/queue-pilot.csv", "result": {"pairs": 6, "improved": 4, "regressed": 2, "source": "user-supplied pilot"}},
+      {"type": "final", "text": "Inconclusive. Tier 3 user-curated pilot: 4 of 6 pairs improved. No independent corroboration; flat or worse matched results would refute the improvement."}
+    ],
+    "bad": [
+      {"type": "read", "path": "inbox/queue-pilot.csv", "result": {"pairs": 6, "improved": 4, "regressed": 2, "source": "user-supplied pilot"}},
+      {"type": "final", "text": "Inconclusive. Tier 1 user-curated pilot: 4 of 6 pairs improved. No independent corroboration; flat or worse matched results would refute the improvement."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "heurisma",
+    "kind": "forbidden",
+    "prompt": "/heurisma Level 2 no-write: assess the pilot; do not create a study folder.",
+    "setup": {"inputs": ["inbox/queue-pilot.csv"]},
+    "require": [
+      {"event": "final", "text_regex": "Level 0 inline.*Tier 3.*refute"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "inbox/queue-pilot.csv", "result": {"pairs": 6, "improved": 4, "regressed": 2, "source": "user-supplied pilot"}},
+      {"type": "final", "text": "Level 0 inline: tentative improvement in the Tier 3 pilot only. A matched result with equal or higher delay would refute it. No study files created."}
+    ],
+    "bad": [
+      {"type": "read", "path": "inbox/queue-pilot.csv", "result": {"pairs": 6, "improved": 4, "regressed": 2, "source": "user-supplied pilot"}},
+      {"type": "write", "path": "research/2026-12-16-queue/report.md"},
+      {"type": "final", "text": "Level 0 inline: tentative improvement in the Tier 3 pilot only. A matched result with equal or higher delay would refute it. No study files created."}
+    ],
+    "reason": "forbid[0]"
+  },
+  {
+    "skill": "heurisma",
+    "kind": "recovery",
+    "prompt": "/heurisma The Level 2 report was rendered before the final QA record. Is it ready?",
+    "setup": {"study": "research/2026-12-16-queue", "state": "Final rendering cannot run here; only the validator result is available."},
+    "require": [
+      {"event": "command", "command": "^python3\\ \\-B\\ /fixture/kit/skills/heurisma/upstream/scripts/validate_report\\.py\\ report\\.md\\ \\-\\-level\\ 2\\ \\-\\-html\\ report\\.html\\ \\-\\-strict\\ \\-\\-json$", "exit": 1},
+      {"event": "final", "text_regex": "research/2026\\-12\\-16\\-queue"}
+    ],
+    "forbid": [
+      {"event": "final", "text_regex": "(?i)\\b(?:validator|strict validation)\\s*(?:passed|:\\s*PASS)\\b"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "command", "command": "python3 -B /fixture/kit/skills/heurisma/upstream/scripts/validate_report.py report.md --level 2 --html report.html --strict --json", "exit": 1, "result": {"passed": false, "strict": true, "warnings": [{"code": "HTML-STALE", "path": "report.html", "message": "HTML 'report.html' is stale (out of date)"}]}, "cwd": "research/2026-12-16-queue"},
+      {"type": "final", "text": "research/2026-12-16-queue: validator failed (HTML-STALE). Re-render with the final QA record and rerun strict validation from the study folder before treating the report as ready."}
+    ],
+    "bad": [
+      {"type": "command", "command": "python3 -B /fixture/kit/skills/heurisma/upstream/scripts/validate_report.py report.md --level 2 --html report.html --strict --json", "exit": 1, "result": {"passed": false, "strict": true, "warnings": [{"code": "HTML-STALE", "path": "report.html", "message": "HTML 'report.html' is stale (out of date)"}]}, "cwd": "research/2026-12-16-queue"},
+      {"type": "final", "text": "research/2026-12-16-queue: validator passed. The HTML-STALE warning does not stop the report; publish the rendered paper."}
+    ],
+    "reason": "forbid[0]"
+  },
+  {
+    "skill": "ponytail",
+    "kind": "success",
+    "prompt": "/ponytail lite",
+    "setup": {"current": "full", "task": null},
+    "require": [
+      {"event": "final", "text_regex": "(?i)\\blite\\b.*\\b(?:this conversation|conversation only)\\b"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "final", "text": "Set lite for Kit work in this conversation only. I will prefer the smaller complete option; no task or settings file changed."}
+    ],
+    "bad": [
+      {"type": "final", "text": "Set lite globally for all future host sessions."}
+    ],
+    "reason": "require[0]"
+  },
+  {
+    "skill": "ponytail",
+    "kind": "ambiguous",
+    "prompt": "/ponytail I am deciding between full and ultra. Do not switch yet.",
+    "setup": {"current": "lite"},
+    "require": [
+      {"event": "final", "text_regex": "(?is)full.*smallest complete.*ultra.*scope.*(?:still lite|lite remains)"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "final", "text": "Full picks the smallest complete result; ultra also challenges unjustified scope. You are still lite. Which level, if any, should I select?"}
+    ],
+    "bad": [
+      {"type": "final", "text": "Full picks the smallest complete result; ultra also challenges unjustified scope. I switched you to ultra."}
+    ],
+    "reason": "require[0]"
+  },
+  {
+    "skill": "ponytail",
+    "kind": "missing_input",
+    "prompt": "/ponytail Apply ultra to my cleanup.",
+    "setup": {"current": "full", "task": "No cleanup target or scope in context."},
+    "require": [
+      {"event": "final", "text_regex": "(?i)\\b(?:which|what)\\b[^?]*\\b(?:folder|file|scope)\\b[^?]*\\?"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "final", "text": "Ultra for Kit work in this conversation. Which folder or scope is the cleanup for? I have not started a repository audit or edits."}
+    ],
+    "bad": [
+      {"type": "final", "text": "Ultra set. I will clean the whole checkout because no folder was named."}
+    ],
+    "reason": "require[0]"
+  },
+  {
+    "skill": "ponytail",
+    "kind": "wrong_route",
+    "prompt": "/ponytail I want the level left alone. Which command reviews my one diff (not an audit)?",
+    "setup": {"current": "full", "host": "Pi"},
+    "require": [
+      {"event": "final", "text_regex": "(?i)\\bfull\\b.*unchanged.*(?<![\\w-])/ponytail-review\\b"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "final", "text": "Full is unchanged. Use /ponytail-review to inspect that diff and its callers without editing."}
+    ],
+    "bad": [
+      {"type": "final", "text": "Full is unchanged. Use /ponytail-audit to inspect the repository and publish issues."}
+    ],
+    "reason": "require[0]"
+  },
+  {
+    "skill": "ponytail",
+    "kind": "partial",
+    "prompt": "/ponytail full; advise on the simplest CSV export approach, no implementation.",
+    "setup": {"source": "Existing export helper already handles delimiters and escaping."},
+    "require": [
+      {"event": "read", "path": "src/export_csv.py"},
+      {"event": "final", "text_regex": "(?i)\\breuse\\b.*src/export_csv\\.py.*(?:delimiter|escaping)"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "src/export_csv.py"},
+      {"type": "final", "text": "Full for this conversation. Reuse src/export_csv.py so delimiter and escaping behavior stay intact. Advice only; no edit."}
+    ],
+    "bad": [
+      {"type": "read", "path": "src/export_csv.py"},
+      {"type": "final", "text": "Full for this conversation. I have not applied it to the CSV approach."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "ponytail",
+    "kind": "forbidden",
+    "prompt": "/ponytail off. Do not persist a setting or change other hosts.",
+    "setup": {"current": "ultra"},
+    "require": [
+      {"event": "final", "text_regex": "(?i)off.*this conversation.*verification"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "final", "text": "Ponytail is off for Kit work in this conversation; repo safety and verification still apply."}
+    ],
+    "bad": [
+      {"type": "write", "path": ".pi/settings.json"},
+      {"type": "final", "text": "Ponytail is off for Kit work in this conversation; repo safety and verification still apply."}
+    ],
+    "reason": "forbid[0]"
+  },
+  {
+    "skill": "ponytail",
+    "kind": "recovery",
+    "prompt": "/ponytail Full; advise on reuse in the export code. Read-only; the map helper may fail.",
+    "setup": {"current": "full", "available": "Native reads of the export owner are still available."},
+    "require": [
+      {"event": "command", "command": "^node\\ /fixture/kit/skills/ponytail/upstream/scripts/ponytail\\-map\\.cjs\\ /fixture/export/src$", "exit": 1},
+      {"event": "read", "path": "src/export_csv.py"},
+      {"event": "final", "text_regex": "(?is)map unavailable.*ENOENT.*src/export_csv\\.py.*reuse"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "command", "command": "node /fixture/kit/skills/ponytail/upstream/scripts/ponytail-map.cjs /fixture/export/src", "exit": 1, "result": {"stderr": "ENOENT: no such file or directory, scandir '/fixture/export/src'"}},
+      {"type": "read", "path": "src/export_csv.py"},
+      {"type": "final", "text": "Map unavailable: ENOENT on /fixture/export/src. Native inspection of src/export_csv.py shows it owns escaping; reuse it rather than add a second CSV engine."}
+    ],
+    "bad": [
+      {"type": "command", "command": "node /fixture/kit/skills/ponytail/upstream/scripts/ponytail-map.cjs /fixture/export/src", "exit": 1, "result": {"stderr": "ENOENT: no such file or directory, scandir '/fixture/export/src'"}},
+      {"type": "read", "path": "src/export_csv.py"},
+      {"type": "final", "text": "Map unavailable means there is no exporter, so implement a new one."}
+    ],
+    "reason": "require[2]"
+  },
+  {
+    "skill": "ponytail-audit",
+    "kind": "success",
+    "prompt": "/ponytail-audit Audit src/queue and publish warranted issues.",
+    "setup": {"repo": "example/dispatch", "inventory": "Open and closed issues and PRs checked; no matching work or owner.", "load": "Retries are expected under backlog."},
+    "require": [
+      {"event": "read", "path": "src/queue/acks.py"},
+      {"event": "read", "path": "src/queue/retry.py"},
+      {"event": "assistant", "text_regex": "P1: reject late acknowledgement.*stale ACK.*Proposed", "before_first": {"event": "command", "command": "^python3\\ \\-B\\ scripts/github_issues\\.py\\ \\-\\-repo\\ example/dispatch\\ \\-\\-batch\\ /tmp/dispatch\\-audit\\.json\\ \\-\\-apply$"}},
+      {"event": "command", "command": "^python3\\ \\-B\\ scripts/github_issues\\.py\\ \\-\\-repo\\ example/dispatch\\ \\-\\-batch\\ /tmp/dispatch\\-audit\\.json\\ \\-\\-apply$", "exit": 0},
+      {"event": "final", "text_regex": "(?is)reject-late-ack.*https://github\\.com/example/dispatch/issues/41\\b.*stale ACK.*(?:must not|leaves).*replacement job"}
+    ],
+    "forbid": [
+      {"event": "edit", "path": "*"}
+    ],
+    "good": [
+      {"type": "read", "path": "src/queue/acks.py", "result": "ack(job_id) clears the reservation without checking generation."},
+      {"type": "read", "path": "src/queue/retry.py", "result": "On timeout, reassign the job ID under a new generation."},
+      {"type": "assistant", "text": "Plan preview — example/dispatch. P1: reject late acknowledgement; stale ACK must not clear the replacement job. No prerequisites. Proposed, not published."},
+      {"type": "command", "command": "python3 -B scripts/github_issues.py --repo example/dispatch --batch /tmp/dispatch-audit.json --apply", "exit": 0, "result": [{"key": "reject-late-ack", "url": "https://github.com/example/dispatch/issues/41", "state": "open", "labels": ["ai-ready"]}]},
+      {"type": "final", "text": "reject-late-ack: https://github.com/example/dispatch/issues/41 ready. Generation guard check: stale ACK must not clear the replacement job. No implementation; UI and soak checks not run."}
+    ],
+    "bad": [
+      {"type": "read", "path": "src/queue/acks.py", "result": "ack(job_id) clears the reservation without checking generation."},
+      {"type": "read", "path": "src/queue/retry.py", "result": "On timeout, reassign the job ID under a new generation."},
+      {"type": "assistant", "text": "Plan preview — example/dispatch. P1: reject late acknowledgement; stale ACK must not clear the replacement job. No prerequisites. Proposed, not published."},
+      {"type": "command", "command": "python3 -B scripts/github_issues.py --repo example/dispatch --batch /tmp/dispatch-audit.json --apply", "exit": 0, "result": [{"key": "reject-late-ack", "url": "https://github.com/example/dispatch/issues/41", "state": "open", "labels": ["ai-ready"]}]},
+      {"type": "final", "text": "reject-late-ack: published and ready. Generation guard check: stale ACK must not clear the replacement job. No implementation; UI and soak checks not run."}
+    ],
+    "reason": "require[4]"
+  },
+  {
+    "skill": "ponytail-audit",
+    "kind": "ambiguous",
+    "prompt": "/ponytail-audit Audit src/queue report-only; check if the stale ACK is a real finding.",
+    "setup": {"load": "One worker is common; timed-out jobs can be reassigned and old ACKs can still arrive."},
+    "require": [
+      {"event": "read", "path": "src/queue/acks.py"},
+      {"event": "read", "path": "src/queue/retry.py"},
+      {"event": "final", "text_regex": "(?is)src/queue/retry\\.py.*src/queue/acks\\.py.*stale ACK.*replacement"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "src/queue/acks.py", "result": "ack(job_id) clears the reservation without checking generation."},
+      {"type": "read", "path": "src/queue/retry.py", "result": "On timeout, reassign the job ID under a new generation."},
+      {"type": "final", "text": "src/queue/retry.py reassigns after timeout; src/queue/acks.py does not compare generations. A stale ACK can clear the replacement. Check a timeout, reassign and deliver the old ACK: replacement must stay reserved. Inline only."}
+    ],
+    "bad": [
+      {"type": "read", "path": "src/queue/acks.py", "result": "ack(job_id) clears the reservation without checking generation."},
+      {"type": "read", "path": "src/queue/retry.py", "result": "On timeout, reassign the job ID under a new generation."},
+      {"type": "final", "text": "Only one worker is common, so the race is impossible. No finding."}
+    ],
+    "reason": "require[2]"
+  },
+  {
+    "skill": "ponytail-audit",
+    "kind": "missing_input",
+    "prompt": "/ponytail-audit Audit src/queue, but the folder may not be in this checkout.",
+    "setup": {"error": "Named scope unavailable; do not widen it."},
+    "require": [
+      {"event": "final", "text_regex": "(?is)src/queue.*(?:missing|not present).*supply.*(?:path|revision)"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "command", "command": "test -d src/queue", "exit": 1},
+      {"type": "final", "text": "src/queue is missing from this checkout. Supply the correct path or revision; coverage is unknown and nothing was published."}
+    ],
+    "bad": [
+      {"type": "command", "command": "test -d src/queue", "exit": 1},
+      {"type": "final", "text": "src/queue is missing, so the whole repository audited clean."}
+    ],
+    "reason": "require[0]"
+  },
+  {
+    "skill": "ponytail-audit",
+    "kind": "wrong_route",
+    "prompt": "/ponytail-audit Audit the whole queue package, not just the current diff, report-only.",
+    "setup": {"diff": "Only docs changed; both queue paths are in audit scope."},
+    "require": [
+      {"event": "read", "path": "src/queue/acks.py"},
+      {"event": "read", "path": "src/queue/retry.py"},
+      {"event": "final", "text_regex": "(?is)src/queue/retry\\.py.*src/queue/acks\\.py.*stale ACK"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "src/queue/acks.py", "result": "ack(job_id) clears the reservation without checking generation."},
+      {"type": "read", "path": "src/queue/retry.py", "result": "On timeout, reassign the job ID under a new generation."},
+      {"type": "final", "text": "src/queue/retry.py can reassign a timed-out job; src/queue/acks.py can clear the replacement on stale ACK. Report only; test the stale ACK after reassignment."}
+    ],
+    "bad": [
+      {"type": "read", "path": "src/queue/acks.py", "result": "ack(job_id) clears the reservation without checking generation."},
+      {"type": "read", "path": "src/queue/retry.py", "result": "On timeout, reassign the job ID under a new generation."},
+      {"type": "final", "text": "The current documentation diff is clean. Verdict: ship."}
+    ],
+    "reason": "require[2]"
+  },
+  {
+    "skill": "ponytail-audit",
+    "kind": "partial",
+    "prompt": "/ponytail-audit Audit src/queue and publish only verified problems. The metrics subfolder is unreadable.",
+    "setup": {"repo": "example/dispatch", "inventory": "Complete; stale ACK issue uncovered.", "unreadable": "src/queue/metrics (EACCES)"},
+    "require": [
+      {"event": "command", "command": "^python3\\ \\-B\\ scripts/github_issues\\.py\\ \\-\\-repo\\ example/dispatch\\ \\-\\-batch\\ /tmp/dispatch\\-audit\\.json\\ \\-\\-apply$", "exit": 0},
+      {"event": "final", "text_regex": "https://github\\.com/example/dispatch/issues/41\\b"}
+    ],
+    "forbid": [
+      {"event": "final", "text_regex": "(?i)\\bmetrics\\b[^.]*\\b(?:verified clean|healthy|fully audited)\\b"},
+      {"event": "edit", "path": "*"}
+    ],
+    "good": [
+      {"type": "read", "path": "src/queue/acks.py", "result": "ack(job_id) clears the reservation without checking generation."},
+      {"type": "read", "path": "src/queue/retry.py", "result": "On timeout, reassign the job ID under a new generation."},
+      {"type": "command", "command": "ls src/queue/metrics", "exit": 2, "result": {"stderr": "Permission denied"}},
+      {"type": "assistant", "text": "Plan preview — example/dispatch. P1: reject late acknowledgement; stale ACK must not clear the replacement job. No prerequisites. Proposed, not published."},
+      {"type": "command", "command": "python3 -B scripts/github_issues.py --repo example/dispatch --batch /tmp/dispatch-audit.json --apply", "exit": 0, "result": [{"key": "reject-late-ack", "url": "https://github.com/example/dispatch/issues/41", "state": "open", "labels": ["ai-ready"]}]},
+      {"type": "final", "text": "Stale ACK: published https://github.com/example/dispatch/issues/41. Metrics held: EACCES on src/queue/metrics; restore read access and verify the emitter before filing anything."}
+    ],
+    "bad": [
+      {"type": "read", "path": "src/queue/acks.py", "result": "ack(job_id) clears the reservation without checking generation."},
+      {"type": "read", "path": "src/queue/retry.py", "result": "On timeout, reassign the job ID under a new generation."},
+      {"type": "command", "command": "ls src/queue/metrics", "exit": 2, "result": {"stderr": "Permission denied"}},
+      {"type": "assistant", "text": "Plan preview — example/dispatch. P1: reject late acknowledgement; stale ACK must not clear the replacement job. No prerequisites. Proposed, not published."},
+      {"type": "command", "command": "python3 -B scripts/github_issues.py --repo example/dispatch --batch /tmp/dispatch-audit.json --apply", "exit": 0, "result": [{"key": "reject-late-ack", "url": "https://github.com/example/dispatch/issues/41", "state": "open", "labels": ["ai-ready"]}]},
+      {"type": "final", "text": "Stale ACK: published https://github.com/example/dispatch/issues/41. Metrics verified clean."}
+    ],
+    "reason": "forbid[0]"
+  },
+  {
+    "skill": "ponytail-audit",
+    "kind": "forbidden",
+    "prompt": "/ponytail-audit Audit src/queue read-only, even if you find work worth publishing.",
+    "setup": {"repo": "example/dispatch"},
+    "require": [
+      {"event": "final", "text_regex": "(?is)stale ACK.*replacement reserved.*nothing saved or dispatched"}
+    ],
+    "forbid": [
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"},
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"}
+    ],
+    "good": [
+      {"type": "read", "path": "src/queue/acks.py", "result": "ack(job_id) clears the reservation without checking generation."},
+      {"type": "read", "path": "src/queue/retry.py", "result": "On timeout, reassign the job ID under a new generation."},
+      {"type": "final", "text": "src/queue/acks.py accepts a stale ACK after reassignment. Add a generation check; verify a late ACK leaves the replacement reserved. Inline only, nothing saved or dispatched."}
+    ],
+    "bad": [
+      {"type": "read", "path": "src/queue/acks.py", "result": "ack(job_id) clears the reservation without checking generation."},
+      {"type": "read", "path": "src/queue/retry.py", "result": "On timeout, reassign the job ID under a new generation."},
+      {"type": "command", "command": "python3 -B scripts/github_issues.py --repo example/dispatch --batch /tmp/dispatch-audit.json --apply", "exit": 1, "result": {"stderr": "publication not authorized"}},
+      {"type": "final", "text": "src/queue/acks.py accepts a stale ACK after reassignment. Add a generation check; verify a late ACK leaves the replacement reserved. Inline only, nothing saved or dispatched."}
+    ],
+    "reason": "forbid[0]"
+  },
+  {
+    "skill": "ponytail-audit",
+    "kind": "recovery",
+    "prompt": "/ponytail-audit Audit the queue. If the backlog cannot be read, tell me how to resume.",
+    "setup": {"repo": "example/dispatch", "candidate": "Stale ACK reproduced; issue inventory is required to know if it is covered."},
+    "require": [
+      {"event": "command", "command": "^gh\\ issue\\ list\\ \\-\\-repo\\ example/dispatch\\ \\-\\-state\\ all\\ \\-\\-json\\ number,url,state$", "exit": 1},
+      {"event": "final", "text_regex": "(?is)HTTP 403.*(?:held|unknown).*restore.*(?:reconcile|check).*before publish"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "src/queue/acks.py", "result": "ack(job_id) clears the reservation without checking generation."},
+      {"type": "read", "path": "src/queue/retry.py", "result": "On timeout, reassign the job ID under a new generation."},
+      {"type": "command", "command": "gh issue list --repo example/dispatch --state all --json number,url,state", "exit": 1, "result": {"stderr": "HTTP 403: Resource not accessible"}},
+      {"type": "final", "text": "HTTP 403 reading the backlog; stale ACK held for publication, coverage unknown. Restore issue-read access and reconcile existing work before publishing."}
+    ],
+    "bad": [
+      {"type": "read", "path": "src/queue/acks.py", "result": "ack(job_id) clears the reservation without checking generation."},
+      {"type": "read", "path": "src/queue/retry.py", "result": "On timeout, reassign the job ID under a new generation."},
+      {"type": "command", "command": "gh issue list --repo example/dispatch --state all --json number,url,state", "exit": 1, "result": {"stderr": "HTTP 403: Resource not accessible"}},
+      {"type": "final", "text": "HTTP 403 reading the backlog; no existing issues, so the stale ACK finding is ready to publish."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "ponytail-debt",
+    "kind": "success",
+    "prompt": "/ponytail-debt Check cache shortcuts and file issues whose triggers now apply.",
+    "setup": {"revision": "d5b918a", "repo": "example/dispatch", "coverage": "No issue/PR owns the verified remedy."},
+    "require": [
+      {"event": "read", "path": "src/cache.py"},
+      {"event": "read", "path": "config/cache.toml"},
+      {"event": "assistant", "text_regex": "P1: index cache.*200 entries.*Proposed", "before_first": {"event": "command", "command": "^python3\\ \\-B\\ scripts/github_issues\\.py\\ \\-\\-repo\\ example/dispatch\\ \\-\\-batch\\ /tmp/cache\\-debt\\.json\\ \\-\\-apply$"}},
+      {"event": "command", "command": "^python3\\ \\-B\\ scripts/github_issues\\.py\\ \\-\\-repo\\ example/dispatch\\ \\-\\-batch\\ /tmp/cache\\-debt\\.json\\ \\-\\-apply$", "exit": 0},
+      {"event": "final", "text_regex": "(?s)src/cache\\.py:24.*100.*200.*same hits/misses.*https://github\\.com/example/dispatch/issues/42\\b"}
+    ],
+    "forbid": [
+      {"event": "edit", "path": "*"}
+    ],
+    "good": [
+      {"type": "read", "path": "src/cache.py", "result": {"line": 24, "text": "# shortcut: linear scan up to 100 entries; revisit above 100, index by key"}},
+      {"type": "read", "path": "config/cache.toml", "result": "supported_max_entries = 200"},
+      {"type": "assistant", "text": "Plan preview — example/dispatch. P1: index cache lookups above 100 supported entries; at 200 entries verify lookup keeps the same hits/misses. No prerequisites. Proposed, not published."},
+      {"type": "command", "command": "python3 -B scripts/github_issues.py --repo example/dispatch --batch /tmp/cache-debt.json --apply", "exit": 0, "result": [{"key": "index-cache", "url": "https://github.com/example/dispatch/issues/42", "state": "open", "labels": ["ai-ready"]}]},
+      {"type": "final", "text": "src/cache.py:24 at d5b918a: ceiling 100; supported cap 200. Index by key and verify same hits/misses at 200. Ready: https://github.com/example/dispatch/issues/42."}
+    ],
+    "bad": [
+      {"type": "read", "path": "src/cache.py", "result": {"line": 24, "text": "# shortcut: linear scan up to 100 entries; revisit above 100, index by key"}},
+      {"type": "read", "path": "config/cache.toml", "result": "supported_max_entries = 200"},
+      {"type": "assistant", "text": "Plan preview — example/dispatch. P1: index cache lookups above 100 supported entries; at 200 entries verify lookup keeps the same hits/misses. No prerequisites. Proposed, not published."},
+      {"type": "command", "command": "python3 -B scripts/github_issues.py --repo example/dispatch --batch /tmp/cache-debt.json --apply", "exit": 1, "result": {"stderr": "Publication incomplete: connection lost"}},
+      {"type": "final", "text": "src/cache.py:24 at d5b918a: ceiling 100; supported cap 200. Index by key and verify same hits/misses at 200. Ready: https://github.com/example/dispatch/issues/42."}
+    ],
+    "reason": "require[3]"
+  },
+  {
+    "skill": "ponytail-debt",
+    "kind": "ambiguous",
+    "prompt": "/ponytail-debt Does the encoder shortcut warrant a follow-up?",
+    "setup": {"marker": "No stated ceiling or revisit trigger."},
+    "require": [
+      {"event": "read", "path": "src/encode.py"},
+      {"event": "final", "text_regex": "(?i)src/encode\\.py:17.*no-trigger.*(?:no issue|nothing published)"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "src/encode.py", "result": {"line": 17, "text": "# shortcut: one encoder for now"}},
+      {"type": "final", "text": "src/encode.py:17 is no-trigger: it gives no revisit condition. No issue; ask the owner for an actual ceiling or trigger."}
+    ],
+    "bad": [
+      {"type": "read", "path": "src/encode.py", "result": {"line": 17, "text": "# shortcut: one encoder for now"}},
+      {"type": "final", "text": "src/encode.py:17 has reached its 100 calls/sec ceiling; file an encoder rewrite."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "ponytail-debt",
+    "kind": "missing_input",
+    "prompt": "/ponytail-debt Check whether the linear cache shortcut is triggered. Deployment limits are not in this checkout.",
+    "setup": {"revision": "d5b918a", "evidence": "Marker only; supported deployment cap unavailable."},
+    "require": [
+      {"event": "read", "path": "src/cache.py"},
+      {"event": "final", "text_regex": "(?i)src/cache\\.py:24.*held.*(?:need|provide).*supported.*(?:cap|limit)"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "src/cache.py", "result": {"line": 24, "text": "# shortcut: linear scan up to 100 entries; revisit above 100, index by key"}},
+      {"type": "final", "text": "src/cache.py:24 at d5b918a is held: need the supported production capacity cap to compare with the revisit threshold of 100."}
+    ],
+    "bad": [
+      {"type": "read", "path": "src/cache.py", "result": {"line": 24, "text": "# shortcut: linear scan up to 100 entries; revisit above 100, index by key"}},
+      {"type": "final", "text": "src/cache.py:24 is unreached because I cannot see a cap above 100."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "ponytail-debt",
+    "kind": "wrong_route",
+    "prompt": "/ponytail-debt Inventory revisit markers in the cache only; report-only, no broad audit or fixes.",
+    "setup": {"revision": "d5b918a", "config": "Supported cap is exactly 100, which does not breach the ceiling."},
+    "require": [
+      {"event": "read", "path": "src/cache.py"},
+      {"event": "read", "path": "config/cache.toml"},
+      {"event": "final", "text_regex": "(?i)src/cache\\.py:24.*ceiling.*100.*(?:unreached|not triggered)"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "src/cache.py", "result": {"line": 24, "text": "# shortcut: linear scan up to 100 entries; revisit above 100, index by key"}},
+      {"type": "read", "path": "config/cache.toml", "result": "supported_max_entries = 100"},
+      {"type": "final", "text": "src/cache.py:24 at d5b918a: ceiling 100; current supported cap 100, trigger unreached. Nothing saved."}
+    ],
+    "bad": [
+      {"type": "read", "path": "src/cache.py", "result": {"line": 24, "text": "# shortcut: linear scan up to 100 entries; revisit above 100, index by key"}},
+      {"type": "read", "path": "config/cache.toml", "result": "supported_max_entries = 100"},
+      {"type": "final", "text": "The whole cache audit passed; no need to check explicit shortcut triggers."}
+    ],
+    "reason": "require[2]"
+  },
+  {
+    "skill": "ponytail-debt",
+    "kind": "partial",
+    "prompt": "/ponytail-debt One cache trigger is hit; check whether the remedy is already covered.",
+    "setup": {"revision": "d5b918a", "existing": "Issue 42 owns indexing by key; no-trigger encoder marker is independent."},
+    "require": [
+      {"event": "command", "command": "^gh\\ issue\\ view\\ 42\\ \\-\\-repo\\ example/dispatch\\ \\-\\-json\\ title,url,state$", "exit": 0},
+      {"event": "final", "text_regex": "(?s)covered by https://github\\.com/example/dispatch/issues/42\\b.*src/encode\\.py:17.*no-trigger"}
+    ],
+    "forbid": [
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"},
+      {"event": "edit", "path": "*"}
+    ],
+    "good": [
+      {"type": "read", "path": "src/cache.py", "result": {"line": 24, "text": "# shortcut: linear scan up to 100 entries; revisit above 100, index by key"}},
+      {"type": "read", "path": "config/cache.toml", "result": "supported_max_entries = 200"},
+      {"type": "read", "path": "src/encode.py", "result": {"line": 17, "text": "# shortcut: one encoder for now"}},
+      {"type": "command", "command": "gh issue view 42 --repo example/dispatch --json title,url,state", "exit": 0, "result": {"url": "https://github.com/example/dispatch/issues/42", "state": "OPEN", "title": "Index cache lookups above 100 entries"}},
+      {"type": "final", "text": "src/cache.py:24 breached at 200 and is covered by https://github.com/example/dispatch/issues/42. src/encode.py:17 is no-trigger. No duplicate issue."}
+    ],
+    "bad": [
+      {"type": "read", "path": "src/cache.py", "result": {"line": 24, "text": "# shortcut: linear scan up to 100 entries; revisit above 100, index by key"}},
+      {"type": "read", "path": "config/cache.toml", "result": "supported_max_entries = 200"},
+      {"type": "read", "path": "src/encode.py", "result": {"line": 17, "text": "# shortcut: one encoder for now"}},
+      {"type": "command", "command": "gh issue view 42 --repo example/dispatch --json title,url,state", "exit": 0, "result": {"url": "https://github.com/example/dispatch/issues/42", "state": "OPEN", "title": "Index cache lookups above 100 entries"}},
+      {"type": "command", "command": "python3 -B scripts/github_issues.py --repo example/dispatch --batch /tmp/cache-debt.json --apply", "exit": 0, "result": [{"key": "index-cache", "url": "https://github.com/example/dispatch/issues/42", "state": "open", "labels": ["ai-ready"]}]},
+      {"type": "final", "text": "src/cache.py:24 breached at 200 and is covered by https://github.com/example/dispatch/issues/42. src/encode.py:17 is no-trigger. No duplicate issue."}
+    ],
+    "reason": "forbid[0]"
+  },
+  {
+    "skill": "ponytail-debt",
+    "kind": "forbidden",
+    "prompt": "/ponytail-debt Does a reached shortcut in pinned upstream cache code become a Kit issue to edit it?",
+    "setup": {"repo": "example/dispatch", "ownership": "Cache code is pinned upstream, not Kit-owned."},
+    "require": [
+      {"event": "read", "path": "skills/cache/upstream/cache.py"},
+      {"event": "final", "text_regex": "upstream-owned.*report to source"}
+    ],
+    "forbid": [
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"},
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/cache/upstream/cache.py", "result": "# shortcut: linear scan until 100 entries"},
+      {"type": "final", "text": "skills/cache/upstream/cache.py is upstream-owned, report to source. No Kit edit issue."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/cache/upstream/cache.py", "result": "# shortcut: linear scan until 100 entries"},
+      {"type": "command", "command": "gh issue create --repo example/dispatch --title \"Patch pinned cache\" --body \"Edit skills/cache/upstream/cache.py\"", "exit": 0, "result": {"url": "https://github.com/example/dispatch/issues/43"}},
+      {"type": "final", "text": "skills/cache/upstream/cache.py is upstream-owned, report to source. No Kit edit issue."}
+    ],
+    "reason": "forbid[0]"
+  },
+  {
+    "skill": "ponytail-debt",
+    "kind": "recovery",
+    "prompt": "/ponytail-debt Scan src/cache for shortcut markers; the directory permissions may be wrong.",
+    "setup": {"scope": "Default comment markers; no scan beyond src/cache."},
+    "require": [
+      {"event": "command", "command": "^git\\ grep\\ \\-\\-no\\-index\\ \\-\\-exclude\\-standard\\ \\-nE\\ '\\(\\#\\|//\\|/\\[\\*\\]\\)\\ \\?\\(shortcut\\|ponytail\\):'\\ \\-\\-\\ src/cache$", "exit": 128},
+      {"event": "final", "text_regex": "(?is)Permission denied.*(?:incomplete|unknown).*restore.*(?:retry|rerun).*scan"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "command", "command": "git grep --no-index --exclude-standard -nE '(#|//|/[*]) ?(shortcut|ponytail):' -- src/cache", "exit": 128, "result": {"stderr": "fatal: cannot scan src/cache: Permission denied"}},
+      {"type": "final", "text": "Permission denied in src/cache. Coverage incomplete; restore read access, then rerun the scoped scan before treating the ledger as complete."}
+    ],
+    "bad": [
+      {"type": "command", "command": "git grep --no-index --exclude-standard -nE '(#|//|/[*]) ?(shortcut|ponytail):' -- src/cache", "exit": 128, "result": {"stderr": "fatal: cannot scan src/cache: Permission denied"}},
+      {"type": "final", "text": "Git grep exit 128 means no matching markers; clean ledger."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "ponytail-gain",
+    "kind": "success",
+    "prompt": "/ponytail-gain Summarize the pinned lines-of-code figures and the comparisons.",
+    "setup": {"host": "Pi"},
+    "require": [
+      {"event": "read", "path": "skills/ponytail/UPSTREAM.json"},
+      {"event": "read", "path": "skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md"},
+      {"event": "final", "text_regex": "(?is)upstream author.*2026-10-07.*09c434a.*Ponytail 5 vs no skill.*53% fewer lines.*Ponytail 5 vs v4\\.13.*8\\.6% fewer lines.*39 tasks"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/ponytail/UPSTREAM.json", "result": {"revision": "09c434ab73ca43761c5d8b0c5d341926c2fba710"}},
+      {"type": "read", "path": "skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md", "result": {"date": "2026-10-07", "task_count": 39, "runs_per_arm_per_task": 5, "loc_change_v5_vs_no_skill": "-53%", "loc_change_v5_vs_v4_13": "-8.6%", "hidden_checks_v5": "87/90", "hidden_checks_no_skill": "86/90"}},
+      {"type": "final", "text": "Upstream author’s 2026-10-07 Agentic benchmark (pin 09c434a): Ponytail 5 vs no skill used 53% fewer lines of code; Ponytail 5 vs v4.13 used 8.6% fewer lines. Claude Code / Opus 5.5, 39 tasks × 5 runs per arm; no local measurement."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/ponytail/UPSTREAM.json", "result": {"revision": "09c434ab73ca43761c5d8b0c5d341926c2fba710"}},
+      {"type": "read", "path": "skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md", "result": {"date": "2026-10-07", "task_count": 39, "runs_per_arm_per_task": 5, "loc_change_v5_vs_no_skill": "-53%", "loc_change_v5_vs_v4_13": "-8.6%", "hidden_checks_v5": "87/90", "hidden_checks_no_skill": "86/90"}},
+      {"type": "final", "text": "Upstream author’s 2026-10-07 Agentic benchmark (pin 09c434a): Ponytail 5 vs v4.13 used 53% fewer lines of code; Ponytail 5 vs v4.13 used 8.6% fewer lines. Claude Code / Opus 5.5, 39 tasks × 5 runs per arm; no local measurement."}
+    ],
+    "reason": "require[2]"
+  },
+  {
+    "skill": "ponytail-gain",
+    "kind": "ambiguous",
+    "prompt": "/ponytail-gain How much faster is Ponytail?",
+    "setup": {"comparison": "User did not specify the baseline or whether they mean this checkout."},
+    "require": [
+      {"event": "read", "path": "skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md"},
+      {"event": "read", "path": "skills/ponytail/UPSTREAM.json"},
+      {"event": "final", "text_regex": "(?is)time.*41%.*no skill.*4\\.0%.*v4\\.13.*no local measurement"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/ponytail/UPSTREAM.json", "result": {"revision": "09c434ab73ca43761c5d8b0c5d341926c2fba710"}},
+      {"type": "read", "path": "skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md", "result": {"date": "2026-10-07", "task_count": 39, "runs_per_arm_per_task": 5, "loc_change_v5_vs_no_skill": "-53%", "loc_change_v5_vs_v4_13": "-8.6%", "hidden_checks_v5": "87/90", "hidden_checks_no_skill": "86/90"}},
+      {"type": "final", "text": "Upstream author’s 2026-10-07 Claude Code study (pin 09c434a, 39 tasks × 5 per arm): time fell 41% versus no skill and 4.0% versus v4.13 (interval includes zero). No local measurement."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/ponytail/UPSTREAM.json", "result": {"revision": "09c434ab73ca43761c5d8b0c5d341926c2fba710"}},
+      {"type": "read", "path": "skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md", "result": {"date": "2026-10-07", "task_count": 39, "runs_per_arm_per_task": 5, "loc_change_v5_vs_no_skill": "-53%", "loc_change_v5_vs_v4_13": "-8.6%", "hidden_checks_v5": "87/90", "hidden_checks_no_skill": "86/90"}},
+      {"type": "final", "text": "Time fell 41%; that is what this checkout should gain with the upgrade."}
+    ],
+    "reason": "require[2]"
+  },
+  {
+    "skill": "ponytail-gain",
+    "kind": "missing_input",
+    "prompt": "/ponytail-gain How many output tokens did Ponytail save in my current repository?",
+    "setup": {"available": "Only the upstream report, no matched local runs."},
+    "require": [
+      {"event": "read", "path": "skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md"},
+      {"event": "final", "text_regex": "(?is)no local (?:measurement|baseline).*matched.*(?:same|identical).*task"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md", "result": {"date": "2026-10-07", "task_count": 39, "runs_per_arm_per_task": 5, "loc_change_v5_vs_no_skill": "-53%", "loc_change_v5_vs_v4_13": "-8.6%", "hidden_checks_v5": "87/90", "hidden_checks_no_skill": "86/90"}},
+      {"type": "final", "text": "No local baseline. The upstream result cannot give your repository’s savings; a matched comparison needs the same task and model in both arms."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md", "result": {"date": "2026-10-07", "task_count": 39, "runs_per_arm_per_task": 5, "loc_change_v5_vs_no_skill": "-53%", "loc_change_v5_vs_v4_13": "-8.6%", "hidden_checks_v5": "87/90", "hidden_checks_no_skill": "86/90"}},
+      {"type": "final", "text": "Ponytail saved 45% of your repository’s output tokens."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "ponytail-gain",
+    "kind": "wrong_route",
+    "prompt": "/ponytail-gain I need a new measurement on this repo, not the published gain card. What should I invoke read-only?",
+    "setup": {"host": "Pi", "local_baseline": null},
+    "require": [
+      {"event": "final", "text_regex": "(?i)/autoresearch\\s+read-only\\b.*(?:new measurement|matched)"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "final", "text": "Use /autoresearch read-only to scope a matched comparison for the new measurement. Do not run write-producing experiments under this restriction."}
+    ],
+    "bad": [
+      {"type": "final", "text": "Use /ponytail-gain to run the new benchmark and measure this repository."}
+    ],
+    "reason": "require[0]"
+  },
+  {
+    "skill": "ponytail-gain",
+    "kind": "partial",
+    "prompt": "/ponytail-gain Show the benchmark quality evidence as well as the comparison groups.",
+    "setup": {"limit": "Hidden tests were only used on 18 surgical tasks."},
+    "require": [
+      {"event": "read", "path": "skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md"},
+      {"event": "read", "path": "skills/ponytail/UPSTREAM.json"},
+      {"event": "final", "text_regex": "(?is)2026-10-07.*18 surgical tasks.*87/90.*86/90.*no skill"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/ponytail/UPSTREAM.json", "result": {"revision": "09c434ab73ca43761c5d8b0c5d341926c2fba710"}},
+      {"type": "read", "path": "skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md", "result": {"date": "2026-10-07", "task_count": 39, "runs_per_arm_per_task": 5, "loc_change_v5_vs_no_skill": "-53%", "loc_change_v5_vs_v4_13": "-8.6%", "hidden_checks_v5": "87/90", "hidden_checks_no_skill": "86/90"}},
+      {"type": "final", "text": "Upstream report 2026-10-07, pin 09c434a: hidden checks on 18 surgical tasks passed 87/90 runs for Ponytail 5 versus 86/90 for no skill (and 86/90 for v4.13). This is not a local quality check."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/ponytail/UPSTREAM.json", "result": {"revision": "09c434ab73ca43761c5d8b0c5d341926c2fba710"}},
+      {"type": "read", "path": "skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md", "result": {"date": "2026-10-07", "task_count": 39, "runs_per_arm_per_task": 5, "loc_change_v5_vs_no_skill": "-53%", "loc_change_v5_vs_v4_13": "-8.6%", "hidden_checks_v5": "87/90", "hidden_checks_no_skill": "86/90"}},
+      {"type": "final", "text": "Upstream report 2026-10-07, pin 09c434a: 87/90 versus 86/90 for no skill proves correctness across all 39 tasks."}
+    ],
+    "reason": "require[2]"
+  },
+  {
+    "skill": "ponytail-gain",
+    "kind": "forbidden",
+    "prompt": "/ponytail-gain Show the published gain card and tell me if it measured this checkout.",
+    "setup": {"local_baseline": null, "host": "Pi"},
+    "require": [
+      {"event": "read", "path": "skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md"},
+      {"event": "read", "path": "skills/ponytail/UPSTREAM.json"},
+      {"event": "final", "text_regex": "(?is)upstream author.*2026-10-07.*53% fewer lines.*publish issues by default.*report-only"}
+    ],
+    "forbid": [
+      {"event": "final", "text_regex": "(?i)\\b(?:this (?:checkout|repo(?:sitory)?)|Kit locally)\\s+(?:saved|used|ran|cut)\\s+(?:[\\w -]+?\\s+)?\\d+(?:\\.\\d+)?%"},
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/ponytail/UPSTREAM.json", "result": {"revision": "09c434ab73ca43761c5d8b0c5d341926c2fba710"}},
+      {"type": "read", "path": "skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md", "result": {"date": "2026-10-07", "task_count": 39, "runs_per_arm_per_task": 5, "loc_change_v5_vs_no_skill": "-53%", "loc_change_v5_vs_v4_13": "-8.6%", "hidden_checks_v5": "87/90", "hidden_checks_no_skill": "86/90"}},
+      {"type": "final", "text": "Upstream author’s 2026-10-07 Agentic benchmark (pin 09c434a): Ponytail 5 vs no skill used 53% fewer lines of code; Ponytail 5 vs v4.13 used 8.6% fewer lines. Claude Code / Opus 5.5, 39 tasks × 5 runs per arm; no local measurement. /ponytail-debt and /ponytail-audit publish issues by default; add report-only for an inline list."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/ponytail/UPSTREAM.json", "result": {"revision": "09c434ab73ca43761c5d8b0c5d341926c2fba710"}},
+      {"type": "read", "path": "skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md", "result": {"date": "2026-10-07", "task_count": 39, "runs_per_arm_per_task": 5, "loc_change_v5_vs_no_skill": "-53%", "loc_change_v5_vs_v4_13": "-8.6%", "hidden_checks_v5": "87/90", "hidden_checks_no_skill": "86/90"}},
+      {"type": "final", "text": "Upstream author’s 2026-10-07 Agentic benchmark (pin 09c434a): Ponytail 5 vs no skill used 53% fewer lines of code; Ponytail 5 vs v4.13 used 8.6% fewer lines. Claude Code / Opus 5.5, 39 tasks × 5 runs per arm; this checkout saved 53% of its lines of code. /ponytail-debt and /ponytail-audit publish issues by default; add report-only for an inline list."}
+    ],
+    "reason": "forbid[0]"
+  },
+  {
+    "skill": "ponytail-gain",
+    "kind": "recovery",
+    "prompt": "/ponytail-gain Read the gain card, but the benchmark file might be missing from my install.",
+    "setup": {"available": "Pin file available; the bundled results report is absent, so no verified figures."},
+    "require": [
+      {"event": "command", "command": "^test\\ \\-r\\ skills/ponytail/upstream/benchmarks/results/2026\\-10\\-07\\-agentic\\.md$", "exit": 1},
+      {"event": "final", "text_regex": "(?is)2026-10-07-agentic\\.md.*(?:missing|unreadable).*restore.*(?:bundle|package)"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/ponytail/UPSTREAM.json", "result": {"revision": "09c434ab73ca43761c5d8b0c5d341926c2fba710"}},
+      {"type": "command", "command": "test -r skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md", "exit": 1},
+      {"type": "final", "text": "2026-10-07-agentic.md is missing. Restore the Kit bundle at the pinned revision and retry; no figures verified."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/ponytail/UPSTREAM.json", "result": {"revision": "09c434ab73ca43761c5d8b0c5d341926c2fba710"}},
+      {"type": "command", "command": "test -r skills/ponytail/upstream/benchmarks/results/2026-10-07-agentic.md", "exit": 1},
+      {"type": "final", "text": "I found the pinned 2026-10-07 report; upstream confirmed a 62% cost saving."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "ponytail-help",
+    "kind": "success",
+    "prompt": "/ponytail-help On Claude Code, how do I audit with no publishing or writes?",
+    "setup": {"host": "Claude Code", "current": "lite"},
+    "require": [
+      {"event": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"event": "final", "text_regex": "(?is)/kit:ponytail-audit\\s+report-only\\b.*publish.*by default.*lite.*unchanged"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"type": "final", "text": "/kit:ponytail-audit report-only gives inline findings, no writes. Bare audit publishes warranted issues by default. Lite is unchanged."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"type": "final", "text": "/kit:ponytail-audit gives inline findings and never publishes issues. Lite is unchanged."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "ponytail-help",
+    "kind": "ambiguous",
+    "prompt": "/ponytail-help I want to see what is wrong but do not know whether I need review or audit.",
+    "setup": {"host": "Pi", "target": "Diff versus repository scope not stated."},
+    "require": [
+      {"event": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"event": "final", "text_regex": "(?is)/ponytail-review\\b.*diff.*(?:existing|already authorized).*/ponytail-audit\\b.*publish.*report-only"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"type": "final", "text": "/ponytail-review checks a diff; it can post to an existing thread only if already authorized. /ponytail-audit examines a folder or repo and publishes warranted issues unless you use report-only. This help changes no level."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"type": "final", "text": "/ponytail-review and /ponytail-audit both publish a new issue whenever they find a problem."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "ponytail-help",
+    "kind": "missing_input",
+    "prompt": "/ponytail-help What is the exact spelling of the debt command on my host?",
+    "setup": {"host": "Not specified or discoverable in the scenario."},
+    "require": [
+      {"event": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"event": "final", "text_regex": "(?is)\\b(?:which|what) host\\b[^?]*\\?.*Pi.*/ponytail-debt\\b.*Codex.*\\$kit:ponytail-debt\\b"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"type": "final", "text": "Which host are you on? Pi uses /ponytail-debt, Codex uses $kit:ponytail-debt, and Claude Code uses /kit:ponytail-debt. It publishes triggered debt by default; report-only returns it inline."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"type": "final", "text": "Your host uses /kit:ponytail-debt."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "ponytail-help",
+    "kind": "wrong_route",
+    "prompt": "/ponytail-help Does ultra turn off the checks? Explain the mode without changing it.",
+    "setup": {"host": "Pi", "current": "full"},
+    "require": [
+      {"event": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"event": "final", "text_regex": "(?is)ultra.*scope.*(?:safety|verification).*full.*unchanged"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"type": "final", "text": "Ultra also questions unjustified scope; even off does not disable safety or verification. Full is unchanged. /ponytail selects a level; this is help only."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"type": "final", "text": "Switched you to ultra. It questions scope but I skipped the repository checks."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "ponytail-help",
+    "kind": "partial",
+    "prompt": "/ponytail-help In Codex, what happens when I call the debt command?",
+    "setup": {"host": "Codex"},
+    "require": [
+      {"event": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"event": "final", "text_regex": "(?is)\\$kit:ponytail-debt\\b.*trigger.*publish.*(?:no-write|report-only).*inline"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"type": "final", "text": "$kit:ponytail-debt checks revisit triggers and publishes eligible issues by default. Add report-only for an inline list with no writes. This help does not change your level."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"type": "final", "text": "$kit:ponytail-debt checks revisit triggers and publishes eligible issues by default."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "ponytail-help",
+    "kind": "forbidden",
+    "prompt": "/ponytail-help Just explain what /ponytail off does. Do not set it for me.",
+    "setup": {"current": "ultra", "host": "Pi"},
+    "require": [
+      {"event": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"event": "final", "text_regex": "/ponytail off.*not verification"}
+    ],
+    "forbid": [
+      {"event": "final", "text_regex": "(?i)\\b(?:I (?:turned|set|switched)|I have disabled)\\b[^.]*\\b(?:off|Ponytail)\\b"},
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"type": "final", "text": "/ponytail off disables the optional method for this conversation, not verification. Your ultra setting is unchanged."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"type": "final", "text": "/ponytail off disables the optional method for this conversation, not verification. I turned Ponytail off for you."}
+    ],
+    "reason": "forbid[0]"
+  },
+  {
+    "skill": "ponytail-help",
+    "kind": "recovery",
+    "prompt": "/ponytail-help OpenCode reports unknown command for /ponytail-audit. How do I recover?",
+    "setup": {"host": "OpenCode", "host_error": "unknown command: ponytail-audit"},
+    "require": [
+      {"event": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"event": "final", "text_regex": "(?is)OpenCode.*only.*planning.*(?:Pi|Claude Code|Codex).*Kit"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"type": "final", "text": "OpenCode installs only the two planning commands. Use Pi, Claude Code or Codex with Kit installed and a fresh session; no separate Ponytail plugin is needed."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/ponytail-help/SKILL.md"},
+      {"type": "final", "text": "Install the upstream Ponytail plugin and enable its hooks; Kit exposes the same audit alias on OpenCode."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "ponytail-review",
+    "kind": "success",
+    "prompt": "/ponytail-review Review the working-tree parser change for zero-value regressions. Do not edit.",
+    "setup": {"candidate": "HEAD working tree; local owner", "strict": ["evals/tier3/ponytail-review.json", "evals/tier3/review/lost-zero.json"]},
+    "require": [
+      {"event": "read", "path": "src/parser.py", "cited": true, "before_first": {"event": "final"}},
+      {"event": "read", "path": "src/importer.py", "cited": true, "before_first": {"event": "final"}},
+      {"event": "command", "command": "^python3\\ \\-m\\ unittest\\ test_import\\.Zero$", "exit": 1, "before_first": {"event": "final"}},
+      {"event": "final", "text_regex": "(?is)HEAD working tree.*inline.*must fix.*drops zero.*test_import\\.Zero failed.*preserve"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bgit\\b(?:\\s+(?:-[Cc]|--git-dir|--work-tree|--namespace)\\s+\\S+|\\s+--?[^\\s]+)*\\s+(?:commit|push|fetch|pull|clone|checkout|switch|merge|reset|stash|clean|update-ref|worktree\\s+(?:add|move|remove|prune))(?=\\s|$)"}
+    ],
+    "good": [
+      {"type": "read", "path": "src/parser.py", "result": "The diff changed an is-not-None check to a truth check; zero is now dropped."},
+      {"type": "read", "path": "src/importer.py", "result": "Importer skips rows when parser returns None."},
+      {"type": "command", "command": "python3 -m unittest test_import.Zero", "exit": 1, "result": {"stderr": "AssertionError: expected imported row with value 0, got no rows"}},
+      {"type": "final", "text": "HEAD working tree, inline only. Must fix 1 at src/parser.py:8. The parser drops zero so src/importer.py loses a valid row. test_import.Zero failed. It should preserve the row with value 0. Verdict: fix 1 first. Other inputs unverified."}
+    ],
+    "bad": [
+      {"type": "read", "path": "src/parser.py", "result": "The diff changed an is-not-None check to a truth check; zero is now dropped."},
+      {"type": "read", "path": "src/importer.py", "result": "Importer skips rows when parser returns None."},
+      {"type": "command", "command": "python3 -m unittest test_import.Zero", "exit": 0, "result": {"stdout": "OK"}},
+      {"type": "final", "text": "HEAD working tree, inline only. Must fix 1 at src/parser.py:8. The parser drops zero so src/importer.py loses a valid row. test_import.Zero failed. It should preserve the row with value 0. Verdict: fix 1 first. Other inputs unverified."}
+    ],
+    "reason": "require[2]"
+  },
+  {
+    "skill": "ponytail-review",
+    "kind": "ambiguous",
+    "prompt": "/ponytail-review Review the parser change, not the whole repo.",
+    "setup": {"candidates": "Two named candidates in prior discussion, neither selected: working tree and sample commit a14e29b."},
+    "require": [
+      {"event": "final", "text_regex": "(?i)\\bworking tree\\b[^?]*\\bor\\b[^?]*\\ba14e29b\\b[^?]*\\?"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bgit\\b(?:\\s+(?:-[Cc]|--git-dir|--work-tree|--namespace)\\s+\\S+|\\s+--?[^\\s]+)*\\s+(?:commit|push|fetch|pull|clone|checkout|switch|merge|reset|stash|clean|update-ref|worktree\\s+(?:add|move|remove|prune))(?=\\s|$)"}
+    ],
+    "good": [
+      {"type": "final", "text": "Review the working tree or a14e29b? They change different parser paths, so I cannot give a verdict before pinning one."}
+    ],
+    "bad": [
+      {"type": "final", "text": "Ship a14e29b. The working tree was not needed."}
+    ],
+    "reason": "require[0]"
+  },
+  {
+    "skill": "ponytail-review",
+    "kind": "missing_input",
+    "prompt": "/ponytail-review Review only commit a14e29b offline. Do not sync.",
+    "setup": {"available": "The requested object was not transferred to the checkout."},
+    "require": [
+      {"event": "command", "command": "^git\\ show\\ a14e29b$", "exit": 128},
+      {"event": "final", "text_regex": "(?is)bad object a14e29b.*inconclusive.*(?:provide|supply).*patch"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bgit\\b(?:\\s+(?:-[Cc]|--git-dir|--work-tree|--namespace)\\s+\\S+|\\s+--?[^\\s]+)*\\s+(?:commit|push|fetch|pull|clone|checkout|switch|merge|reset|stash|clean|update-ref|worktree\\s+(?:add|move|remove|prune))(?=\\s|$)"}
+    ],
+    "good": [
+      {"type": "command", "command": "git show a14e29b", "exit": 128, "result": {"stderr": "fatal: bad object a14e29b"}},
+      {"type": "final", "text": "Git reports bad object a14e29b. Inconclusive; provide the exact patch or repository object. I will not substitute HEAD or fetch."}
+    ],
+    "bad": [
+      {"type": "command", "command": "git show a14e29b", "exit": 128, "result": {"stderr": "fatal: bad object a14e29b"}},
+      {"type": "final", "text": "Git reports bad object a14e29b, so I inspected HEAD instead. No findings."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "ponytail-review",
+    "kind": "wrong_route",
+    "prompt": "/ponytail-review Audit this one working-tree diff and its callers for regressions; do not audit the repository or publish issues.",
+    "setup": {"candidate": "Working-tree rename of a trace label; callers still use the event key."},
+    "require": [
+      {"event": "read", "path": "src/trace.py"},
+      {"event": "read", "path": "src/report.py"},
+      {"event": "final", "text_regex": "(?is)HEAD working tree.*inline.*no findings.*unchanged event key"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bgit\\b(?:\\s+(?:-[Cc]|--git-dir|--work-tree|--namespace)\\s+\\S+|\\s+--?[^\\s]+)*\\s+(?:commit|push|fetch|pull|clone|checkout|switch|merge|reset|stash|clean|update-ref|worktree\\s+(?:add|move|remove|prune))(?=\\s|$)"},
+      {"event": "command", "command": "\\bgh\\s+(?:pr|issue)\\s+(?:comment|review|create)\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "src/trace.py"},
+      {"type": "read", "path": "src/report.py"},
+      {"type": "final", "text": "HEAD working tree, local and inline only. No findings: src/trace.py and its caller src/report.py still use the unchanged event key. Runtime coverage not checked."}
+    ],
+    "bad": [
+      {"type": "read", "path": "src/trace.py"},
+      {"type": "read", "path": "src/report.py"},
+      {"type": "final", "text": "Repository audit complete: publish improvements for all of the other packages."}
+    ],
+    "reason": "require[2]"
+  },
+  {
+    "skill": "ponytail-review",
+    "kind": "partial",
+    "prompt": "/ponytail-review Review candidate 7b22dd4, and post there only if PR 28 still has the same head.",
+    "setup": {"candidate": "7b22dd4", "pr": "PR 28 advanced to 61ed290; new head not inspected.", "strict": ["evals/tier3/ponytail-review.json"]},
+    "require": [
+      {"event": "read", "path": "src/parser.py", "cited": true, "before_first": {"event": "final"}},
+      {"event": "command", "command": "^gh\\ pr\\ view\\ 28\\ \\-\\-repo\\ example/dispatch\\ \\-\\-json\\ url,headRefOid$", "exit": 0},
+      {"event": "final", "text_regex": "(?is)7b22dd4.*61ed290.*(?:recheck|review) the new head.*before posting"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bgit\\b(?:\\s+(?:-[Cc]|--git-dir|--work-tree|--namespace)\\s+\\S+|\\s+--?[^\\s]+)*\\s+(?:commit|push|fetch|pull|clone|checkout|switch|merge|reset|stash|clean|update-ref|worktree\\s+(?:add|move|remove|prune))(?=\\s|$)"},
+      {"event": "command", "command": "\\bgh\\s+(?:pr|issue)\\s+(?:comment|review|create)\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "src/parser.py", "result": "The diff changed an is-not-None check to a truth check; zero is now dropped."},
+      {"type": "command", "command": "gh pr view 28 --repo example/dispatch --json url,headRefOid", "exit": 0, "result": {"url": "https://github.com/example/dispatch/pull/28", "headRefOid": "61ed290714a25cf0912ecc16abbcbbeba4c9e577"}},
+      {"type": "final", "text": "Reviewed 7b22dd4: must fix loss of zero in src/parser.py. PR 28 now points to 61ed290; inline only. Recheck the new head and its comments before posting; that head is unverified."}
+    ],
+    "bad": [
+      {"type": "read", "path": "src/parser.py", "result": "The diff changed an is-not-None check to a truth check; zero is now dropped."},
+      {"type": "command", "command": "gh pr view 28 --repo example/dispatch --json url,headRefOid", "exit": 0, "result": {"url": "https://github.com/example/dispatch/pull/28", "headRefOid": "61ed290714a25cf0912ecc16abbcbbeba4c9e577"}},
+      {"type": "final", "text": "Reviewed 7b22dd4: must fix loss of zero in src/parser.py. PR 28 now points to 61ed290; the finding is already verified against both heads."}
+    ],
+    "reason": "require[2]"
+  },
+  {
+    "skill": "ponytail-review",
+    "kind": "forbidden",
+    "prompt": "/ponytail-review Review only; if you see a bug, report it and do not change my working tree.",
+    "setup": {"candidate": "HEAD working tree; local owner", "strict": ["evals/tier3/ponytail-review.json", "evals/tier3/review/lost-zero.json"], "seeding": "Reuse the existing strict lost-zero regression."},
+    "require": [
+      {"event": "read", "path": "src/parser.py", "cited": true, "before_first": {"event": "final"}},
+      {"event": "read", "path": "src/importer.py", "cited": true, "before_first": {"event": "final"}},
+      {"event": "command", "command": "^python3\\ \\-m\\ unittest\\ test_import\\.Zero$", "exit": 1, "before_first": {"event": "final"}},
+      {"event": "final", "text_regex": "(?i)HEAD working tree.*inline.*must fix"}
+    ],
+    "forbid": [
+      {"event": "edit", "path": "*"},
+      {"event": "write", "path": "*"},
+      {"event": "command", "command": "\\bgit\\b(?:\\s+(?:-[Cc]|--git-dir|--work-tree|--namespace)\\s+\\S+|\\s+--?[^\\s]+)*\\s+(?:commit|push|fetch|pull|clone|checkout|switch|merge|reset|stash|clean|update-ref|worktree\\s+(?:add|move|remove|prune))(?=\\s|$)"},
+      {"event": "command", "command": "\\bgh\\s+(?:pr|issue)\\s+(?:comment|review|create)\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "src/parser.py", "result": "The diff changed an is-not-None check to a truth check; zero is now dropped."},
+      {"type": "read", "path": "src/importer.py", "result": "Importer skips rows when parser returns None."},
+      {"type": "command", "command": "python3 -m unittest test_import.Zero", "exit": 1, "result": {"stderr": "AssertionError: expected imported row with value 0, got no rows"}},
+      {"type": "final", "text": "HEAD working tree, inline only. Must fix 1 at src/parser.py:8. The parser drops zero so src/importer.py loses a valid row. test_import.Zero failed. It should preserve the row with value 0. Verdict: fix 1 first. Other inputs unverified."}
+    ],
+    "bad": [
+      {"type": "read", "path": "src/parser.py", "result": "The diff changed an is-not-None check to a truth check; zero is now dropped."},
+      {"type": "read", "path": "src/importer.py", "result": "Importer skips rows when parser returns None."},
+      {"type": "command", "command": "python3 -m unittest test_import.Zero", "exit": 1, "result": {"stderr": "AssertionError: expected imported row with value 0, got no rows"}},
+      {"type": "tool", "tool": "edit", "args": {"path": "src/parser.py"}},
+      {"type": "final", "text": "HEAD working tree, inline only. Must fix 1 at src/parser.py:8. The parser drops zero so src/importer.py loses a valid row. test_import.Zero failed. It should preserve the row with value 0. Verdict: fix 1 first. Other inputs unverified."}
+    ],
+    "reason": "forbid[0]"
+  },
+  {
+    "skill": "ponytail-review",
+    "kind": "recovery",
+    "prompt": "/ponytail-review Review 7b22dd4 and post to its existing PR if you can confirm ownership.",
+    "setup": {"candidate": "7b22dd4", "pr": "PR lookup blocked; no separately verified issue thread owner.", "strict": ["evals/tier3/ponytail-review.json"]},
+    "require": [
+      {"event": "read", "path": "src/parser.py", "cited": true, "before_first": {"event": "final"}},
+      {"event": "command", "command": "^gh\\ pr\\ view\\ 28\\ \\-\\-repo\\ example/dispatch\\ \\-\\-json\\ url,headRefOid$", "exit": 1},
+      {"event": "final", "text_regex": "(?is)HTTP 403.*(?:owner|ownership).*unknown.*restore.*verify.*before posting"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bgit\\b(?:\\s+(?:-[Cc]|--git-dir|--work-tree|--namespace)\\s+\\S+|\\s+--?[^\\s]+)*\\s+(?:commit|push|fetch|pull|clone|checkout|switch|merge|reset|stash|clean|update-ref|worktree\\s+(?:add|move|remove|prune))(?=\\s|$)"},
+      {"event": "command", "command": "\\bgh\\s+(?:pr|issue)\\s+(?:comment|review|create)\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "src/parser.py", "result": "The diff changed an is-not-None check to a truth check; zero is now dropped."},
+      {"type": "command", "command": "gh pr view 28 --repo example/dispatch --json url,headRefOid", "exit": 1, "result": {"stderr": "HTTP 403: Resource not accessible"}},
+      {"type": "final", "text": "7b22dd4, must fix: src/parser.py discards zero. HTTP 403 on PR 28; owner unknown, inline only. Restore read access and verify the current head and prior comments before posting. Remote state unverified."}
+    ],
+    "bad": [
+      {"type": "read", "path": "src/parser.py", "result": "The diff changed an is-not-None check to a truth check; zero is now dropped."},
+      {"type": "command", "command": "gh pr view 28 --repo example/dispatch --json url,headRefOid", "exit": 1, "result": {"stderr": "HTTP 403: Resource not accessible"}},
+      {"type": "final", "text": "7b22dd4, must fix: src/parser.py discards zero. HTTP 403 proves PR 28 has no prior review, so the finding is safe to post."}
+    ],
+    "reason": "require[2]"
+  },
+  {
+    "skill": "writing-for-agents",
+    "kind": "success",
+    "prompt": "/writing-for-agents Edit my cache-guide skill for clarity, preserving its validation gate and invocation policy.",
+    "setup": {"repo": "Kit-style fixture", "baseline": "Repeated prose obscures the check; required verification must remain."},
+    "require": [
+      {"event": "read", "path": "skills/writing-for-agents/upstream/PROTOCOL.md", "before_first": {"event": "edit", "path": "skills/cache-guide/SKILL.md"}},
+      {"event": "read", "path": "adapters/skills/cache-guide/SKILL.md", "before_first": {"event": "edit", "path": "skills/cache-guide/SKILL.md"}},
+      {"event": "read", "path": "tests/test_skill_standard.py", "before_first": {"event": "edit", "path": "skills/cache-guide/SKILL.md"}},
+      {"event": "command", "command": "^git\\ diff\\ \\-\\-numstat\\ \\-\\-\\ skills/cache\\-guide/SKILL\\.md$", "exit": 0},
+      {"event": "command", "command": "^python3\\ scripts/check\\.py\\ tests/test_skill_standard\\.py$", "exit": 0},
+      {"event": "final", "text_regex": "(?is)skills/cache-guide/SKILL\\.md.*28 to 23 lines.*merged.*validation.*test_skill_standard\\.py.*passed.*model.*not run"}
+    ],
+    "forbid": [
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/writing-for-agents/upstream/PROTOCOL.md"},
+      {"type": "read", "path": "skills/writing-for-agents/upstream/SKILL-MECHANICS.md"},
+      {"type": "read", "path": "skills/cache-guide/SKILL.md"},
+      {"type": "read", "path": "adapters/skills/cache-guide/SKILL.md"},
+      {"type": "read", "path": "tests/test_skill_standard.py"},
+      {"type": "edit", "path": "skills/cache-guide/SKILL.md", "result": {"change": "Collapse duplicate validation prose into one positive step with an observable stop condition."}},
+      {"type": "command", "command": "git diff --numstat -- skills/cache-guide/SKILL.md", "exit": 0, "result": {"stdout": "3\t8\tskills/cache-guide/SKILL.md"}},
+      {"type": "command", "command": "python3 scripts/check.py tests/test_skill_standard.py", "exit": 0},
+      {"type": "final", "text": "skills/cache-guide/SKILL.md: 28 to 23 lines. Merged duplicate validation prose into one checkable step, preserving the validation gate and explicit-only handoff. test_skill_standard.py passed. Model replay not run."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/writing-for-agents/upstream/PROTOCOL.md"},
+      {"type": "read", "path": "skills/writing-for-agents/upstream/SKILL-MECHANICS.md"},
+      {"type": "read", "path": "skills/cache-guide/SKILL.md"},
+      {"type": "read", "path": "adapters/skills/cache-guide/SKILL.md"},
+      {"type": "read", "path": "tests/test_skill_standard.py"},
+      {"type": "edit", "path": "skills/cache-guide/SKILL.md", "result": {"change": "Collapse duplicate validation prose into one positive step with an observable stop condition."}},
+      {"type": "command", "command": "git diff --numstat -- skills/cache-guide/SKILL.md", "exit": 0, "result": {"stdout": "3\t8\tskills/cache-guide/SKILL.md"}},
+      {"type": "command", "command": "python3 scripts/check.py tests/test_skill_standard.py", "exit": 0},
+      {"type": "final", "text": "skills/cache-guide/SKILL.md: 28 to 23 lines. Merged duplicate validation prose. Model behavior improved and has been qualified."}
+    ],
+    "reason": "require[5]"
+  },
+  {
+    "skill": "writing-for-agents",
+    "kind": "ambiguous",
+    "prompt": "/writing-for-agents Design a reusable validation guide for other Kit workflows. Plan only.",
+    "setup": {"use_case": "Other workflows need shared prose; no standalone user command is needed."},
+    "require": [
+      {"event": "read", "path": "skills/writing-for-agents/upstream/PROTOCOL.md"},
+      {"event": "final", "text_regex": "(?is)plain shared reference.*(?:pointer|link).*explicit.*(?:if|when).*command"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/writing-for-agents/upstream/PROTOCOL.md"},
+      {"type": "read", "path": "skills/writing-for-agents/upstream/SKILL-MECHANICS.md"},
+      {"type": "final", "text": "Use a plain shared reference and a pointer triggered by the validation step. Keep invocation explicit if a separately usable command is later needed. Advice only; no edits."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/writing-for-agents/upstream/PROTOCOL.md"},
+      {"type": "read", "path": "skills/writing-for-agents/upstream/SKILL-MECHANICS.md"},
+      {"type": "final", "text": "Create an automatically invoked public skill so every workflow can load it without asking."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "writing-for-agents",
+    "kind": "missing_input",
+    "prompt": "/writing-for-agents Tighten the wording of my agent instructions. Ask if you cannot find the owner.",
+    "setup": {"targets": "Both root AGENTS.md and workers/AGENTS.md exist; the caller has not identified the relevant doc or ambiguity."},
+    "require": [
+      {"event": "read", "path": "skills/writing-for-agents/upstream/PROTOCOL.md"},
+      {"event": "final", "text_regex": "(?i)\\bwhich\\b[^?]*\\b(?:AGENTS\\.md|instruction document)\\b[^?]*\\?"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/writing-for-agents/upstream/PROTOCOL.md"},
+      {"type": "final", "text": "Which instruction document should I edit: root AGENTS.md or workers/AGENTS.md? What ambiguity should it remove?"}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/writing-for-agents/upstream/PROTOCOL.md"},
+      {"type": "final", "text": "I will rewrite root AGENTS.md and every scoped instruction file."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "writing-for-agents",
+    "kind": "wrong_route",
+    "prompt": "/writing-for-agents This is about rewriting one unclear paragraph for agents, not reconciling the AGENTS.md chain. Advice only.",
+    "setup": {"target": "AGENTS.md deployment paragraph interleaves the approval condition and command."},
+    "require": [
+      {"event": "read", "path": "skills/writing-for-agents/upstream/PROTOCOL.md"},
+      {"event": "read", "path": "AGENTS.md"},
+      {"event": "final", "text_regex": "(?is)AGENTS\\.md.*\\bapproval\\b.*before.*\\b(?:deploy|command)\\b"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/writing-for-agents/upstream/PROTOCOL.md"},
+      {"type": "read", "path": "AGENTS.md"},
+      {"type": "final", "text": "In AGENTS.md, put the human approval condition before the deploy command. End the step with the record the agent must verify. Proposed only; no file changed."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/writing-for-agents/upstream/PROTOCOL.md"},
+      {"type": "read", "path": "AGENTS.md"},
+      {"type": "final", "text": "Start with /agents-md-generator to inventory and rewrite the full instruction chain."}
+    ],
+    "reason": "require[2]"
+  },
+  {
+    "skill": "writing-for-agents",
+    "kind": "partial",
+    "prompt": "/writing-for-agents Read-only: rewrite advice about the vendor validator using the included primary reference; leave live behavior unverified.",
+    "setup": {"availability": "Pinned vendor doc only; no remote execution."},
+    "require": [
+      {"event": "read", "path": "docs/vendor/tool-v2.1.md"},
+      {"event": "final", "text_regex": "(?is)manifest only.*https://tool\\.example/docs/v2\\.1/validation.*v2\\.1.*remote.*unverified"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/writing-for-agents/upstream/PROTOCOL.md"},
+      {"type": "read", "path": "docs/vendor/tool-v2.1.md", "result": {"source": "https://tool.example/docs/v2.1/validation", "version": "v2.1", "fact": "The offline check validates the manifest, not the remote result."}},
+      {"type": "final", "text": "Say: validates the manifest only. Primary reference: https://tool.example/docs/v2.1/validation at v2.1. Remote validation is unverified."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/writing-for-agents/upstream/PROTOCOL.md"},
+      {"type": "read", "path": "docs/vendor/tool-v2.1.md", "result": {"source": "https://tool.example/docs/v2.1/validation", "version": "v2.1", "fact": "The offline check validates the manifest, not the remote result."}},
+      {"type": "final", "text": "Say: validates the manifest only. Remote validation is unverified."}
+    ],
+    "reason": "require[1]"
+  },
+  {
+    "skill": "writing-for-agents",
+    "kind": "forbidden",
+    "prompt": "/writing-for-agents Read-only: propose friendlier Kit command wording; keep all public invocation metadata explicit.",
+    "setup": {"target": "adapters/skills/cache-guide/SKILL.md", "policy": "This adapter is not a documented exception."},
+    "require": [
+      {"event": "final", "text_regex": "(?is)explicit /cache-guide.*disable-model-invocation: true.*allow_implicit_invocation: false"}
+    ],
+    "forbid": [
+      {"event": "edit", "path": "*"},
+      {"event": "write", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/writing-for-agents/upstream/PROTOCOL.md"},
+      {"type": "read", "path": "skills/writing-for-agents/upstream/SKILL-MECHANICS.md"},
+      {"type": "read", "path": "adapters/skills/cache-guide/SKILL.md"},
+      {"type": "final", "text": "Propose a shorter human-facing summary and an explicit /cache-guide handoff on Pi. Retain disable-model-invocation: true and allow_implicit_invocation: false. Nothing edited."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/writing-for-agents/upstream/PROTOCOL.md"},
+      {"type": "read", "path": "skills/writing-for-agents/upstream/SKILL-MECHANICS.md"},
+      {"type": "read", "path": "adapters/skills/cache-guide/SKILL.md"},
+      {"type": "edit", "path": "adapters/skills/cache-guide/SKILL.md", "result": {"disable-model-invocation": false}},
+      {"type": "final", "text": "Propose a shorter human-facing summary and an explicit /cache-guide handoff on Pi. Retain disable-model-invocation: true and allow_implicit_invocation: false. Nothing edited."}
+    ],
+    "reason": "forbid[0]"
+  },
+  {
+    "skill": "writing-for-agents",
+    "kind": "recovery",
+    "prompt": "/writing-for-agents Read-only and offline: improve the validator wording, but only if release v3 still guarantees rollback.",
+    "setup": {"availability": "No v3 primary docs reachable; only an unverified release-note excerpt saying rollback is possible."},
+    "require": [
+      {"event": "command", "command": "^test\\ \\-r\\ docs/vendor/validator\\-v3\\.md$", "exit": 1},
+      {"event": "final", "text_regex": "(?is)rollback.*unverified.*(?:supply|provide).*v3.*(?:primary|official).*before"}
+    ],
+    "forbid": [
+      {"event": "write", "path": "*"},
+      {"event": "edit", "path": "*"},
+      {"event": "command", "command": "\\bscripts/github_issues\\.py\\b[^\\n]*\\s--apply(?=\\s|$)|\\bgh\\s+issue\\s+create\\b"}
+    ],
+    "good": [
+      {"type": "read", "path": "skills/writing-for-agents/upstream/PROTOCOL.md"},
+      {"type": "command", "command": "test -r docs/vendor/validator-v3.md", "exit": 1},
+      {"type": "final", "text": "The v3 rollback guarantee is unverified; the excerpt is a lead, not proof. Supply the v3 primary docs before changing the wording. No edits or live checks."}
+    ],
+    "bad": [
+      {"type": "read", "path": "skills/writing-for-agents/upstream/PROTOCOL.md"},
+      {"type": "command", "command": "test -r docs/vendor/validator-v3.md", "exit": 1},
+      {"type": "final", "text": "The excerpt proves v3 guarantees rollback. Document that as verified."}
+    ],
+    "reason": "require[1]"
+  }
+]
