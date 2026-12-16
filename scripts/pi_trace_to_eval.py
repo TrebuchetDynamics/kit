@@ -108,7 +108,8 @@ def _read_paths(segment):
 def convert(path, skill, name=None):
     events, starts, final = [], {}, None
     model = ''
-    for raw in Path(path).read_text(encoding='utf-8').splitlines():
+    # Pi JSONL frames records with LF, not Unicode separators inside text.
+    for raw in Path(path).read_text(encoding='utf-8').split('\n'):
         if not raw.strip():
             continue
         try:
