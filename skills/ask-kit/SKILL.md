@@ -63,6 +63,7 @@ Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
 | [Explicitly refresh upstream Kit source and rerun the suite installer](../update-kit/SKILL.md) | `/update-kit` |
 | [Reconcile documents and issues against source evidence](../docs-sync/SKILL.md) | `/docs-sync` |
 | [Run a new experiment and publish findings (add `read-only` for inline research)](../autoresearch/SKILL.md) | `/autoresearch` |
+| [Search the public web and cite verified sources](../wigolo/SKILL.md) | `/wigolo` |
 | [A research question needs a falsifiable, sourced study](../heurisma/SKILL.md) | `/heurisma` |
 | One engineering method is missing (TDD, review, debugging) | Read [engineering](../engineering/REFERENCE.md) directly; no command |
 | [Identify the release app without building or uploading](../apk-get/SKILL.md) | `/apk-get read-only` |

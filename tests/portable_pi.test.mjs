@@ -7,7 +7,7 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
   const messages = [];
   register({registerCommand: (name, handler) => commands.set(name, handler),
     sendUserMessage: (...args) => messages.push(args)});
-  assert.equal(commands.size, 61);
+  assert.equal(commands.size, 62);
   assert.equal(messages.length, 0, 'registration does not activate any workflow');
   assert.equal(commands.has('orbi'), true);
   assert.equal(commands.has('push'), true);
@@ -110,6 +110,12 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
     assert.doesNotMatch(messages.at(-1)[0], /Planning contract\./);
     assert.equal(messages.at(-1)[0].endsWith(`User request (preserve scope and restrictions):\n${args}`), true);
   }
+  for (const query of ['', 'help', 'python "release notes" --json $(echo literal)']) {
+    await commands.get('wigolo').handler(query, {isIdle: () => false});
+    await assertWorkflow('wigolo');
+    if (query) assert.equal(messages.at(-1)[0].endsWith(query), true);
+    assert.deepEqual(messages.at(-1)[1], {deliverAs: 'followUp'});
+  }
   for (const args of ['', 'map', 'scope "src/my app"', 'impact validate_config', 'report']) {
     await commands.get('repomix').handler(args, {isIdle: () => true});
     await assertWorkflow('repomix');
@@ -147,7 +153,7 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
     'improve-codebase-architecture': 'improve-codebase-architecture',
     'ask-kit': 'ask-kit',
     'responsive-screenshots': 'responsive-screenshots',
-    ladybird: 'ladybird',
+    ladybird: 'ladybird', wigolo: 'wigolo',
     ...Object.fromEntries(selectors.map(selector => [`autoresearch-${selector}`, 'autoresearch'])),
   })) {
     await commands.get(name).handler('questions only', {isIdle: () => true});
@@ -495,7 +501,7 @@ test('installed archive resolves portable references and commands without checko
         if (!match[1].includes('://')) await stat(fileURLToPath(new URL(match[1], pathToFileURL(path))));
       }
     }
-    assert.equal(skillCount, 48);
+    assert.equal(skillCount, 49);
     const sakurai = join(installed, 'skills/sakurai');
     assert.deepEqual((await readdir(sakurai)).sort(), ['SKILL.md', 'UPSTREAM.json']);
     assert.equal(await readFile(join(sakurai, 'SKILL.md'), 'utf8'),
@@ -579,7 +585,7 @@ test('installed archive resolves portable references and commands without checko
     const {default: installedRegister} = await import(pathToFileURL(join(installed, 'adapters/pi.mjs')));
     installedRegister({registerCommand: (name, handler) => commands.set(name, handler),
       sendUserMessage: (...args) => messages.push(args)});
-    assert.equal(commands.size, 61);
+    assert.equal(commands.size, 62);
     const packagedSkills = archive.files.flatMap(({path}) => {
       const name = /^adapters\/skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1];
       return name && name !== 'state-machine' ? [name] : [];

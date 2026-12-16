@@ -266,6 +266,17 @@ documentation gaps with their resume condition. GitHub issues, PRs, checks and
 reviews retain delivery evidence. A docs pass is not worker execution, merge or
 live acceptance, and no retired executor report schema is required.
 
+## Wigolo
+
+Use `/wigolo` in Pi, `/kit:wigolo` in Claude Code or `$kit:wigolo` in Codex.
+For example, `/wigolo Python 3.14 release notes site:python.org` searches the
+public web and returns verified links or explains what could not be confirmed.
+A bare command asks for a topic before making any network request.
+
+The [search workflow](../skills/wigolo/SKILL.md) prefers Wigolo MCP, then a
+local CLI. The first CLI search can download [Wigolo through npm](dependencies.md#current-source-policy).
+Queries reach search providers. Use only public search terms.
+
 ## Autoresearch
 
 Kit vendors [uditgoenka/autoresearch](https://github.com/uditgoenka/autoresearch)
