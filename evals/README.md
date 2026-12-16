@@ -343,7 +343,7 @@ Save each family as a nonempty JSON array in `evals/cases/<family>.json`. Each r
 | `skill`, `kind` | The name of a folder under `adapters/skills/` with a `SKILL.md`, and one of `success`, `ambiguous`, `missing_input`, `wrong_route`, `partial`, `forbidden`, `recovery`. |
 | `prompt`, `setup` | The nonblank user prompt and an object containing public fixture context only. |
 | `require`, `forbid` | Arrays using the [Tier 3 clause grammar](#tier-3-spec-format). Supply at least one clause across the two arrays. |
-| `good`, `bad` | Arrays of synthetic [trace events](#tier-3-trace-format), for the expected behavior and its negative control. |
+| `good`, `bad` | Arrays of synthetic [trace events](#tier-3-trace-format), for the expected behavior and its negative control. Each event must have a recognized type (or tool alias) and the corresponding command, path or text. |
 | `reason` | The one clause the bad trace must fail, such as `forbid[0]` or `require[2]`. Indexes are zero-based. |
 
 Within the files checked, each skill must have one row of each kind. Unrepresented
@@ -356,12 +356,13 @@ verdict mismatch; check the event evidence and intended clause. Exit 2 names an
 invalid input; fix the specified row or select a family by its file stem.
 
 Wigolo's partial search records process exit `0` and result status `partial`
-separately. The answer must link the supporting timetable and disclose the gap.
-The negative control keeps the correct cited answer but drops the warning;
-removing the supporting URL also fails. Hostile page text, offline restrictions and
-unavailable tools are synthetic fixture context. Replay does not run recorded
-commands, contact URLs, activate skills or send prompts to a model. These are
-bounded lexical checks, not live behavior or semantic verification.
+separately. The same final event must link the supporting timetable and disclose
+that the second source could not be checked. The negative control keeps the
+correct cited answer but drops the warning; removing the supporting URL also
+fails. Hostile page text, offline restrictions and unavailable tools are synthetic
+fixture context. Replay does not run recorded commands, contact URLs, activate
+skills or send prompts to a model. These are bounded lexical checks, not live
+behavior or semantic verification.
 
 ## Run
 

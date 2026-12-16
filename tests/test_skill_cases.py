@@ -50,14 +50,24 @@ class SkillCasesTests(unittest.TestCase):
 
         source = command['result']['evidence'][0]['url']
         self.assertIn(source, bad)
-        for unsupported in ('', 'https://example.org/transit/weekday'):
+        for unsupported in ('', 'https://example.org/transit/weekday',
+                            'https://example.org/redirect?url=' + source):
             with self.subTest(url=unsupported):
                 result = grade(case['good'][:-1] + [
                     {'type': 'final', 'text': good.replace(source, unsupported)},
                 ])
                 self.assertFalse(result['ok'], result)
                 self.assertEqual(len(result['failures']), 1)
-                self.assertIn('https://', result['failures'][0])
+                self.assertEqual(result['matched'][case['reason']], 0)
+
+        for finals in (
+            [bad, 'Route 7 runs on Saturday. Partial coverage: I could not check a second source.'],
+            [bad + ' No partial coverage: both sources were checked.'],
+        ):
+            with self.subTest(finals=finals):
+                result = grade(case['good'][:-1] + [{'type': 'final', 'text': text} for text in finals])
+                self.assertFalse(result['ok'], result)
+                self.assertEqual(result['matched'][case['reason']], 0)
 
     def test_replays_seven_pairs_without_running_commands(self):
         with (patch('subprocess.Popen', side_effect=AssertionError('launched a process')),
@@ -95,13 +105,31 @@ class SkillCasesTests(unittest.TestCase):
             self.assertEqual(status, 2)
             self.assertIn("unknown case family '../wigolo'", err)
 
+    def test_accepts_tier3_tool_aliases(self):
+        rows = json.loads(WIGOLO.read_bytes())
+        event = rows[0]['good'][0]
+        event.update(type='tool', tool='shell', args={'command': event.pop('command')})
+        rows[0]['good'].insert(1, {'type': 'tool', 'tool': 'read', 'args': {'path': 'fixture.txt'}})
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            (directory / WIGOLO.name).write_text(json.dumps(rows), encoding='utf-8')
+            self.assertEqual(run_cases(directory), (0, 'Checked 1 skill, 7 cases.\n', ''))
+
     def test_invalid_cases_report_the_offending_identity(self):
         mutations = (
             ('non-object row', lambda rows, row: rows.append([]), 'row 8', 'case object'),
             ('missing field', lambda rows, row: row.pop('prompt'), 'wigolo/partial', 'prompt'),
             ('blank prompt', lambda rows, row: row.update(prompt=' '), 'wigolo/partial', 'prompt'),
             ('bad setup', lambda rows, row: row.update(setup=[]), 'wigolo/partial', 'setup'),
-            ('bad events', lambda rows, row: row.update(good=[{}]), 'wigolo/partial', 'good'),
+            ('bad events', lambda rows, row: row.update(good=[{}]), 'wigolo/partial', 'good[0]'),
+            ('unknown event', lambda rows, row: row['good'].append({'type': 'fianl'}),
+             'wigolo/partial', 'good[2]'),
+            ('missing command', lambda rows, row: rows[1]['bad'][0].pop('command'),
+             'wigolo/ambiguous', 'bad[0]: command event needs command text'),
+            ('missing path', lambda rows, row: row['good'].append({'type': 'read'}),
+             'wigolo/partial', 'good[2]: read event needs a path'),
+            ('missing text', lambda rows, row: row['bad'][-1].pop('text'),
+             'wigolo/partial', 'bad[1]'),
             ('unknown skill', lambda rows, row: row.update(skill='no-such-adapter'),
              'no-such-adapter/partial', 'unknown adapter'),
             ('bad kind', lambda rows, row: row.update(kind=[]), 'wigolo/[]', 'unknown kind'),
@@ -141,15 +169,16 @@ class SkillCasesTests(unittest.TestCase):
                 with self.subTest(problem=problem):
                     rows = json.loads(WIGOLO.read_bytes())
                     row = next(row for row in rows if row['kind'] == 'partial')
+                    reason = row['reason']
                     if problem == 'wrong clause':
-                        row['reason'] = 'require[1]'
-                        expected = 'expected to fail only require[1]; failed clauses: require[2]'
+                        row['reason'] = 'require[0]'
+                        expected = f'expected to fail only require[0]; failed clauses: {reason}'
                     elif problem == 'extra failed clause':
                         row['bad'].pop(0)
-                        expected = 'expected to fail only require[2]; failed clauses: require[0], require[2]'
+                        expected = f'expected to fail only {reason}; failed clauses: require[0], {reason}'
                     elif problem == 'bad passes':
                         row['bad'] = row['good']
-                        expected = 'expected to fail only require[2]; failed clauses: none'
+                        expected = f'expected to fail only {reason}; failed clauses: none'
                     else:
                         row['good'] = row['bad']
                         expected = 'good trace failed: missing required'

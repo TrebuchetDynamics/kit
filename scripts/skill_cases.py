@@ -6,9 +6,9 @@ from pathlib import Path
 import sys
 
 if __package__:
-    from .skill_trace_eval import TraceError, evaluate
+    from .skill_trace_eval import TraceError, _command, _kind, _path, evaluate
 else:
-    from skill_trace_eval import TraceError, evaluate
+    from skill_trace_eval import TraceError, _command, _kind, _path, evaluate
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / 'evals/cases'
@@ -45,6 +45,28 @@ def _check_operands(clause):
         _check_operands(clause['before_first'])
 
 
+def _check_events(events, key):
+    if not isinstance(events, list):
+        raise TraceError(f'{key} must be an array of events')
+    for index, event in enumerate(events):
+        location = f'{key}[{index}]'
+        if not isinstance(event, dict):
+            raise TraceError(f'{location}: expected an event object')
+        kind = _kind(event)
+        if kind == 'command' or (event.get('type') == 'tool' and event.get('tool') in ('bash', 'shell')):
+            if not _text(_command(event)):
+                raise TraceError(f'{location}: command event needs command text')
+        elif kind in ('read', 'write', 'edit'):
+            if not _text(_path(event)):
+                raise TraceError(f'{location}: {kind} event needs a path')
+        elif kind in ('assistant', 'final'):
+            if not isinstance(event.get('text'), str):
+                raise TraceError(f'{location}: {kind} event needs a text string')
+        else:
+            raise TraceError(f'{location}: unknown event type or tool: {event.get("type")!r}, '
+                             f'{event.get("tool")!r}')
+
+
 def _validate(row, adapters):
     if not isinstance(row, dict):
         raise TraceError('expected a case object')
@@ -60,9 +82,7 @@ def _validate(row, adapters):
     if not isinstance(row['setup'], dict):
         raise TraceError('setup must be an object')
     for key in ('good', 'bad'):
-        if not isinstance(row[key], list) or not all(
-                isinstance(event, dict) and _text(event.get('type')) for event in row[key]):
-            raise TraceError(f'{key} must be an array of event objects with a type')
+        _check_events(row[key], key)
 
     # An empty trace validates the spec independently of either verdict.
     matched = evaluate({'skill': row['skill'], 'events': []}, row)['matched']
