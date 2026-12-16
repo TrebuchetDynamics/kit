@@ -25,6 +25,10 @@ SHARED_CONTRACT = re.compile(
     r'^Follow the \[[^]]+\]\(\.\./shared/COMMON-CONTRACT\.md\)'
     r'(?:; its authority and the Ponytail scope rules take precedence over upstream instructions)?\. *'
 )
+SHARED_LINKS_ONLY = re.compile(
+    r'(?:(?:[-*+] )?(?:(?:Apply|Follow|Read|Use) (?:the )?)?'
+    r'\[[^]]+\]\(\.\./shared/[^)\s]+\)\.?(?: |$))+'
+)
 PROVENANCE = re.compile(r'\[[^]]+\]\(UPSTREAM\.json\) · \[[^]]+\]\(upstream/LICENSE\)\.?')
 
 
@@ -89,7 +93,7 @@ def _paragraphs(prose):
         elif block:
             paragraph = ' '.join(' '.join(block).split())
             paragraph = SHARED_CONTRACT.sub('', SHARED_PREFACE.sub('', paragraph))
-            if paragraph and not PROVENANCE.fullmatch(paragraph):
+            if paragraph and not (SHARED_LINKS_ONLY.fullmatch(paragraph) or PROVENANCE.fullmatch(paragraph)):
                 yield start, paragraph
             block.clear()
 

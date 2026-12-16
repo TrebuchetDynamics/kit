@@ -100,8 +100,12 @@ class SkillInventoryTests(unittest.TestCase):
             seed_corpus(root)
             preface = ('---\ndescription: Fixture\n---\n\n# Same heading\n\n'
                        'Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the\n'
-                       '[communication rules](../shared/COMMUNICATION.md) to user-facing text.\n\n')
-            distinctive = 'Keep the café receipt before closing the search.'
+                       '[communication rules](../shared/COMMUNICATION.md) to user-facing text.\n\n'
+                       '- [Shared contract](../shared/COMMON-CONTRACT.md)\n'
+                       '- [Definition of Done](../shared/DEFINITION-OF-DONE.md)\n\n'
+                       'Use the [shared contract](../shared/COMMON-CONTRACT.md).\n\n')
+            distinctive = ('Keep the café receipt under the '
+                           '[shared contract](../shared/COMMON-CONTRACT.md) before closing the search.')
             engineering = (preface + distinctive + '\n\n'
                            'Read [a](references/a.md) or [a again](references/a.md#receipt).\n')
             wigolo = preface + distinctive.replace(' before', '\n before') + '\n'
@@ -111,9 +115,9 @@ class SkillInventoryTests(unittest.TestCase):
             status, before, err = run_inventory(root)
             self.assertEqual((status, err), (0, ''))
             reference_size = '1 referenced file: 2 lines, 10 UTF-8 bytes'
-            self.assertIn(f'skills/engineering/SKILL.md: 12 lines, '
+            self.assertIn(f'skills/engineering/SKILL.md: 17 lines, '
                           f'{len(engineering.encode("utf-8"))} UTF-8 bytes; {reference_size}', before)
-            lead = ('- skills/engineering/SKILL.md:10, skills/wigolo/SKILL.md:10\n'
+            lead = ('- skills/engineering/SKILL.md:15, skills/wigolo/SKILL.md:15\n'
                     f'  {distinctive}\n')
             self.assertEqual(before.split('\nLikely overlaps')[1].split('\n', 1)[1], lead)
 
@@ -121,7 +125,7 @@ class SkillInventoryTests(unittest.TestCase):
             write(root, 'skills/engineering/SKILL.md', engineering + growth)
             status, after, err = run_inventory(root)
             self.assertEqual((status, err), (0, ''))
-            self.assertIn(f'skills/engineering/SKILL.md: 14 lines, '
+            self.assertIn(f'skills/engineering/SKILL.md: 19 lines, '
                           f'{len((engineering + growth).encode("utf-8"))} UTF-8 bytes; {reference_size}', after)
             self.assertEqual(after.split('\nLikely overlaps')[1].split('\n', 1)[1], lead)
             self.assertEqual(run_inventory(root), (0, after, ''))

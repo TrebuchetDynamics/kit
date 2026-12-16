@@ -394,9 +394,10 @@ does not follow reference chains. Compare counts before and after one edit to
 see what moved or grew. Counts are not token budgets, ranks or deletion criteria.
 The likely-overlap list shows exact paragraphs after whitespace normalization,
 with repository paths and start lines. It excludes metadata, headings, tables,
-fenced examples and standard shared-entry and provenance boilerplate. Use those
-locations as review leads, not as evidence that two instructions are redundant.
-Neither size nor repeated wording fails the coverage check.
+fenced examples, standard shared-entry and provenance boilerplate, and standalone
+links or simple calls to shared rules. Use those locations as review leads, not
+as evidence that two instructions are redundant. Neither size nor repeated
+wording fails the coverage check.
 
 Before keeping a removal, replay the same cases and negative controls. Change one
 thing: compare the edit with the original instructions on the same model, or
