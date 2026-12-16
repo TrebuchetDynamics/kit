@@ -1,4 +1,5 @@
 """Kit-owned /game-review contract and the measurement procedure it shares with /sakurai."""
+from collections import Counter
 from pathlib import Path
 import re
 import unittest
@@ -73,6 +74,31 @@ class GameReviewTests(unittest.TestCase):
             body = section(index, f'## {area}\n', '\n## ')
             for term in terms:
                 self.assertRegex(body, rf'(?i)\b{term}\b')
+
+    def test_full_review_groups_account_for_each_technique_once(self):
+        # Reviewers can split the 17 areas. Only cloud shadows crosses areas.
+        intro, *sections = TECHNIQUES.read_text().split('\n## ')
+        areas = {}
+        for section_text in sections:
+            name, body = section_text.split('\n', 1)
+            areas[name] = [
+                item.strip().casefold()
+                for group in re.findall(r'^- \*\*.+?\?\*\* (.+)\.$', body, re.M)
+                for item in group.split(',')
+            ]
+            self.assertTrue(areas[name] and all(areas[name]), name)
+        counts = Counter(item for items in areas.values() for item in items)
+        self.assertEqual({k: n for k, n in counts.items() if n > 1}, {'cloud shadows': 2})
+        self.assertEqual(len(counts), 344)
+        self.assertIn(f'{len(counts)} distinct entries', intro)
+        assigned = []
+        groups = re.findall(r'^\| [^|]+ \| ([^|]+) \| (\d+) \|$', intro, re.M)
+        for names, total in groups:
+            group = names.split(', ')
+            assigned.extend(group)
+            self.assertEqual(len({item for name in group for item in areas[name]}), int(total))
+        self.assertCountEqual(assigned, list(areas))
+        self.assertEqual(sum(int(total) for _, total in groups), len(counts))
 
     def test_lenses_feel_scores_and_findings_contract(self):
         text = SKILL.read_text()

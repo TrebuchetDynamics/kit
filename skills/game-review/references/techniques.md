@@ -5,6 +5,17 @@ Each question suggests what to inspect in a replay, setting or trace. Choose
 one comparison at a time. Treat the listed techniques as alternatives or
 related checks. Keep the game's intended look and controls as the baseline.
 
+For a full review, use these three questions to divide the work or check
+coverage yourself. The 17 areas contain **344 distinct entries**. Count each
+comma-separated entry once. Keep slash-separated alternatives together.
+Two areas in the first group list cloud shadows. Count them once.
+
+| Review question | Areas | Distinct entries |
+| --- | --- | --- |
+| Can the player read the scene as light changes? | Lighting, Shadows and occlusion, Reflections, Ray and path tracing, Atmosphere and sky | 112 |
+| Can the player recognize surfaces and navigate? | Materials and surfaces, Geometry and detail, Water, Foliage and nature, World building | 116 |
+| Can the player act and perceive the result in time? | Post-processing and camera, Anti-aliasing and upscaling, Animation and characters, VFX and physics, Game feel, Audio, Performance | 116 |
+
 ## Lighting
 
 - **Does light follow moving objects and changing rooms?** Global illumination (GI), real-time GI, baked GI, lightmaps, light probes, irradiance volumes.

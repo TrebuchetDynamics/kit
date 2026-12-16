@@ -6,14 +6,15 @@ Use these checks inside the selected [Game Review lenses](../SKILL.md#2-select-t
 
 ## Choose the scene
 
-1. Establish the intended look, camera, player action, target device, input,
-   resolution, quality preset and frame-rate goal from the available material.
+1. Establish the intended look, engine, camera, player action, target device,
+   input, resolution, quality preset and frame-rate goal from available material.
    Mark unknowns. Preserve deliberate choices such as pixel edges or stepped motion.
 2. For a terminal game, follow the turn, feedback and recovery. For 2D, check
    silhouettes, layers and timing at the actual display scale. For 3D, also
    check depth, lighting transitions and camera motion. Use only the rows
    that could change a finding.
-3. Pick one repeatable scene per symptom. Compare the current behavior with
+3. Pick one repeatable scene per symptom. Identify the save, seed, input
+   sequence or clip timestamp when available. Compare the current behavior with
    the cheapest plausible adjustment before suggesting a new rendering system.
    State what the player gains, the likely cost or risk, and what must stay
    intact. Describe a proposed comparison as unrun unless actually observed.
@@ -22,27 +23,36 @@ Use these checks inside the selected [Game Review lenses](../SKILL.md#2-select-t
 
 For named techniques or an explicit checklist, read the requested sections of
 the [technique index](techniques.md). For a list of names, review only those
-techniques, including any outside the index. For “everything in this area”
-use all entries under that heading. Skip the index for a general polish review.
+techniques, including any outside the index. Expand whole areas to their
+entries. For all 17 areas, use the three groups at the top of the index.
+Skip the index for a general polish review.
 
-Account for each requested technique once, even when it appears twice
-(such as cloud shadows). Group names that share a verdict and reason.
+Account for each requested technique once. Group names that share a reason.
 Use **reviewed** with the supporting evidence, **unverified**
-with the missing check, or **not applicable** with the reason. Split a group
-when the evidence differs. Keep names visible for itemized requests.
-Check for omissions before returning the review. Keep this coverage separate
-from prioritized findings and publish only through step 7 of Game Review.
+with the missing check, or **not applicable** with the reason. Judge each
+entry on its own evidence. A transcript can prove that a prompt is wrong
+while leaving input response unverified.
 
 Distinguish what the engine supports, what the shipping preset enables and
 what the player experiences. A disabled effect can rule out a cause in this
 build. Its value as an alternative still needs a comparison.
 
-If the user requests subagents and the host supports them, split only
-independent checks within the selected lenses. Give each a fresh context
-window, the relevant evidence, read-only scope and one question to answer
-with a cited observation or an evidence gap. The lead checks coverage,
-reconciles overlap, ranks findings and owns the single issue handoff.
-Otherwise review directly.
+If the user requests subagents and the host supports them, assign disjoint
+groups to available reviewers. Otherwise review directly. Give each reviewer
+a fresh context window, read-only scope, the same target build and scene,
+relevant evidence and one question. Ask for grouped verdicts with evidence
+or gaps and the smallest test for each finding. Keep deep tests within the
+selected lenses. The lead checks conflicting reports against the same build,
+device and preset. Keep unresolved claims unverified. Finish missing groups
+directly or identify the incomplete scope.
+
+Merge findings that share a fix and a check. Lead with the highest-impact
+player problem. For a full checklist, give compact totals for each verdict
+with reasons and exceptions. Verify that the groups cover the requested names
+once and that the totals add up. Report incomplete coverage if either check
+fails. These counts describe coverage, never a quality score. Keep names
+visible for itemized requests. Only the lead publishes
+qualifying findings through step 7. Report-only reviews stay inline.
 
 ## Match the symptom to a check
 
