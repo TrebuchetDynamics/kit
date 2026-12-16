@@ -109,8 +109,18 @@ paraphrases a routine command; extra reasoning needs a concrete unmet need.
 session/env dump or implicit installed-helper update. Status never invokes
 [`/unblock`](../unblock/SKILL.md), changes labels, requeues or repairs branches.
 
-**Done when** the receipt leads with the repository, deployment-bound package
-version/revision and provenance, scheduler state, each observed slot and the queue.
+**Done when** the repository receipt opens with two answers, each with issue
+number, short title and link when known.
+
+- **Active** — list each verified assignment from `activity.slots` with its slot
+  and phase. Say when a worker's issue is unknown. Never promote a label to an assignment.
+- **Next ready** — use `queue.next_ready`. Name the first eligible fresh issue
+  and priority, or report none or unknown with the reason. Resumed work can run first.
+
+Then summarize scheduler health, slot counts, deployment-bound package version,
+revision, provenance and queue counts. Group idle slots and summarize the remaining
+backlog unless the user requests the list. A slot's `shared_worker_limit` applies
+across the user's capped deployments. It gives no target for this repository.
 Relay `.worktrees/` disk use per deployment, or why it could not be measured.
 Relay `last_lifecycle` as the last recorded Kit helper action, not current state.
 Relay `deployment.engine` separately from selected source/pin and `bootstrap_cli`:
@@ -137,7 +147,7 @@ Both are read-only. Status never relabels or releases an issue.
 
 ### Pending queue evidence
 
-Status reports the verified ready queue and grouped open pending issues: actionable
+The receipt retains the verified ready queue and grouped open pending issues: actionable
 blocker, active/owned, native dependency, planning/paused, epic coordination, ready
 and unknown, each with number/link, evidenced reason, next action and observed
 prerequisite. Zero ready is not zero pending. Ready issues are not claimed. Ready

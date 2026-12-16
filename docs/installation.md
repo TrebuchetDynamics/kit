@@ -357,7 +357,12 @@ paused deployments**. A deployment whose last Kit scheduling record is
 stopped. Later `/orbi prune`, `/orbi set` and prepare-only setup records do not
 end the stop; only `/orbi start` (or public `/orbi setup`) or a plain `update`
 does. Such a deployment is kept stopped: the row reads `stopped by /orbi stop (left stopped)`, and the progress
-output says to run `/orbi start` in that repository to resume it. When every other deployment is already pinned to the newest
+output says to run `/orbi start` in that repository to resume it. After a
+repository rename, an explicitly stopped deployment may still name the
+replacement's checkout. If its workers and timers are inactive and have no
+queued jobs, Kit verifies the checkout against the replacement deployment,
+keeps the old config and pin, and refuses any service action on the old units.
+When every other deployment is already pinned to the newest
 release and all its configured timers are enabled and active, the installer
 changes nothing: running workers continue and the row reads `already current
 (left running)`. If any deployment needs a change, the whole fleet takes the
@@ -370,11 +375,12 @@ entry for its UID, the linger directory can be listed and has no marker for the
 account, and no readable unit evidence names Orbi. The Orbi receipt records only
 the unchecked account names, and the final Orbi summary line lists them as
 `not checked: <accounts> (home unreadable, no running manager, no linger)`.
-A system account below the login UID range (other than root) whose login shell
-is `nologin` or `false` is also left unchecked while its user manager runs, for
-example the `sddm` or `gdm` login-screen greeter: nobody signs in there to
-install Orbi, and its private home cannot be read without root. The receipt
-lists it under `not_checked_running` too.
+Login-screen greeters can have a private home or a private service manager.
+For a running non-root system account below the login UID range with shell
+`nologin` or `false`, the receipt lists inaccessible accounts under
+`not_checked_running`. If the home is readable but the manager denies access,
+the installer requires empty or absent user unit directories. Any entry,
+including a drop-in or a link, keeps the manager in the required inventory.
 This skip does not fail the refresh. Unverified
 coverage for other accounts, inaccessible managers, ambiguous unit/config/owner
 bindings or missing noninteractive write access hold the entire Orbi fleet
@@ -383,11 +389,20 @@ before any stop.
 Each manager may list up to 2048 installed or loaded services and timers. The
 installer checks only units whose manager-reported command, environment,
 working directory or unit paths mention Orbi; it does not parse unrelated unit
-files. At most 256 Orbi units per manager are checked in detail. A drop-in is
-treated as an override, except a root-owned vendor file in
+files. At most 256 Orbi units per manager are checked in detail. The installer
+accepts a root-owned vendor drop-in in
 `/usr/lib/systemd/{system,user}/service.d/` that only sets
 `TimeoutStopFailureMode` or `TimeoutStartFailureMode` in `[Service]`, such as
 Fedora's `10-timeout-abort.conf`.
+
+The fleet refresh also recognizes the [reviewed 16-worker launcher](../tests/fixtures/orbi-cap)
+at `~/.local/libexec/orbi-cap`. It must be an unshared regular file owned by
+the installing user with mode `0700` and the reviewed contents. The exact
+`90-local-load-limit.conf` on the matching user service template runs only
+`%h/.local/libexec/orbi-cap %h/.local/bin/orbi` with `CPUQuota=150%` and
+`MemoryHigh=12G`. A systemd runtime setting for that instance can repeat the
+same CPU quota. Kit preserves these limits and rechecks the launcher and
+unit files during refresh. Other overrides still hold the fleet.
 
 The deployment file and engine execution owner must match the installing account;
 Kit does not switch users or invoke sudo. During inventory, it removes group/other

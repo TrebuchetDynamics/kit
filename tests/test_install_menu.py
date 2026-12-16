@@ -2035,6 +2035,8 @@ elif verb in ('disable', 'stop', 'start', 'enable'):
             for loaded in units.values():
                 loaded['NeedDaemonReload'] = 'yes'
         unit['UnitFileState'] = 'enabled' if verb == 'enable' else 'disabled'
+        if verb == 'enable' and os.environ.get('CHANGE_WORKER_ON_ENABLE') == args[-1]:
+            units[unit['Unit']]['ExecStart'] = '{ path=/bin/false ; argv[]=/bin/false ; }'
     if verb == 'disable' and '--now' in args:
         unit.update(ActiveState='inactive', SubState='dead')
     path.write_text(json.dumps(state))
@@ -2269,6 +2271,30 @@ Path.iterdir = iterdir
         self.assertIn('stopped by /orbi stop (left stopped)', result.stdout)
         self.assertIn('To start a stopped deployment again, run /orbi start in its repository.', result.stdout)
 
+    def test_orbi_fleet_retains_stopped_deployment_after_checkout_rename(self):
+        receipt, _, _ = self.orbi_fleet_fixture()
+        checkout = self.home / 'repos/working'
+        checkout.mkdir(parents=True)
+        old = self.home / 'paused/orbi.toml'
+        current = self.home / 'working/orbi.toml'
+        base = current.read_text()
+        old.write_text(old.read_text() + f'repo_dir = "{checkout}"\n')
+        original = old.read_bytes()
+        stop = old.parent / 'lifecycle.log'
+        stop.write_text(json.dumps(dict(timestamp='2026-01-01', user='owner', action='stop',
+                                        argv=['stop'], result='stopped')) + '\n')
+        # A stopped deployment alone cannot vouch for a mismatched repository.
+        held = self.install('--only', 'orbi', env={'KIT_INSTALL_REPORT': str(receipt)})
+        self.assertEqual(held.returncode, 1)
+        self.assertIn('not exactly example/working', held.stdout)
+        current.write_text(base + f'repo_dir = "{checkout}"\n')
+        result = self.install('--only', 'orbi', env={'KIT_INSTALL_REPORT': str(receipt),
+                                                    'FAIL_RELEASE_CHECK': str(old)})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('stopped by /orbi stop', result.stdout)
+        self.assertEqual(old.read_bytes(), original)
+        self.assertFalse(any(' start paused-' in call for call in self.calls('systemctl')))
+
     def test_rerun_on_a_current_fleet_leaves_it_running(self):
         receipt, state, head = self.orbi_fleet_fixture()
         first = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})
@@ -2473,7 +2499,7 @@ Path.stat = stat
                          f'No installed Orbi deployment verified; CLI only; not checked: alice {reason}')
         self.assertEqual(install_menu.orbi_fleet_summary(receipt, verbose=True),
                          'No installed Orbi deployment verified; CLI only; not checked: alice, 1 system account '
-                         f'{reason}, 1 running system account (home unreadable, no login shell)')
+                         f'{reason}, 1 running system account (home or manager inaccessible, no login shell)')
         only_greeter = {'status': 'no_deployments', 'not_checked': ['sddm'],
                         'not_checked_system': ['sddm'], 'not_checked_running': ['sddm']}
         self.assertNotIn('not checked', install_menu.orbi_fleet_summary(only_greeter))
@@ -2875,6 +2901,14 @@ Path.stat = stat
                 self.assertEqual(state.read_bytes(), original)
                 self.assertEqual(self.calls('orbi sync-engine-source'), [])
                 del service[prop]
+
+    def test_orbi_fleet_rechecks_worker_after_timer_enable(self):
+        receipt, _, _ = self.orbi_fleet_fixture()
+        result = self.install('update', '--only', 'orbi', env={
+            'KIT_INSTALL_REPORT': str(receipt), 'CHANGE_WORKER_ON_ENABLE': 'paused-worker.timer'})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('unit identity or scheduler changed', result.stdout)
+        self.assertFalse(any(' start paused-worker.timer' in call for call in self.calls('systemctl')))
 
     def test_orbi_partial_failures_keep_bound_receipts(self):
         for phase, failed_step in (('stop', 'stop_service'), ('sync', 'sync_engine_source'),

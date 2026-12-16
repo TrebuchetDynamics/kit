@@ -246,6 +246,9 @@ and verification evidence without full status, bootstrap or network probes. Miss
 deployment is unconfigured; unverifiable metadata is unknown, never the global CLI.
 Bare invocation reads status; `--repo-dir` selects the
 canonical repository and `--config` selects its existing native configuration.
+Repository status leads with verified **Active** assignments and the **Next ready**
+fresh issue candidate. Resumed work can take precedence. See
+[queue ordering and coverage](../skills/orbi/references/lifecycle.md#pending-issues-and-read-coverage).
 Explicit `/orbi start`, plain `/orbi update`, and `install.sh` with Orbi selected
 authorize activation. Verify unit and file ownership, the release pin and a passing
 `orbi check`. Neither a cutover record nor separate human approval is required.

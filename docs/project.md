@@ -97,6 +97,19 @@ Existing local tasks, attempts and recovery state are preserved migration inputs
 not a second queue. Follow [Plan Handoff](../skills/shared/PLAN-HANDOFF.md).
 No store cleanup, setup preview or source change proves live qualification.
 
+### Self-hosted Orbi integration
+
+Orbi owns issue selection and delivery within each deployment. Kit owns fleet
+management, dashboards and analytics across deployments. Develop these capabilities
+independently of upstream acceptance. Keep upstream requests open when Kit supplies
+its own implementation.
+
+Prefer documented native Orbi interfaces when the installed version supports the
+required behavior. For example, status must remain read-only and distinguish a
+verified worker assignment from a ready candidate. Where a native interface falls
+short, use local observations and GitHub evidence and report any gaps. Kit must
+remain usable without private Orbi Cloud interfaces.
+
 ## Data and trust boundaries
 
 Project documents and tasks belong to the target repository. Host session and

@@ -1845,6 +1845,25 @@ def pending_classification(issue, dispatch_label, milestone=None):
     return group, item, incomplete
 
 
+def ready_rank(item):
+    # Orbi's ordinary fresh-claim scans. Keep GitHub's CREATED_AT ASC within each.
+    for rank, label in enumerate(orbi_policy.READY_PRIORITIES):
+        if label in item['labels']:
+            return rank
+    return len(orbi_policy.READY_PRIORITIES)
+
+
+def next_ready(queue, held=()):
+    if not queue['coverage']['readiness_complete']:
+        return {'state': 'unknown', 'reason': 'queue policy or issue coverage incomplete'}
+    for item in queue['pending']['ready']:
+        if item['number'] not in held:
+            priority = (*orbi_policy.READY_PRIORITIES, 'normal')[ready_rank(item)]
+            return {'state': 'candidate', 'priority': priority,
+                    'issue': {key: item[key] for key in ('number', 'title', 'url')}}
+    return {'state': 'none'}
+
+
 def queue_evidence(ctx, repo, target=None):
     milestone = None
     policy_failure = None
@@ -1902,6 +1921,8 @@ def queue_evidence(ctx, repo, target=None):
     details_left, pr_cache = QUEUE_DETAIL_LIMIT, {}
     # Prioritize blockers for the bounded detail budget, retaining list order within groups.
     classified = [pending_classification(issue, dispatch_label, milestone) for issue in issues.values()]
+    # Comment/PR detail gaps affect recovery advice, not the fresh-issue ranking.
+    readiness_complete = listing_complete and not gaps and not any(row[2] for row in classified)
     classified.sort(key=lambda row: list(groups).index(row[0]))
     for group, item, incomplete in classified:
         groups[group].append(item)
@@ -1981,6 +2002,7 @@ def queue_evidence(ctx, repo, target=None):
                 'closed PR, not evidence of successful delivery')
 
     coverage = {'complete': listing_complete and not gaps, 'listing_complete': listing_complete,
+                'readiness_complete': readiness_complete,
                 'pages_read': pages, 'page_limit': QUEUE_PAGE_LIMIT, 'page_size': 100,
                 'detail_limit': QUEUE_DETAIL_LIMIT, 'details_read': QUEUE_DETAIL_LIMIT - details_left,
                 'gaps': gaps}
@@ -1992,6 +2014,7 @@ def queue_evidence(ctx, repo, target=None):
                               'rerun read-only status. Counts are observed lower bounds, not an empty repository.')}
     if issues or listing_complete:
         if not policy_failure:
+            groups['ready'].sort(key=ready_rank)
             result['ready'] = [f"#{item['number']} {item['title']}" for item in groups['ready']]
         result.update(pending_count=len(issues), pending=groups)
     if policy_failure:
@@ -2000,6 +2023,7 @@ def queue_evidence(ctx, repo, target=None):
             result['state'] = 'partial'
     if gaps:
         result['reason'] = '; '.join(gaps)
+    result['next_ready'] = next_ready(result)
     return result
 
 def doctor_evidence(ctx, deployment):
@@ -2147,10 +2171,37 @@ def engine_summary(ctx, target, source, *, include_bootstrap=True):
 def service_binding(ctx, unit, manager='user'):
     proc = ctx.run(['systemctl', '--' + manager, 'show', unit,
                     '-p', 'ActiveState', '-p', 'MainPID', '-p', 'InvocationID',
-                    '-p', 'WorkingDirectory', '-p', 'FragmentPath'], allow_failure=True)
+                    '-p', 'WorkingDirectory', '-p', 'FragmentPath', '-p', 'ExecStart',
+                    '-p', 'Type', '-p', 'DropInPaths', '-p', 'NeedDaemonReload'], allow_failure=True)
     if proc.returncode or len(proc.stdout) > 16384:
         return {}
     return dict(line.split('=', 1) for line in proc.stdout.splitlines() if '=' in line)
+
+
+def journal_worker(ctx, unit, manager, binding):
+    """Bind journal PID to MainPID or the reviewed launcher's sole direct child."""
+    pid = binding['MainPID']
+    if 'orbi-cap' not in binding.get('ExecStart', ''):
+        return pid, None
+    if manager != 'user' or binding.get('NeedDaemonReload') != 'no':
+        raise ValueError('unverified orbi-cap service')
+    account = FleetManager('user', ('--user',), os.getuid(), home_dir(ctx))
+    dropins = map(Path, shlex.split(binding.get('DropInPaths', '')))
+    # Reject unrelated overrides that could redirect the config or lock directory.
+    override, = [path for path in dropins if not benign_vendor_dropin(path)
+                 and not fleet_cap_quota(account, unit, path)]
+    wrapper = fleet_worker_cap(ctx, account, unit, binding, override)
+    child, = bounded_text(HOST_PROC / pid / 'task' / pid / 'children', 256).split()
+    if not re.fullmatch(r'[1-9][0-9]*', child):
+        raise ValueError('invalid orbi-cap child')
+    process = HOST_PROC / child
+    fields = bounded_text(process / 'stat', 4096).split()
+    argv = bounded_bytes(process / 'cmdline', 4096).split(b'\0')
+    if (len(fields) < 22 or fields[:2] != [child, '(orbi)'] or fields[3] != pid
+            or fields[2] in {'X', 'Z'} or process.stat().st_uid != account.uid
+            or argv[1:] != [os.fsencode(account.home / '.local/bin/orbi'), b'']):
+        raise ValueError('unverified orbi-cap child')
+    return child, (wrapper, fields[21])  # child start time detects PID reuse
 
 
 def current_run(ctx, target, repos, unit, *, manager='user'):
@@ -2177,6 +2228,7 @@ def current_run(ctx, target, repos, unit, *, manager='user'):
                 or not fragment or installed_config(fragment, home_dir(ctx)) != target.config_path
                 or len(re.findall(r'\bORBI_CONFIG=', bounded_text(fragment))) != 1):
             return unknown
+        pid, child = journal_worker(ctx, unit, manager, binding)
         journal = ['journalctl', '--' + manager, '-u', unit,
                    '_SYSTEMD_INVOCATION_ID=' + invocation, '-n', '100', '-o', 'json',
                    '--output-fields=MESSAGE,_PID,_SYSTEMD_INVOCATION_ID', '--no-pager']
@@ -2230,12 +2282,16 @@ def current_run(ctx, target, repos, unit, *, manager='user'):
                 value = fields.get(key, '')
                 if re.fullmatch(pattern, value):
                     details[key] = value
-        if identity is None or ended or service_binding(*binding_args) != binding:
+        if (identity is None or ended or service_binding(*binding_args) != binding
+                or journal_worker(ctx, unit, manager, binding) != (pid, child)):
             return unknown
         repo, number, run = identity
+        if child:
+            details['shared_worker_limit'] = 16
+        source = 'verified orbi-cap child' if child else 'MainPID'
         return {'state': 'running', 'issue': {'number': number,
                 'url': f'https://github.com/{repo}/issues/{number}'},
-                'run_id': run, 'provenance': 'current owned service InvocationID + MainPID journal run_start',
+                'run_id': run, 'provenance': f'current owned service InvocationID + {source} journal run_start',
                 **details}
     except (ControlError, OSError, UnicodeError, ValueError, TypeError, AttributeError):
         return unknown
@@ -2307,10 +2363,14 @@ def local_deployment_summary(ctx, target, *, metadata_only=False):
 def enrich_activity(activity, queue):
     # Queue listing enriches titles only AFTER local liveness/identity is proven.
     pending = {item['number']: item for group in queue.get('pending', {}).values() for item in group}
+    held = set()
     for slot in activity['slots'].values():
         issue = slot.get('issue')
         if issue and issue['number'] in pending:
             issue['title'] = pending[issue['number']]['title']
+            held.add(issue['number'])
+    if held:
+        queue['next_ready'] = next_ready(queue, held)
 
 
 def worktree_usage(ctx, path):
@@ -4340,6 +4400,35 @@ def worktree_usage_text(usage):
     return f"{usage['bytes']} bytes" if usage['bytes'] is not None else f"unavailable ({usage['reason']})"
 
 
+def render_issue_status(ctx, document):
+    def issue_text(issue):
+        return f"#{issue['number']} {issue.get('title', '')} {issue['url']}"
+
+    activity = document.get('activity', {})
+    slots = activity.get('slots', {})
+    active = []
+    for unit, slot in slots.items():
+        index = unit.partition('@')[2].removesuffix('.service')
+        name = f'slot {index}' if index.isdecimal() else unit
+        if slot.get('issue'):
+            phase = f", {slot['phase']}" if slot.get('phase') else ''
+            active.append(f"{issue_text(slot['issue'])} ({name}{phase})")
+        elif slot['state'] == 'active/issue unknown':
+            active.append(f'{name} issue unknown')
+    if not active and activity.get('working', {}).get('value') is None:
+        active.append('unknown')
+    ctx.out.write(f"Active: {' | '.join(active) or 'none'}\n")
+    candidate = document.get('queue', {}).get('next_ready', {})
+    label = candidate.get('state', 'unknown')
+    if label == 'candidate':
+        label = f"{issue_text(candidate['issue'])} ({candidate['priority']}, candidate)"
+    elif candidate.get('reason'):
+        label += f" ({candidate['reason']})"
+    ctx.out.write(f"Next ready: {label}\n")
+    if limit := next((s['shared_worker_limit'] for s in slots.values() if 'shared_worker_limit' in s), None):
+        ctx.out.write(f"Shared worker limit: {limit} across this user's capped deployments\n")
+
+
 def render(ctx, document, json_mode, *, verbose=False):
     if json_mode:
         ctx.out.write(json.dumps(document, indent=2) + '\n')
@@ -4457,6 +4546,7 @@ def render(ctx, document, json_mode, *, verbose=False):
         deployment = document['deployment']
         engine = deployment.get('engine', {})
         ctx.out.write(f"Repository: {document['repo']}\n")
+        render_issue_status(ctx, document)
         ctx.out.write(f"Orbi: {engine.get('version') or 'unknown'} "
                       f"revision={engine.get('revision') or 'unknown'} "
                       f"({engine.get('state', 'unknown')}; {engine.get('provenance', 'no deployment metadata')})\n")
@@ -5179,7 +5269,7 @@ class FleetManager:
     uid: int
     home: Path
 
-    def call(self, ctx, verb, *args):
+    def call(self, ctx, verb, *args, probe_greeter=False):
         env = {key: value for key, value in ctx.env.items() if not key.startswith(
             ('DBUS_', 'SYSTEMD_'))}
         env.update(LC_ALL='C', XDG_RUNTIME_DIR=f'/run/user/{os.getuid()}')
@@ -5189,6 +5279,9 @@ class FleetManager:
         proc = ctx.run(['systemctl', *self.flags, '--no-ask-password', verb, *args],
                        env=env, timeout=timeout, allow_failure=True)
         if proc.returncode:
+            if (probe_greeter and verb == 'list-units' and not proc.stdout.strip()
+                    and host_read_failure(proc) == 'denied'):
+                return None
             subject = ' '.join(str(arg) for arg in args if not str(arg).startswith('-'))
             fleet_refuse(f'{self.name}: {verb} {host_read_failure(proc)}'
                          + (f' ({subject})' if subject else ''))
@@ -5231,6 +5324,13 @@ def fleet_managers(ctx):
                                other_uid, other_home)
         live = other_uid in active
         evidence = fleet_offline_user_evidence(ctx, manager, live=live)
+        # Some greeters have a readable system directory as their home, but a
+        # private bus. Only empty or absent unit directories qualify here.
+        if (live and evidence is False and 0 < other_uid < login_uid_min() and shell in NOLOGIN_SHELLS
+                and manager.call(ctx, 'list-units', '--no-pager', '--no-legend', '--type=service,timer',
+                                 probe_greeter=True) is None):
+            not_checked.append((name, True, True))
+            continue
         if evidence is None:
             system = other_uid < login_uid_min()
             if not live:
@@ -5273,14 +5373,15 @@ def login_uid_min():
 
 
 def fleet_offline_user_evidence(ctx, manager, *, live):
-    """True for Orbi evidence, False for none, None for denied folder listing."""
+    """True for installed evidence (any entry if live), False for none, None for denied listing."""
     unreadable = False
     for relative in ('.config/systemd/user.control', '.config/systemd/user', '.local/share/systemd/user'):
         folder = manager.home / relative
         try:
             paths = folder.iterdir()
             if live:
-                next(paths, None)  # check directory access; read units only through the existing manager inventory
+                if next(paths, None) is not None:
+                    return True  # Include drop-ins and links. Inspect through the live manager.
                 continue
             for index, path in enumerate(paths):
                 if index >= HOST_LIST_LIMIT:
@@ -5370,6 +5471,55 @@ def fleet_unit(ctx, manager, name):
     return values
 
 
+# The reviewed nonblocking, 16-slot launcher is reproduced in tests/fixtures/orbi-cap.
+# Never execute a discovered wrapper to establish its identity.
+FLEET_CAP_SHA256 = 'cec64e91eb6f50d105fda6f158206fdd89efef8628c2e5ba80d249defc6896a8'
+FLEET_RUNTIME_ROOT = Path('/run/user')
+FLEET_CAP_DROPIN = (b'[Service]\nExecStart=\nExecStart=%h/.local/libexec/orbi-cap %h/.local/bin/orbi\n'
+                    b'CPUQuota=150%\nMemoryHigh=12G\n')
+
+
+def fleet_worker_cap(ctx, manager, name, values, path):
+    """Bind a single, exact user worker override to the normal Orbi bootstrap."""
+    home = home_dir(ctx)
+    template = user_unit_dir(ctx) / (name.partition('@')[0] + '@.service')
+    wrapper = home / '.local/libexec/orbi-cap'
+    bootstrap = home / '.local/bin/orbi'
+    label = f'{manager.name}:{name}'
+    if (manager.flags != ('--user',) or manager.uid != os.getuid() or manager.home != home
+            or not re.fullmatch(r'orbi-[a-z0-9-]+@[1-9][0-9]*\.service', name)
+            or values.get('Type') != 'simple' or values.get('FragmentPath') != str(template)
+            or path != template.with_suffix('.service.d') / '90-local-load-limit.conf'
+            or fleet_exec(values) != ((str(wrapper), f'{wrapper} {bootstrap}'),)
+            or re.findall(r'^ExecStart=(.*)$', bounded_text(template), re.M) != ['%h/.local/bin/orbi']):
+        fleet_refuse(f'{label}: unverified orbi-cap worker command or template')
+    override = fleet_owned_fragment(path, manager.uid)
+    if override[3] != manager.uid or override[-1] != FLEET_CAP_DROPIN:
+        fleet_refuse(f'{label}: unverified orbi-cap load-limit override')
+    try:
+        with fleet_open_repair_fragment(wrapper) as fd:
+            info = os.fstat(fd)
+            if (stat.S_ISREG(info.st_mode) and info.st_uid == manager.uid and info.st_nlink == 1
+                    and stat.S_IMODE(info.st_mode) == 0o700 and info.st_size <= 4096
+                    and hashlib.sha256(os.read(fd, 4097)).hexdigest() == FLEET_CAP_SHA256):
+                return (wrapper, info.st_dev, info.st_ino)
+    except OSError:
+        pass
+    fleet_refuse(f'{label}: orbi-cap launcher is missing, unsafe or differs from the reviewed version')
+
+
+def fleet_cap_quota(manager, name, path):
+    # systemctl set-property --runtime can also have set the same per-instance quota.
+    directory = FLEET_RUNTIME_ROOT / str(manager.uid) / 'systemd/user.control' / f'{name}.d'
+    if path != directory / '50-CPUQuota.conf':
+        return False
+    binding = fleet_owned_fragment(path, manager.uid)
+    lines = binding[-1].split(b'\n')
+    return (binding[3] == manager.uid and b'\\' not in binding[-1]
+            and [line for line in lines if line and not line.startswith(b'#')]
+            == [b'[Service]', b'CPUQuota=150%'])
+
+
 def fleet_fragments(ctx, manager, name, values):
     label = f'{manager.name}:{name}'
     try:
@@ -5389,7 +5539,10 @@ def fleet_fragments(ctx, manager, name, values):
             fleet_refuse(f'{label}: unit definition is unparsable')
         except OSError as error:
             fleet_refuse(f'{label}: unit fragment is unreadable ({type(error).__name__})')
-        items.append((Path(fragment), item))
+        path = Path(fragment)
+        if path.name == '90-local-load-limit.conf':
+            item['worker_cap'] = fleet_worker_cap(ctx, manager, name, values, path)
+        items.append((path, item))
     if not items and values.get('LoadState') != 'not-found':
         fleet_refuse(f'{label}: no readable unit fragment')
     return items
@@ -5474,6 +5627,11 @@ def fleet_service(ctx, manager, name, values, fragments):
     if not (any(Path(exe).name == 'orbi' or '/orbi-exporter.py' in argv or ' -m orbi' in argv
                 for exe, argv in commands) or any(item['orbi'] or item['referenced'] for _, item in fragments)):
         return None
+    capped = any('worker_cap' in item for _, item in fragments)
+    if capped:
+        # The binding retains the real ExecStart and the verified wrapper inode.
+        bootstrap = str(home_dir(ctx) / '.local/bin/orbi')
+        commands = ((bootstrap, bootstrap),)
     argv = shlex.split(commands[0][1]) if len(commands) == 1 else []
     command = host_orbi_command(argv)
     cwd = Path(values.get('WorkingDirectory', ''))
@@ -5492,7 +5650,9 @@ def fleet_service(ctx, manager, name, values, fragments):
     if exporter and not refs:
         refs.add(str(cwd / 'orbi.toml'))
     if (len(refs) != 1 or any(item['referenced'] and not item['configs'] for _, item in fragments)
-            or any(path.suffix == '.conf' and not benign_vendor_dropin(path) for path, _ in fragments)):
+            or any(path.suffix == '.conf' and 'worker_cap' not in item and not benign_vendor_dropin(path)
+                   and not (capped and fleet_cap_quota(manager, name, path))
+                   for path, item in fragments)):
         fleet_refuse(f'{label}: config binding or drop-in overrides are ambiguous')
     config = Path(next(iter(refs)))
     # A config parsed from the fragment is not evidence that the manager's
@@ -5519,6 +5679,8 @@ def fleet_service(ctx, manager, name, values, fragments):
         fleet_refuse(f'{label}: engine execution and file owner must match the installing account')
     file_identity(config)
     target = deployment_from(config)
+    if capped and name.partition('@')[0] != target.prefix:
+        fleet_refuse(f'{label}: orbi-cap template does not match the configured deployment')
     if cwd != target.deploy_home:
         fleet_refuse(f'{label}: working directory does not match deployment checkout')
     if exporter:
@@ -5530,7 +5692,13 @@ def fleet_service(ctx, manager, name, values, fragments):
     env_files = values.get('EnvironmentFiles', '')
     if env_files and not re.fullmatch(re.escape(str(target.env_path)) + r' \(ignore_errors=(?:yes|no)\)', env_files):
         fleet_refuse(f'{label}: unverified service environment file')
-    env_config = persisted_env(target).get('ORBI_CONFIG') if env_files else None
+    file_env = persisted_env(target) if env_files else {}
+    if capped:
+        keys = {entry.partition('=')[0] for prop in ('Environment', 'PassEnvironment', 'UnsetEnvironment')
+                for entry in shlex.split(values.get(prop, ''))}
+        if (keys | file_env.keys()) & {'BASH_ENV', 'XDG_RUNTIME_DIR'}:
+            fleet_refuse(f'{label}: orbi-cap shell or lock directory environment is overridden')
+    env_config = file_env.get('ORBI_CONFIG')
     if env_config is not None and env_config != str(config):
         fleet_refuse(f'{label}: the deployment env overrides its config binding')
     # Without an explicit config, an ambient service-manager environment could
@@ -5640,6 +5808,7 @@ def fleet_bound_unit(manager, name, target, values, fragments, *, triggers='', r
                    'ExecMainStatus', 'ConditionResult', 'Names', 'TriggeredBy', 'WantedBy', 'ExecStart', 'ExecStartPre'}))
     # Execution status fields change when a service stops. Keep just the executable/argv.
     binding += (fleet_exec(values), fleet_exec(values, 'ExecStartPre')),
+    binding += tuple(item['worker_cap'] for _, item in fragments if 'worker_cap' in item)
     return FleetUnit(manager, name, target, binding, values['ActiveState'], values.get('UnitFileState', ''),
                      triggers, runner, values.get('Type', ''), frozenset(values.get('TriggeredBy', '').split()))
 
@@ -5775,7 +5944,7 @@ def fleet_inventory(ctx, managers, *, known_units=(), repaired=None):
     return tuple(units), targets, jobs
 
 
-def fleet_recheck_key(units, targets, jobs):
+def fleet_recheck_key(units, targets, jobs, *, preserve=()):
     """What must not change between the frozen plan and the first stop.
 
     The stop phase re-reads live jobs and worker states, and cancels or stops
@@ -5784,7 +5953,9 @@ def fleet_recheck_key(units, targets, jobs):
     services decides what is restored, and system-manager Orbi jobs decide the
     cancel permission checked before the plan, so those stay compared.
     """
-    names = {(unit.manager, unit.name) for unit in units}
+    # Units excluded from all actions must remain idle and job-free too.
+    names = {(unit.manager, unit.name) for unit in units
+             if unit.manager.name == 'system' or unit.config in preserve}
     # A timer worker's restore uses the live interruption seen while stopping.
     worker_timers = {(unit.manager, unit.triggers) for unit in units if unit.triggers}
 
@@ -5793,10 +5964,11 @@ def fleet_recheck_key(units, targets, jobs):
                                       or ((unit.manager, unit.name) in worker_timers and unit.runner))
 
     return (
-        tuple(dataclasses.replace(unit, active='') if transient(unit) else unit for unit in units),
+        tuple(dataclasses.replace(unit, active='') if unit.config not in preserve and transient(unit)
+              else unit for unit in units),
         targets,
         {manager: {job: entry for job, entry in pending.items()
-                   if manager.name == 'system' and (manager, entry[0]) in names}
+                   if (manager, entry[0]) in names}
          for manager, pending in jobs.items()},
     )
 
@@ -5922,7 +6094,7 @@ def require_engine_checkout(ctx, target, *, source_repo):
     file_identity(git_dir)
 
 
-def fleet_preflight_target(ctx, target, *, resume_tracks=(), check=True):
+def fleet_preflight_target(ctx, target, *, resume_tracks=(), check=True, checkout_owner=None):
     """resume_tracks: official tag tracks an interrupted refresh could have left behind."""
     validate_deployment_paths(target)
     identities = setup_file_identities(target)
@@ -5931,7 +6103,7 @@ def fleet_preflight_target(ctx, target, *, resume_tracks=(), check=True):
     require_engine_checkout(ctx, target, source_repo=target.repo_dir)
     if target.repo_dir is not None:
         repo = repo_identity(ctx, target.repo_dir)
-        validate_target(target, repo)
+        validate_target(checkout_owner or target, repo)
     remote = ctx.run(['git', '-C', target.deploy_home, 'remote', 'get-url', 'origin']).stdout.strip()
     if remote not in OFFICIAL_ORIGINS:
         fleet_refuse(f'{target.deploy_home}: engine origin is not official')
@@ -6125,15 +6297,22 @@ def installer_fleet(ctx, *, report_progress=None):
         with contextlib.ExitStack() as locks:
             for config in sorted(targets):
                 locks.enter_context(locked(ctx, config, nonblocking=True))
-            before = {}
-            for config, target in sorted(targets.items()):
-                current = {'step': 'preflight_deployment', 'config': str(config)}
-                before[config] = fleet_preflight_target(ctx, target, resume_tracks=resume_tracks, check=False)
-            current = {}
             # A deployment the owner stopped through Kit stays stopped: the refresh
             # neither updates nor starts it, and it does not force the full path.
             kept = {config for config, target in targets.items()
                     if kept_stopped(target, [unit for unit in units if unit.config == config])}
+            # After a rename an idle, explicitly stopped installation can still
+            # reference the checkout now bound to the replacement deployment.
+            owners = {t.repo_dir: t for c, t in targets.items() if c not in kept and t.repo_dir}
+            superseded = {c for c in kept if targets[c].repo_dir in owners
+                          and all(u['active'] in INACTIVE_STATES and not u['jobs'] for u in rows[c]['before'])}
+            before = {}
+            for config, target in sorted(targets.items()):
+                current = {'step': 'preflight_deployment', 'config': str(config)}
+                owner = owners[target.repo_dir] if config in superseded else None
+                before[config] = fleet_preflight_target(ctx, target, resume_tracks=resume_tracks,
+                                                        check=False, checkout_owner=owner)
+            current = {}
             for config in kept:
                 rows[config].update(status='kept_stopped', engine_update='not_applied')
             if all(config in kept or fleet_current(target, before[config][1], expected,
@@ -6152,13 +6331,16 @@ def installer_fleet(ctx, *, report_progress=None):
             current = {'step': 'preflight_release'}
             release_src = official_release_source(ctx, preview, tag, expected)
             for config, target in sorted(targets.items()):
+                if config in superseded:
+                    continue
                 current = {'step': 'preflight_release', 'config': str(config)}
                 run_orbi_check(ctx, target, engine_src=release_src, fix=(
                     f'Orbi {tag} needs a host prerequisite the failed check names (for example a newer gh); '
                     'repair it, then rerun ./install.sh --only orbi'))
             current = {}
+            planned = fleet_recheck_key(units, targets, jobs, preserve=superseded)
             if (fleet_managers(ctx) != manager_coverage
-                    or fleet_recheck_key(*fleet_inventory(ctx, managers)) != fleet_recheck_key(units, targets, jobs)):
+                    or fleet_recheck_key(*fleet_inventory(ctx, managers), preserve=superseded) != planned):
                 fleet_refuse('fleet inventory or jobs changed after preflight')
             for config, target in targets.items():
                 if fleet_recheck_files(ctx, target, before[config]):
@@ -6169,6 +6351,8 @@ def installer_fleet(ctx, *, report_progress=None):
 
             def action(unit, step, verb, *args):
                 nonlocal current
+                if unit.config in superseded:
+                    fleet_refuse(f'{unit.label}: superseded deployment no longer idle')
                 row = rows[unit.config]
                 current = {'step': step, 'unit': unit.label}
                 row['status'] = 'in_progress'
@@ -6287,6 +6471,7 @@ def installer_fleet(ctx, *, report_progress=None):
                         fleet_refuse(f'{unit.label}: requested service start not verified')
                     row['steps'].append({**current, 'status': 'ok'})
                     worker_requested |= timer_worker
+                workers = {(u.manager, u.name): u for u in owned if not u.triggers}
                 for unit in (u for u in owned if u.triggers):
                     slot = re.fullmatch(r'.+@([0-9]+)\.timer', unit.name)
                     if slot and int(slot[1]) > target.max_concurrency:
@@ -6295,10 +6480,9 @@ def installer_fleet(ctx, *, report_progress=None):
                     fleet_verify_units(ctx, (unit,))
                     action(unit, 'enable_trigger', 'enable',
                            *(['--runtime'] if unit.enabled == 'enabled-runtime' else []), unit.name)
-                    # Enable may reload the manager. Bind the loaded timer again
-                    # before issuing a start, rather than starting with enable --now.
+                    # Enable may reload both the timer and the worker it can start immediately.
                     current = {'step': 'recheck_trigger_before_start', 'unit': unit.label}
-                    fleet_verify_units(ctx, (unit,))
+                    fleet_verify_units(ctx, (unit, workers[unit.manager, unit.triggers]))
                     action(unit, 'start_trigger_requested', 'start', unit.name)
                     current = {'step': 'verify_scheduling', 'unit': unit.label}
                     values = fleet_unit(ctx, unit.manager, unit.name)
