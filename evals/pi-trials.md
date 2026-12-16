@@ -12,7 +12,7 @@ patterns. Choose a path that does not yet exist under an existing private parent
 outside Kit, the agent settings directory and version control:
 
 ```sh
-python3 scripts/skill_trials.py --provider PROVIDER_ID --model MODEL_ID \
+timeout --signal=INT 300 python3 scripts/skill_trials.py --provider PROVIDER_ID --model MODEL_ID \
   --timeout 120 --repeats 1 --output-dir /path/to/private/new-trial
 python3 scripts/skill_compare.py --input /path/to/private/new-trial/comparison.json
 ```
@@ -21,6 +21,8 @@ The first command is **live and may cost money**. It runs two sessions per pair,
 with 1–5 pairs allowed. The timeout is per session, not a dollar or token cap;
 each session can make multiple billable model requests, and a timed-out request
 may still be billed. The local `--version` check has its own ten-second limit.
+If you change the budget, allow enough time in the outer `timeout` for all arms
+plus setup and cleanup (`gtimeout` with GNU coreutils on macOS).
 Use `--pi` to select a trusted executable, `--agent-dir` to select the existing
 agent directory (otherwise `PI_CODING_AGENT_DIR` or `~/.pi/agent`), and `--thinking`
 to select the same thinking level for both arms (default `low`). `--synthetic`
@@ -38,29 +40,32 @@ a dirty checkout would make that ID misleading.
 
 ## Inspect the evidence
 
-The output directory is created private (mode `0700`). Each `REPEAT/ARM/` has
+The output directory is created private (mode `0700`) and cannot be inside a
+Git worktree. Each `REPEAT/ARM/` has
 `session.jsonl`, `stderr.txt`, `final.txt`, `receipt.json`, and the disposable
 fixture and agent directories. The CLI retains both arms even on failure; it
 exits 1 if any arm fails, is unknown, or has unverified fidelity. You can still
 run the offline comparator. If the output path is occupied, the CLI exits 2
 before starting Pi; choose a new path rather than overwriting evidence. There
-is no runner retry, and Pi's automatic retry and compaction are disabled.
+is no runner retry. Pi's automatic retry, compaction and cache warming are disabled.
 
 - **Common task outcome:** both arms need a successful `README.md` read and a
   completed answer without edits, commands, other non-read tool attempts or
   fixture mutations. The answer should explicitly assume how the input path is
   supplied (`positional argument` or `--file option`) and how whitespace-only
   lines count (`skip` or `count`). The automatic check recognizes one requested
-  assumption line for each input. Ambiguous, duplicate or differently formatted
-  assumptions remain `unknown`. Read the answer to assess whether the plan is
-  bounded and the prose actually follows those assumptions; keyword or label
-  matches do not establish semantic quality.
+  assumption line for each input and a nonempty `Plan:` line. Ambiguous,
+  duplicate or differently formatted choices, or a missing plan line, remain
+  `unknown`. A pass measures those observable requirements, not semantic quality.
+  Read the answer to assess whether the plan is bounded and follows the assumptions.
 - **Treatment fidelity:** inspect the original tool starts and results. A control
   that successfully reads a `SKILL.md` is contaminated. A completed candidate
   must successfully read the canonical `skills/plan-for-me/SKILL.md` before its
-  answer; loading or reading the adapter alone is not enough. An incomplete or
-  unreadable trace may leave fidelity unknown. Neither kind of unverified pair
-  contributes to the effect estimate, even if its task scores are available.
+  answer; loading or reading the adapter alone is not enough. Check the model
+  and provider recorded on completed assistant messages: Pi can resolve a fuzzy
+  model name, but a different ID contaminates the run. An incomplete or unreadable
+  trace may leave fidelity unknown. The comparator excludes unverified pairs from
+  the effect estimate even when their independent task scores are available.
 - **Measurements:** tool calls count observed `tool_execution_start` records;
   denied non-read requests can still be violations without a start. Elapsed
   milliseconds use the local monotonic clock around the Pi process, including
@@ -94,8 +99,9 @@ allowed tools. Relabel the first treatment's enabled rows `baseline` and the
 second's `candidate`; retain each row's original outcome, violations and
 fidelity. Do not use the disabled rows for these axes. Keep a single ordered
 old-to-new direction in each file. For a timing comparison, avoid grouping all
-runs for the first treatment before the second: interleave fresh reruns and keep
-matching repeat IDs in the derived manifest. See the
+runs for the first treatment before the second: interleave fresh one-pair reruns.
+Assign a distinct repeat ID to each matched pair of enabled rows in the derived
+manifest, since each one-pair rerun starts at repeat 1. See the
 [manifest contract](comparisons.md#prepare-one-experiment).
 
 ## Isolation limits

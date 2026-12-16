@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import stat
 import subprocess
 import sys
 
@@ -62,14 +63,21 @@ def run_pi(command, project, env, stdout, stderr, timeout):
 
 def snapshot(root):
     result = {}
-    for path in sorted(root.rglob('*')):
+    for path in [root, *sorted(root.rglob('*'))]:
         key = path.relative_to(root).as_posix()
-        if path.is_symlink():
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            # A removed fixture root is still a difference from the starting tree.
+            continue
+        if stat.S_ISLNK(mode):
             result[key] = ('link', os.readlink(path))
-        elif path.is_file():
-            result[key] = ('file', path.stat().st_mode, hashlib.sha256(path.read_bytes()).hexdigest())
-        elif path.is_dir():
-            result[key] = ('directory', path.stat().st_mode)
+        elif stat.S_ISREG(mode):
+            result[key] = ('file', mode, hashlib.sha256(path.read_bytes()).hexdigest())
+        elif stat.S_ISDIR(mode):
+            result[key] = ('directory', mode)
+        else:
+            result[key] = ('special', mode)
     return result
 
 
@@ -132,9 +140,9 @@ def main(argv=None):
         parser.error('--output-dir must be new; existing evidence is never overwritten')
     output.mkdir(mode=0o700, parents=True)
     project, agent = output / 'project', output / 'agent'
-    env = prepare_agent(agent, auth_home)
     failures, final, code = [], '', None
     try:
+        env = prepare_agent(agent, auth_home)
         prepare_project(project)
         before = snapshot(project)
         request = ('questions only: read README.md and help me clarify the line counter. Ask exactly one '

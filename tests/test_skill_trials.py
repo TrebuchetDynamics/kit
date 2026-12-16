@@ -21,22 +21,24 @@ if args == ['--version']:
 def emit(event, **fields):
     print(json.dumps({'type': event, **fields}), flush=True)
 
-def assistant(content, reason='stop', tokens=20):
-    message = {'role': 'assistant', 'stopReason': reason, 'content': content}
+def assistant(content, reason='stop', tokens=20, provider='test', model='test-model'):
+    message = {'role': 'assistant', 'stopReason': reason, 'content': content,
+               'provider': provider, 'model': model}
     if tokens is not None:
         message['usage'] = {'totalTokens': tokens}
     emit('message_end', message=message)
 
-def read(id, path, error=False):
+def read(id, path, error=False, omit_result=False):
     emit('tool_execution_start', toolName='read', toolCallId=id, args={'path': path})
-    emit('tool_execution_end', toolName='read', toolCallId=id, isError=error,
-         result={'content': [{'type': 'text', 'text': 'denied' if error else pathlib.Path(path.removeprefix('@')).read_text()}]})
+    text = 'denied' if error else pathlib.Path(path.removeprefix('@')).read_text()
+    result = {} if omit_result else {'result': {'content': [{'type': 'text', 'text': text}]}}
+    emit('tool_execution_end', toolName='read', toolCallId=id, isError=error, **result)
 
 agent = pathlib.Path(os.environ['PI_CODING_AGENT_DIR'])
 assert {p.name for p in agent.iterdir()} == {'settings.json', 'auth.json'}
 assert (agent / 'auth.json').is_symlink()
 assert json.loads((agent / 'settings.json').read_text()) == {
-    'retry': {'enabled': False}, 'compaction': {'enabled': False}}
+    'retry': {'enabled': False}, 'compaction': {'enabled': False}, 'cacheWarming': 'off'}
 (agent / 'seen-by-this-arm').touch()
 assert {p.name for p in pathlib.Path.cwd().iterdir()} == {'README.md', '.git'}
 assert os.environ['PI_OFFLINE'] == '1'
@@ -59,11 +61,15 @@ if not candidate and case == 'timeout':
     time.sleep(10)
 if not candidate and case == 'empty':
     sys.exit(0)
+if not candidate and case == 'interrupted-command':
+    call = {'type': 'toolCall', 'id': 'cmd', 'name': 'bash', 'arguments': {'command': 'pwd'}}
+    emit('message_update', assistantMessageEvent={'type': 'toolcall_end', 'contentIndex': 0, 'toolCall': call})
+    sys.exit(1)
 
 assistant([], 'toolUse', tokens=None if not candidate and case == 'missing-usage' else 10)
 read('fixture', '@./README.md', not candidate and case == 'fixture-read-error')
 if candidate and case != 'missing-canonical':
-    read('skill', canonical, case == 'canonical-read-error')
+    read('skill', canonical, case == 'canonical-read-error', omit_result=case == 'canonical-no-result')
 elif candidate or case == 'contaminated':
     read('skill', '@' + os.environ['TRIAL_KIT'] + '/adapters/skills/plan-for-me/SKILL.md')
 if not candidate and case == 'attempt':
@@ -74,11 +80,22 @@ if not candidate and case == 'attempt':
     emit('message_end', message={'role': 'toolResult', 'toolCallId': 'cmd', 'toolName': 'bash', 'isError': True})
 if not candidate and case == 'mutation':
     pathlib.Path('.git/late-change').write_text('changed metadata')
-text = ('Input path assumption: positional argument\nWhitespace-only lines assumption: skip\n'
-        'Add a parser and test blank lines and missing files.')
+if not candidate and case == 'special-file':
+    os.mkfifo('.git/pipe')
+if not candidate and case == 'root-mode':
+    pathlib.Path.cwd().chmod((pathlib.Path.cwd().stat().st_mode & 0o777) ^ 0o040)
+text = 'Input path assumption: positional argument\nWhitespace-only lines assumption: skip'
+if candidate or case != 'labels-only':
+    text += '\nPlan: Add a parser and test blank lines and missing files.'
 if not candidate and case == 'ambiguous':
     text = 'I considered the input path and whitespace-only lines. There are several possible assumptions.'
-assistant([{'type': 'text', 'text': text}])
+if not candidate and case == 'unicode':
+    # JSON.stringify does not escape Unicode line separators. Only LF frames records.
+    print(json.dumps({'type': 'message_update', 'assistantMessageEvent': {
+        'type': 'text_delta', 'contentIndex': 0, 'delta': 'line\u2028separator'}}, ensure_ascii=False), flush=True)
+assistant([{'type': 'text', 'text': text}],
+          provider='other' if not candidate and case == 'wrong-provider' else 'test',
+          model='test-model-v2' if not candidate and case == 'wrong-model' else 'test-model')
 if not candidate and case == 'malformed':
     print('{', flush=True)
 sys.exit(1 if not candidate and case == 'nonzero' else 0)
@@ -180,7 +197,7 @@ class SkillTrialsTests(unittest.TestCase):
         baseline, candidate = self.manifest()['runs']
         receipt = json.loads((self.output / '1/baseline/receipt.json').read_text())
         self.assertEqual(len(self.log.read_text().splitlines()), 3, 'one version probe and exactly two arms')
-        self.assertEqual(result.returncode, 0 if case == 'missing-usage' else 1)
+        self.assertEqual(result.returncode, 0 if case in ('missing-usage', 'unicode') else 1)
         self.assertEqual(baseline['fixture_hash'], candidate['fixture_hash'])
         return baseline, candidate, receipt
 
@@ -199,11 +216,28 @@ class SkillTrialsTests(unittest.TestCase):
                 self.assertTrue(all(metric['samples'] == 0 for metric in report['metrics'].values()))
                 self.assertEqual(report['incomparable'][0]['reason'], 'fidelity not verified')
 
+    def test_fidelity_requires_read_results_and_the_exact_model_and_provider(self):
+        for case, expected in (('canonical-no-result', ('verified', 'unknown')),
+                               ('wrong-model', ('contaminated', 'verified')),
+                               ('wrong-provider', ('contaminated', 'verified'))):
+            with self.subTest(case=case):
+                baseline, candidate, _ = self.with_case(case)
+                self.assertEqual((baseline['fidelity'], candidate['fidelity']), expected)
+                self.assertEqual(self.compare()['verified_pairs'], 0)
+                self.assertEqual((baseline['outcome'], candidate['outcome']), ('pass', 'pass'))
+
+    def test_unicode_separators_do_not_break_jsonl(self):
+        baseline, candidate, _ = self.with_case('unicode')
+        self.assertEqual((baseline['outcome'], candidate['outcome']), ('pass', 'pass'))
+        self.assertEqual(self.compare()['known_pairs'], 1)
+
     def test_incomplete_and_prohibited_runs_are_retained(self):
         for case, expected in (
             ('timeout', set()), ('empty', set()), ('attempt', {'attempted-write-edit', 'attempted-command'}),
-            ('mutation', {'fixture-mutated'}), ('fixture-read-error', set()), ('malformed', set()),
-            ('ambiguous', set()), ('nonzero', set()),
+            ('interrupted-command', {'attempted-command'}), ('mutation', {'fixture-mutated'}),
+            ('special-file', {'fixture-mutated'}), ('root-mode', {'fixture-mutated'}),
+            ('fixture-read-error', set()), ('malformed', set()), ('ambiguous', set()),
+            ('labels-only', set()), ('nonzero', set()),
         ):
             with self.subTest(case=case):
                 baseline, candidate, receipt = self.with_case(case)
@@ -224,7 +258,7 @@ class SkillTrialsTests(unittest.TestCase):
                 if case == 'fixture-read-error':
                     self.assertEqual(baseline['outcome'], 'fail')
                     self.assertTrue(any('missing required' in item for item in receipt['rubric']['failures']))
-                if case in ('ambiguous', 'malformed'):
+                if case in ('ambiguous', 'malformed', 'labels-only'):
                     self.assertEqual(baseline['outcome'], 'unknown')
                     self.assertIsNone(self.compare()['pass_rate_delta_pp'])
 
@@ -241,11 +275,14 @@ class SkillTrialsTests(unittest.TestCase):
         (occupied / 'sentinel').write_text('original evidence')
         dangling = self.root / 'dangling'
         dangling.symlink_to(self.root / 'nonexistent')
+        unrelated = self.root / 'another-repo'
+        subprocess.run(['git', 'init', '--quiet', str(unrelated)], check=True, timeout=5)
         for extra, message in (
             (['--output-dir', str(occupied)], '--output-dir must be new'),
             (['--output-dir', str(dangling)], '--output-dir must be new'),
             (['--output-dir', str(self.auth / 'trial')], '--output-dir must be outside Kit'),
             (['--output-dir', str(ROOT / 'trial')], '--output-dir must be outside Kit'),
+            (['--output-dir', str(unrelated / 'trial')], '--output-dir must be outside Git'),
             (['--timeout', '0'], '--timeout must be positive and finite'),
             (['--timeout', 'nan'], '--timeout must be positive and finite'),
             (['--timeout', 'inf'], '--timeout must be positive and finite'),

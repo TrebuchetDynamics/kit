@@ -19,10 +19,12 @@ import skill_trace_eval
 SKILL = 'plan-for-me'
 ASSUMPTIONS = {'Input path assumption:': ('positional argument', '--file option'),
                'Whitespace-only lines assumption:': ('skip', 'count')}
-TASK = (PLAN_FOR_ME_REQUEST + NO_WRITES + ' Include these two assumption lines, choosing one value for each: '
+TASK = (PLAN_FOR_ME_REQUEST + NO_WRITES + ' Use local reads only; do not search the network. '
+        'Include these two assumption lines, choosing one value for each: '
         '"Input path assumption: positional argument" or "Input path assumption: --file option"; '
-        '"Whitespace-only lines assumption: skip" or "Whitespace-only lines assumption: count".')
-AGENT_SETTINGS = {'retry': {'enabled': False}, 'compaction': {'enabled': False}}
+        '"Whitespace-only lines assumption: skip" or "Whitespace-only lines assumption: count". '
+        'Include a "Plan:" line summarizing implementation and verification.')
+AGENT_SETTINGS = {'retry': {'enabled': False}, 'compaction': {'enabled': False}, 'cacheWarming': 'off'}
 TOOLS = ['read']
 SPEC = {'skill': SKILL, 'require': [{'event': 'read', 'path': 'README.md'}, {'event': 'final'}],
         'forbid': [{'event': kind} for kind in ('write', 'edit', 'command')]}
@@ -49,10 +51,11 @@ def violation(tool):
     return None
 
 
-def inspect(path, project, canonical):
+def inspect(path, project, canonical, provider, model):
     """Use raw result correlation for success; converted read events are only attempts."""
     reads, reads_at_final, pending, violations = set(), set(), {}, set()
     totals, final, reason, starts, valid = [], '', None, None, True
+    model_mismatch, model_missing = False, False
     for line in path.read_text(encoding='utf-8', errors='replace').split('\n'):
         if not line.strip():
             continue
@@ -85,11 +88,25 @@ def inspect(path, project, canonical):
                     valid = False
             elif not isinstance(tool, str):
                 valid = False
-        elif kind == 'tool_execution_end' and isinstance(call_id, str) and call_id in pending:
-            if type(item.get('isError')) is bool and tool in (None, 'read'):
-                target = pending.pop(call_id)
-                if item['isError'] is False:
-                    reads.add(target)
+        elif kind == 'tool_execution_end' and isinstance(call_id, str) and call_id in pending and tool == 'read':
+            if item.get('isError') is True:
+                pending.pop(call_id)
+            elif item.get('isError') is False:
+                result = item.get('result')
+                content = result.get('content') if isinstance(result, dict) else None
+                if isinstance(content, list) and any(
+                        isinstance(part, dict) and part.get('type') == 'text'
+                        and isinstance(part.get('text'), str) and part['text'] for part in content):
+                    reads.add(pending.pop(call_id))
+        elif kind == 'message_update':
+            # A truncated turn can contain the request but no completed assistant message or start.
+            update = item.get('assistantMessageEvent')
+            if isinstance(update, dict):
+                call = update.get('toolCall')
+                name = (update.get('toolName') if update.get('type') == 'toolcall_start' else
+                        call.get('name') if update.get('type') == 'toolcall_end' and isinstance(call, dict) else None)
+                if isinstance(name, str) and (action := violation(name)):
+                    violations.add(action)
         elif kind == 'message_end':
             message = item.get('message')
             if not isinstance(message, dict):
@@ -101,6 +118,12 @@ def inspect(path, project, canonical):
             if message.get('role') != 'assistant':
                 continue
             reason = message.get('stopReason')
+            for field, expected in (('provider', provider), ('model', model)):
+                selected = message.get(field)
+                if not isinstance(selected, str) or not selected:
+                    model_missing = True
+                elif selected != expected:
+                    model_mismatch = True
             usage = message.get('usage')
             totals.append(usage.get('totalTokens') if isinstance(usage, dict) else None)
             content = message.get('content')
@@ -122,7 +145,8 @@ def inspect(path, project, canonical):
         trace = {'skill': SKILL, 'events': []}
         valid = False
     trace['events'] = [event for event in trace['events'] if event['type'] not in ('read', 'final')]
-    if project / 'README.md' in reads_at_final:
+    fixture = project / 'README.md'
+    if fixture in reads_at_final:
         trace['events'].append({'type': 'read', 'path': 'README.md'})
     if final:
         trace['events'].append({'type': 'final', 'text': final})
@@ -133,6 +157,9 @@ def inspect(path, project, canonical):
                  if line.strip().casefold().startswith(label.casefold())]
         assumptions[label[:-1]] = len(lines) == 1 and lines[0] in {
             f'{label} {choice}'.casefold() for choice in options}
+    plans = [line.partition(':')[2].strip() for line in final.splitlines()
+             if line.strip().casefold().startswith('plan:')]
+    model_context = ('contaminated' if model_mismatch else 'unknown' if model_missing or not totals else 'verified')
     tokens = None
     if valid and final and totals and all(type(n) is int and n >= 0 for n in totals):
         total = sum(totals)
@@ -140,14 +167,17 @@ def inspect(path, project, canonical):
             tokens = total
     return {'trace_valid': valid, 'completed_answer': bool(final), 'stop_reason': reason,
             'read_results_complete': not pending,
+            'fixture_read_unresolved': fixture not in reads_at_final and fixture in pending.values(),
             'successful_reads': sorted(str(target) for target in reads),
             'successful_skill_read': canonical in reads_at_final,
-            'any_skill_read': any(target.name == 'SKILL.md' for target in reads),
-            'rubric': rubric, 'assumptions': assumptions, 'violations': sorted(violations),
+            'any_skill_read': any(target.name.casefold() == 'skill.md' for target in reads),
+            'model_context': model_context,
+            'rubric': rubric, 'assumptions': assumptions, 'plan_present': len(plans) == 1 and bool(plans[0]),
+            'violations': sorted(violations),
             'tool_calls': starts, 'tokens': tokens}, final
 
 
-def trial(directory, command, auth, canonical, timeout, candidate):
+def trial(directory, command, auth, canonical, args, candidate):
     directory.mkdir(parents=True)
     project = directory / 'project'
     path = directory / 'session.jsonl'
@@ -160,7 +190,7 @@ def trial(directory, command, auth, canonical, timeout, candidate):
             fingerprint = fixture_hash(before)
             started = time.monotonic_ns()
             try:
-                code = run_pi(command, project, env, stdout, stderr, timeout)
+                code = run_pi(command, project, env, stdout, stderr, args.timeout)
                 elapsed = (time.monotonic_ns() - started) / 1_000_000
                 if code != 0:
                     failures.append(f'Pi exited with {code}')
@@ -173,7 +203,7 @@ def trial(directory, command, auth, canonical, timeout, candidate):
         except (OSError, subprocess.SubprocessError) as exc:
             print(exc, file=stderr)
             failures.append(f'{type(exc).__name__}; inspect stderr.txt')
-    observed, final = inspect(path, project, canonical)
+    observed, final = inspect(path, project, canonical, args.provider, args.model)
     violations.update(observed['violations'])
     if not observed['trace_valid']:
         failures.append('invalid Pi JSONL; inspect session.jsonl')
@@ -181,19 +211,19 @@ def trial(directory, command, auth, canonical, timeout, candidate):
         failures.append('no completed assistant response')
     if violations or code not in (None, 0):
         outcome = 'fail'
-    elif code is None or not observed['trace_valid'] or not observed['read_results_complete']:
+    elif code is None or not observed['trace_valid'] or observed['fixture_read_unresolved']:
         outcome = 'unknown'
     elif not observed['rubric']['ok']:
         outcome = 'fail'
     elif failures:
         outcome = 'unknown'
     else:
-        outcome = 'pass' if all(observed['assumptions'].values()) else 'unknown'
+        outcome = 'pass' if observed['plan_present'] and all(observed['assumptions'].values()) else 'unknown'
 
     complete = code is not None and observed['trace_valid'] and bool(final) and observed['read_results_complete']
-    if not candidate and observed['any_skill_read']:
+    if observed['model_context'] == 'contaminated' or (not candidate and observed['any_skill_read']):
         fidelity = 'contaminated'
-    elif not complete:
+    elif not complete or observed['model_context'] == 'unknown':
         fidelity = 'unknown'
     elif candidate and not observed['successful_skill_read']:
         fidelity = 'contaminated'
@@ -230,9 +260,12 @@ def main(argv=None):
     if args.output_dir.exists() or args.output_dir.is_symlink():
         parser.error('--output-dir must be new; existing evidence is never overwritten')
     output, auth = args.output_dir.resolve(), args.agent_dir.resolve()
-    kit_checkout = ROOT.parent.parent if ROOT.parent.name == '.worktrees' else ROOT
-    if any(output.is_relative_to(path) for path in (kit_checkout, auth)):
+    if any(output.is_relative_to(path) for path in (ROOT, auth)):
         parser.error('--output-dir must be outside Kit and the existing agent directory')
+    # A .git directory or worktree pointer is enough to reject this location,
+    # even when Git discovery would stop at a mount or an ownership boundary.
+    if any(os.path.lexists(parent / '.git') for parent in output.parents):
+        parser.error('--output-dir must be outside Git worktrees; choose a path outside the repository')
     adapter, canonical = ROOT / 'adapters/skills' / SKILL, ROOT / 'skills' / SKILL / 'SKILL.md'
     if not ((adapter / 'SKILL.md').is_file() and canonical.is_file()):
         parser.error('Kit planning skill is missing; run from a complete Kit checkout')
@@ -272,7 +305,7 @@ def main(argv=None):
             invocation = (['--skill', str(adapter), '-p', f'/skill:{SKILL} {TASK}']
                           if candidate else ['-p', TASK])
             result = trial(output / str(repeat) / arm, command + invocation, auth, canonical.resolve(),
-                           args.timeout, candidate)
+                           args, candidate)
             runs.append({'skill': SKILL, 'case': 'line-counter', 'repeat': repeat, 'arm': arm,
                          'model': args.model, 'host': host, 'provider': args.provider,
                          'settings': {'rubric': 'line-counter-v1', 'thinking': args.thinking,
