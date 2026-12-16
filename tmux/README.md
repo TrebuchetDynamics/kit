@@ -90,7 +90,7 @@ tmux source-file ~/.tmux.conf
 ## Runtime flow
 
 - `install.sh` copies the shared assets into user locations: `tmux.conf`, helper scripts, optional local style, and the `tx` launcher.
-- `tmux.conf` shows a navy/teal status bar with the session, short current path, git branch/status, window tabs, zoom state, and host. Periodic refresh remains disabled.
+- `tmux.conf` adapts the status bar to each client’s width. It shows the session, window tabs, zoom state and host. Periodic refresh stays off.
 - `tx <alias>` starts the matching tmux session or attaches to it (switches from inside tmux), using the alias as the session name. It never types into an existing pane. If the active pane is in a different directory, `tx` prints the expected directory before attaching or switching.
 - `style.tmux` stores per-machine colors and is sourced by `tmux.conf` from `~/.tmux/style.tmux`.
 
@@ -102,11 +102,19 @@ Each status helper takes one argument: the current pane path from `#{pane_curren
 
 `copy.sh` reads the selection from stdin. It prefers `wl-copy` when `WAYLAND_DISPLAY` is set, then `xsel -ib` or `xclip -selection clipboard` when `DISPLAY` is set, then macOS `pbcopy`. Missing display variables are read from the tmux session environment, without a hard-coded display. With no usable tool it silently discards stdin; tmux still keeps its buffer and uses OSC 52 for SSH clients that support clipboard access.
 
-For very slow SSH/mobile links, periodic helper calls are disabled by default. To simplify the status further in `~/.tmux/local.tmux`:
+## Status bar
+
+Below 80 columns, tmux shortens the session and window names to 10 columns
+each and the short hostname to 8. The active tab shows `Z` when zoomed.
+This layout skips the path and Git helpers to leave room for tabs.
+
+At 80 columns or more, the full layout returns with the path, Git branch
+and hostname. A phone and a desktop attached to the same session can use
+different layouts. Start the server with `TMUX_SLOW=1` to skip both helpers
+at every width. For a persistent override, add this to `~/.tmux/local.tmux`.
 
 ```tmux
-set -g status-left '#[bg=#{@primary_color},fg=#{@primary_text_color},bold] #S '
-set -g status-left-length 40
+set -g @tx-details ''
 ```
 
 ## npm/bin install
@@ -156,13 +164,16 @@ tmux set -g window-size latest
 The prefix remains tmux's standard `Ctrl-b`, which works with Termius's extra-key row. Useful phone-friendly bindings:
 
 - `Ctrl-b r` — force a full redraw after a reconnect or orientation change.
+- `Ctrl-b I` — show the session, window, pane, host and working directory in a scrollable view. Press `q` to close it.
 - `Ctrl-b v` — enter copy mode. Press `v` to select, then `y` or Enter to copy and exit.
 - Drag to select — release to copy and exit copy mode. No Shift key or extra key press is needed.
 - `Ctrl-b Page Up` — enter scrollback; then use `Page Up`/`Page Down` and `q` to exit.
 - `Ctrl-b m` — toggle mouse/touch scrolling for the current tmux server.
 - `Ctrl-b t` — toggle the status bar when session details are useful.
 
-Mouse mode is on by default for scrolling, pane selection and drag-to-copy. Drag release, `y` and Enter copy to the tmux buffer and system clipboard through the helper; OSC 52 remains available when the SSH client permits clipboard access. A program that captures the mouse itself still receives the drag. Use `Ctrl-b m` to turn mouse mode off for native terminal selection. The SSH app can have its own copy-on-select setting, which tmux cannot control. `Ctrl-b ]` pastes the tmux buffer even without client clipboard support. Window tabs show each window's number and name, with teal for the current window. Path and git details are limited to leave space for tabs at narrow widths. Synchronized output (`terminal-features` sync) is **disabled by default** because mishandled end-of-frame markers can drop whole frames on some mobile SSH clients; re-enable it by uncommenting the two `terminal-features` lines in `tmux.conf`. Detach and reconnect once after installing so tmux recalculates client terminal features.
+Mouse mode is on by default for scrolling, pane selection and drag-to-copy. Drag release, `y` and Enter copy to the tmux buffer and system clipboard through the helper; OSC 52 remains available when the SSH client permits clipboard access. A program that captures the mouse itself still receives the drag. Use `Ctrl-b m` to turn mouse mode off for native terminal selection. The SSH app can have its own copy-on-select setting, which tmux cannot control. `Ctrl-b ]` pastes the tmux buffer even without client clipboard support. Window tabs show each window's number and name, with teal for the current window.
+
+Synchronized output (`terminal-features` sync) is **disabled by default** because mishandled end-of-frame markers can drop whole frames on some mobile SSH clients; re-enable it by uncommenting the two `terminal-features` lines in `tmux.conf`. Detach and reconnect once after installing so tmux recalculates client terminal features.
 
 ## Adopt drag-to-copy in an existing installation
 
@@ -201,7 +212,7 @@ The defaults keep history large, avoid idle status refreshes, and allow slightly
 set -g status on
 set -g status-interval 0
 set -g bell-action none
-set -g history-limit 5000
+set -g history-limit 20000
 set -sg escape-time 100
 set -g repeat-time 750
 ```

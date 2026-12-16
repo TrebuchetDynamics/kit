@@ -1,6 +1,7 @@
 """Load the SSH profile in an isolated tmux server, never the user's server."""
 import os
 from pathlib import Path
+import re
 import shutil
 import shlex
 import time
@@ -96,6 +97,42 @@ class TmuxConfigTests(unittest.TestCase):
             self.assertIn('#W', value)
         self.assertEqual(self.tmux('show-options', '-gv', 'status-interval').stdout.strip(), '0')
         self.assertEqual(self.tmux('show-options', '-gv', 'window-size').stdout.strip(), 'latest')
+
+    def test_mobile_status_keeps_a_zoomed_tab_visible_and_expands_on_resize(self):
+        self.tmux('rename-session', 'mobile-development')
+        self.tmux('rename-window', 'long-window-name')
+        self.tmux('split-window', '-d')
+        self.tmux('resize-pane', '-Z')
+        self.tmux('set-option', '-g', '@tx-details', 'path branch')
+
+        def status(width):
+            self.tmux('resize-window', '-x', str(width))
+            rendered = self.tmux('display-message', '-p',
+                                 '#{E:status-left}|#{E:window-status-current-format}|#{E:status-right}')
+            return re.sub(r'#\[[^]]*\]', '', rendered.stdout.rstrip('\n')).split('|')
+
+        left, tab, right = status(40)
+        self.assertLessEqual(len(left + tab + right), 40)
+        self.assertIn('mobile', left)
+        self.assertIn(':long', tab)
+        self.assertIn('Z', tab)
+        self.assertNotIn('ZOOM', right)
+        self.assertTrue(right.strip())
+        self.assertNotIn('path branch', status(79)[0])
+        for width in (80, 120):
+            with self.subTest(width=width):
+                left, tab, right = status(width)
+                self.assertIn('mobile-development path branch', left)
+                self.assertIn(':long-window-name', tab)
+                self.assertIn('ZOOM', right)
+
+    def test_reconnect_redraw_and_full_context_bindings(self):
+        redraw = self.tmux('list-keys', '-T', 'prefix', 'r').stdout
+        self.assertIn('refresh-client', redraw)
+        self.assertNotIn('refresh-client -S', redraw)
+        info = self.tmux('list-keys', '-T', 'prefix', 'I').stdout
+        for field in ('display-message -p', '#S', '#W', '#H', '#{pane_current_path}'):
+            self.assertIn(field, info)
 
 
 class TmuxCopyHelperTests(unittest.TestCase):
