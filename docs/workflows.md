@@ -133,7 +133,7 @@ keep their handlers; existing owners win collisions.
 | `/grill-me` | Stress-test a plan through questions |
 | `/autoresearch` | Route a research goal or run a bounded metric loop |
 | `/heurisma` | Research a question with the scientific method and write a working-paper report |
-| [`/game-review`](../skills/game-review/SKILL.md) | Review gameplay and publish actionable findings directly as GitHub issues for Orbi. Each issue includes evidence and a playtest or measurement. Use `report only` for a review without writes. |
+| [`/game-review`](../skills/game-review/SKILL.md) | Review gameplay and publish actionable findings as GitHub issues for Orbi. For AAA polish, use [production quality checks](../skills/game-review/references/production-quality.md) matched to the game's style and device. Each issue includes evidence and a playtest or measurement. Use `report only` for a review without writes. |
 | `/100x <brief>` | [Build a prototype in this session](../skills/100x/SKILL.md); requires 100x CLI 0.1.1 on PATH. Kit does not install it. |
 | `/impeccable` | Default UI skill. A bare run [audits the UI and publishes fixes as GitHub issues](../skills/shared/UI-FINDINGS.md) for Orbi; explicit requests design or refine. Use `no-dispatch` to save without readiness, or `read-only` to preview. |
 | `/forever-components` | Search the Forever index and retrieve only selected pinned components |

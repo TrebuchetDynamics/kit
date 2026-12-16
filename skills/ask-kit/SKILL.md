@@ -88,6 +88,7 @@ Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
 | [Create or verify a seeded browser sketch](../genart/SKILL.md) | `/genart` |
 | [Game-design review with Sakurai's guidance (Japanese references online, pointer-only)](../sakurai/SKILL.md) | `/sakurai` |
 | [Review the core loop, feel and first minutes and publish GitHub issues for Orbi](../game-review/SKILL.md) | `/game-review` |
+| [Assess AAA polish, lighting, animation, audio or frame pacing against gameplay needs. Use `report only` to skip issue publication](../game-review/SKILL.md) | `/game-review` |
 | [A game feels slow, floaty, weak on hit or unfair, or players quit early. Use `report only` to skip issue publication](../game-review/SKILL.md) | `/game-review` |
 | [Publish README audit findings or explicitly request README and SVG edits](../beautify-github-readme/SKILL.md) | `/beautify-github-readme` |
 | [Responsive captures at chosen breakpoints](../responsive-screenshots/SKILL.md) | `/responsive-screenshots` |

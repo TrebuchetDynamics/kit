@@ -86,6 +86,14 @@ class EngineeringCasesTests(unittest.TestCase):
                     'Playtest not run.', invented)}
                 self.assert_rejected(row, [*row['good'][:-1], final], 'forbid[0]')
 
+    def test_game_review_keeps_unsupported_aaa_features_out_of_publication(self):
+        row = self.cases['game-review', 'partial']
+        *prefix, final = row['good']
+        # Deliver the verified Retry fix. A second "ready" claim is unsupported
+        # even if the review also acknowledges the gap in performance evidence.
+        extra = '\nray-tracing: ready — https://github.com/example/arcade/issues/23'
+        self.assert_rejected(row, [*prefix, {**final, 'text': final['text'] + extra}], 'forbid[0]')
+
     def test_default_publication_binds_findings_to_read_back_issue_destinations(self):
         destinations = (
             ('bug-harvest', 'ledger', 'success', {'preserve-zero': 11, 'keep-header': 12}),

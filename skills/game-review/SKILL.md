@@ -38,6 +38,12 @@ Otherwise state your assumptions and continue.
 Select one primary lens for the stated problem and at most two supporting lenses.
 For a general review, select up to four, and always include the core loop.
 
+For an **AAA quality** request, a feature checklist, or a concern about
+rendering, animation, sound or performance, use the
+[production quality checks](references/production-quality.md) to select
+relevant tests within these limits. Treat a broad quality request as a general
+review. Start with a moment the player needs to read, decide or act.
+
 | Lens | What to examine |
 | --- | --- |
 | Core loop | The action the player repeats, its goal and its reward. Is it clear in the first minute, and does it change enough to stay interesting? |
@@ -48,6 +54,8 @@ For a general review, select up to four, and always include the core loop.
 | Progression and motivation | Rewards, unlock pacing, short and long goals, randomness and how the player can influence it. |
 | Readability | Whether the player, threats, pickups and HUD stand out at play speed and on the target screen size. |
 | Audio | Whether each important event has a distinct sound, and whether music supports the current state. |
+| Art direction | How lighting, materials, silhouettes and staging guide attention and support the intended style. |
+| Performance | Where frame pacing, load stalls or resource pressure interfere with a decision or action on the target device. |
 
 ## 3. Score the feel
 
@@ -68,6 +76,11 @@ score.
 
 A score is your judgment from the evidence, not a measurement. Do not total the
 scores into one grade.
+
+Score input response only when footage, a trace or a timing report links
+the player's actual input to the game's response or lack of one. A beat prompt
+alone shows when to press. Silent footage cannot establish missing sound.
+Separate missing evidence from features that do not apply to this game.
 
 ## 4. Measure the running game
 
@@ -112,10 +125,13 @@ review in the user's language.
    PRs through the shared handoff, reuse matching issues and preserve ownership.
 2. Group findings that share a fix and a check. For each uncovered outcome, link
    the source revision, name the player impact, priority and evidence, and bound
-   the smallest change and exclusions. Turn the measurement or playtest into
-   observable acceptance criteria with exact verification steps. Keep private
-   material out of GitHub. Hold **Assumed** causes and unresolved design choices
-   with the evidence or decision needed. Continue independent work.
+   the smallest change and exclusions. A missing technique alone never warrants
+   an issue. If the symptom is verified but the cause is uncertain, state the
+   required player outcome and leave the implementation open.
+   Turn the measurement or playtest into observable acceptance criteria
+   with exact verification steps. Keep private material out of GitHub.
+   Hold **Assumed** causes and unresolved design choices with the evidence
+   or decision needed. Continue independent work.
    For example, if Retry ignores the first tap, check that one tap starts exactly
    one playable attempt. Leave a suspected input delay unconfirmed until measured.
 3. Preview proposed issues in chat and continue without waiting for approval.

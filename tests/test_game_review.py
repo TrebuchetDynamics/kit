@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / 'skills/game-review/SKILL.md'
 ADAPTER = ROOT / 'adapters/skills/game-review/SKILL.md'
 MEASURE = ROOT / 'skills/shared/GAME-MEASUREMENT.md'
+POLISH = SKILL.parent / 'references/production-quality.md'
 
 
 def section(text, start, end):
@@ -16,10 +17,36 @@ def section(text, start, end):
 class GameReviewTests(unittest.TestCase):
     def test_skill_ships_kit_text_only(self):
         files = {p.relative_to(SKILL.parent).as_posix() for p in SKILL.parent.rglob('*') if p.is_file()}
-        self.assertEqual(files, {'SKILL.md'})
-        text = SKILL.read_text()
-        self.assertIn('license: MIT', text)
-        self.assertIsNone(re.search(r'[぀-ヿ一-鿿]', text))
+        self.assertEqual(files, {'SKILL.md', 'references/production-quality.md'})
+        self.assertIn('license: MIT', SKILL.read_text())
+        for source in (SKILL, POLISH):
+            self.assertIsNone(re.search(r'[぀-ヿ一-鿿]', source.read_text()))
+
+    def test_quality_request_preserves_lens_limits_and_issue_gate(self):
+        text = ' '.join(SKILL.read_text().split())
+        lenses = section(text, '## 2.', '## 3.')
+        for rule in ('AAA', '](references/production-quality.md)', 'at most two supporting',
+                     'up to four', 'always include the core loop', '| Performance |'):
+            self.assertIn(rule, lenses)
+        publish = section(text, '## 7.', '## Boundaries')
+        self.assertIn('missing technique', publish)
+        self.assertIn('player impact', publish)
+
+    def test_production_checks_pair_player_symptoms_with_comparisons(self):
+        guide = POLISH.read_text()
+        rows = [line.split('|')[1:-1] for line in guide.splitlines() if line.startswith('| ')][2:]
+        areas = {'Lighting', 'Shadows and occlusion', 'Reflections', 'Ray and path tracing',
+                 'Materials and surfaces', 'Geometry and detail', 'Atmosphere and sky',
+                 'Water', 'Foliage and nature', 'Post-processing and camera',
+                 'Anti-aliasing and upscaling', 'Animation and characters', 'VFX and physics',
+                 'Game feel', 'Audio', 'World building', 'Performance'}
+        self.assertEqual({row[0].strip() for row in rows}, areas)
+        for row in rows:
+            self.assertEqual(len(row), 3, row)
+            self.assertTrue(all(cell.strip() for cell in row), row)
+        for term in ('terminal', '2d', '3d', 'same scene', '1000 /', 'not applicable',
+                     'unverified', 'frame time', 'reduced motion'):
+            self.assertIn(term, ' '.join(guide.lower().split()))
 
     def test_lenses_feel_scores_and_findings_contract(self):
         text = SKILL.read_text()
@@ -31,6 +58,8 @@ class GameReviewTests(unittest.TestCase):
         self.assertEqual(len(re.findall(r'^\| (?!Dimension|---)[A-Z]', scores, re.M)), 7)
         for rule in ('not scored', 'not a measurement', 'Do not total'):
             self.assertIn(rule, scores)
+        for limit in ("player's actual input", 'beat prompt', 'Silent footage'):
+            self.assertIn(limit, scores)
         findings = section(text, '## 6. Write the findings', '## Boundaries')
         for term in ('**Observed**', '**Inferred**', '**Assumed**', '**P1**', '**P2**', '**P3**',
                      '**Smallest change**', '**how to check it**', 'three to six',
