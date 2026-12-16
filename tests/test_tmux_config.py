@@ -1,6 +1,7 @@
 """Load the SSH profile in an isolated tmux server, never the user's server."""
 import os
 from pathlib import Path
+import re
 import shutil
 import shlex
 import time
@@ -11,6 +12,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / 'tmux/tmux.conf'
 COPY = ROOT / 'tmux/copy.sh'
+GIT_STATUS = ROOT / 'tmux/git-status.sh'
 
 
 @unittest.skipUnless(shutil.which('tmux'), 'tmux is not installed')
@@ -90,12 +92,121 @@ class TmuxConfigTests(unittest.TestCase):
                                    '#{pane_in_mode}').stdout.strip(), '0')
 
     def test_window_tabs_are_visible_without_idle_refresh(self):
+        self.tmux('resize-window', '-x', '100')
+        self.tmux('rename-window', 'editor')
+        index = self.tmux('display-message', '-p', '#I').stdout.strip()
         for option in ('window-status-format', 'window-status-current-format'):
-            value = self.tmux('show-options', '-gv', option).stdout
-            self.assertIn('#I', value)
-            self.assertIn('#W', value)
+            value = self.tmux('display-message', '-p', '#{E:' + option + '}').stdout
+            self.assertIn(f'{index}:editor', value)
         self.assertEqual(self.tmux('show-options', '-gv', 'status-interval').stdout.strip(), '0')
         self.assertEqual(self.tmux('show-options', '-gv', 'window-size').stdout.strip(), 'latest')
+
+    def status(self, width):
+        self.tmux('resize-window', '-x', str(width))
+        rendered = self.tmux('display-message', '-p',
+                             '#{E:status-left}|#{E:window-status-current-format}|#{E:status-right}')
+        return re.sub(r'#\[[^]]*\]', '', rendered.stdout.rstrip('\n')).split('|')
+
+    def test_mobile_shows_project_and_only_the_active_window_even_at_80_columns(self):
+        self.tmux('rename-session', 'kit')
+        self.tmux('rename-window', 'cd')
+        self.tmux('new-window', '-d', '-n', 'shell')
+        self.tmux('new-window', '-d', '-n', 'codex')
+        self.tmux('split-window', '-d')
+        self.tmux('resize-pane', '-Z')
+        self.tmux('set-option', '-g', '@tx-details', ' main ')
+        self.tmux('set-option', '-g', '@tx-path', 'git/kit')
+        index = self.tmux('display-message', '-p', '#I').stdout.strip()
+        for width in (40, 79, 80):
+            with self.subTest(width=width):
+                left, tab, right = self.status(width)
+                self.assertEqual(left, ' kit  git/kit  main ')
+                self.assertEqual(tab, f' {index}:cd ')
+                host = self.tmux('display-message', '-p', '#{host_short}').stdout.strip()
+                self.assertEqual(right.strip(), host[:6])
+                self.assertEqual(self.tmux('display-message', '-p',
+                                           '#{E:window-status-format}').stdout, '\n')
+        self.tmux('copy-mode')
+        self.assertEqual(self.status(80)[1], f' {index}:cd ')
+        self.assertNotIn('COPY', self.status(80)[2])
+        self.tmux('send-keys', '-X', 'cancel')
+        self.tmux('set-option', '-g', '@tx-details', '')
+        self.assertEqual(self.status(80)[0], ' kit ')
+
+    def test_long_fields_fit_mobile_and_desktop_restores_tabs_and_modes(self):
+        self.tmux('rename-session', 'mobile-development')
+        self.tmux('rename-window', 'long-window-name')
+        self.tmux('split-window', '-d')
+        self.tmux('resize-pane', '-Z')
+        self.tmux('set-option', '-g', '@tx-details', 'very-long-topic-branch')
+        self.tmux('set-option', '-g', '@tx-path', 'projects/long-directory-name')
+        left, tab, right = self.status(40)
+        self.assertLessEqual(len(left + tab + right), 40)
+        self.assertIn('name', left)
+        self.assertIn('very', left)
+        self.assertIn(':long', tab)
+        self.tmux('set-option', '-g', '@tx-details', 'branch')
+        for width in (81, 120):
+            with self.subTest(width=width):
+                left, tab, right = self.status(width)
+                self.assertIn('mobile-development branch', left)
+                self.assertIn(':long-window-name', tab)
+                self.assertNotIn(' Z', tab)
+                self.assertIn('ZOOM', right)
+                self.assertEqual('directory-name' in right, width == 120)
+        self.tmux('copy-mode')
+        self.assertIn('COPY', self.status(120)[2])
+        self.tmux('send-keys', '-X', 'cancel')
+        self.assertIn('ZOOM', self.status(120)[2])
+        self.tmux('set-option', '-g', '@tx-details', '')
+        self.assertNotIn('directory-name', self.status(120)[2])
+
+    def test_reconnect_redraw_and_full_context_bindings(self):
+        redraw = self.tmux('list-keys', '-T', 'prefix', 'r').stdout
+        self.assertIn('refresh-client', redraw)
+        self.assertNotIn('refresh-client -S', redraw)
+        info = self.tmux('list-keys', '-T', 'prefix', 'I').stdout
+        for field in ('display-message -p', '#S', '#W', '#H', '#{pane_current_path}'):
+            self.assertIn(field, info)
+
+
+@unittest.skipUnless(shutil.which('git'), 'git is not installed')
+class TmuxGitStatusTests(unittest.TestCase):
+    def test_git_segment_tracks_checkout_and_upstream_without_a_network(self):
+        with tempfile.TemporaryDirectory() as home:
+            env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+            env.update(HOME=home, GIT_CONFIG_NOSYSTEM='1', XDG_CONFIG_HOME=home)
+
+            def git(*args):
+                return subprocess.check_output(
+                    ['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.org', *args],
+                    cwd=home, env=env, text=True, timeout=10).strip()
+
+            def segment(*args):
+                output = subprocess.check_output([str(GIT_STATUS), home, *args], env=env, text=True, timeout=10)
+                return re.sub(r'#\[[^]]*\]', '', output).strip()
+
+            self.assertEqual(segment(), '')
+            git('init', '-q', '-b', 'main')
+            self.assertEqual(segment(), 'main')
+            Path(home, 'file').touch()
+            self.assertEqual(segment(), '* main')
+            git('add', 'file')
+            self.assertEqual(segment(), '* main')
+            git('commit', '-qm', 'base')
+            git('switch', '-qc', 'topic', '--track', 'main')
+            git('commit', '-qm', 'local', '--allow-empty')
+            self.assertEqual(segment(), '+1 topic')
+            git('switch', '-q', 'main')
+            git('commit', '-qm', 'other', '--allow-empty')
+            git('switch', '-q', 'topic')
+            self.assertEqual(segment(), '+1 -1 topic')
+            Path(home, 'file').write_text('changed')
+            self.assertEqual(segment('--mobile'), 'topic')
+            self.assertEqual(segment(), '* +1 -1 topic')
+            Path(home, 'file').write_text('')
+            git('switch', '-q', '--detach')
+            self.assertEqual(segment(), '@' + git('rev-parse', 'HEAD')[:8])
 
 
 class TmuxCopyHelperTests(unittest.TestCase):

@@ -1,17 +1,22 @@
 #!/usr/bin/env sh
-# Print a compact tmux status segment for the git repo containing $1.
-# Green = clean/all committed; red = changed/untracked; no output outside git.
-
-path=${1:-.}
-
-git -C "$path" rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
-
-branch=$(git -C "$path" branch --show-current 2>/dev/null)
-[ -n "$branch" ] || branch=$(git -C "$path" rev-parse --short HEAD 2>/dev/null)
-[ -n "$branch" ] || exit 0
-
-if [ -z "$(git -C "$path" status --porcelain --untracked-files=normal --ignore-submodules=dirty 2>/dev/null)" ]; then
-  printf '#[bg=#0f3d2e,fg=#06d6a0,bold] %s ' "$branch"
-else
-  printf '#[bg=#3a1018,fg=#ef476f,bold] %s ' "$branch"
-fi
+# One local Git snapshot per redraw. Avoid refreshing or locking the index.
+GIT_OPTIONAL_LOCKS=0 git -C "${1:-.}" status --porcelain=v2 --branch \
+    --untracked-files=normal --ignore-submodules=dirty 2>/dev/null |
+awk -v mode="${2:-}" '
+  /^# branch.oid /  { oid = substr($3, 1, 8) }
+  /^# branch.head / { branch = $3 }
+  /^# branch.ab /   { ahead = $3; behind = $4 }
+  /^[12u?] /        { dirty = 1 }
+  END {
+    if (branch == "") exit
+    if (branch == "(detached)") branch = "@" oid
+    if (dirty) printf "#[bg=#3a1018,fg=#ef476f,bold] "
+    else       printf "#[bg=#0f3d2e,fg=#06d6a0,bold] "
+    if (mode != "--mobile") {
+      if (dirty) printf "* "
+      if (ahead + 0) printf "%s ", ahead
+      if (behind + 0) printf "%s ", behind
+    }
+    printf "%s ", branch
+  }
+'
