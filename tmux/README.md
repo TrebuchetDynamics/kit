@@ -17,7 +17,7 @@ at `4a2dbe5`; pi-toolset's `tx` is deprecated in its favor. Installing this one 
 
 - `tmux.conf` — tmux configuration. Install as `~/.tmux.conf`.
 - `style.tmux` — local style overrides. Installed as `~/.tmux/style.tmux` only when missing.
-- `git-status.sh` — optional status-bar git segment. Prints the branch name in green when clean and red when changed/untracked.
+- `git-status.sh` — optional status segment for the current Git branch, local changes and upstream counts.
 - `short-path.sh` — optional status-bar path segment. Prints only the last two path folders, e.g. `/tmp/git/pi-package-development-goal` -> `git/pi-package-development-goal`.
 - `copy.sh` — stdin-to-system-clipboard helper for mouse and keyboard copies.
 - `tx` — installable helper for starting, attaching, listing, and killing configured tmux sessions.
@@ -98,20 +98,34 @@ tmux source-file ~/.tmux.conf
 
 The shared config calls `short-path.sh` and `git-status.sh` in the status bar and uses `copy.sh` as its `copy-command`. The installer places all three helpers under `~/.tmux` (or `TMUX_HELPER_DIR`) and rewrites `tmux.conf` to that helper path.
 
-Each status helper takes one argument: the current pane path from `#{pane_current_path}`. `git-status.sh` prints the branch in green when clean and red when changed/untracked; outside git repos it prints nothing.
+Each status helper takes the current pane path from `#{pane_current_path}`.
+The Git helper reads a single local status snapshot with optional index locks disabled.
+It prints nothing outside a working tree.
 
 `copy.sh` reads the selection from stdin. It prefers `wl-copy` when `WAYLAND_DISPLAY` is set, then `xsel -ib` or `xclip -selection clipboard` when `DISPLAY` is set, then macOS `pbcopy`. Missing display variables are read from the tmux session environment, without a hard-coded display. With no usable tool it silently discards stdin; tmux still keeps its buffer and uses OSC 52 for SSH clients that support clipboard access.
 
 ## Status bar
 
-Below 80 columns, tmux shortens the session and window names to 10 columns
-each and the short hostname to 8. The active tab shows `Z` when zoomed.
-This layout skips the path and Git helpers to leave room for tabs.
+Each attached client uses its own width. Resize the terminal to change the
+layout. Press `Ctrl-b I` to see full names and the working directory.
 
-At 80 columns or more, the full layout returns with the path, Git branch
-and hostname. A phone and a desktop attached to the same session can use
-different layouts. Start the server with `TMUX_SLOW=1` to skip both helpers
-at every width. For a persistent override, add this to `~/.tmux/local.tmux`.
+| Columns | Left | Center | Right |
+| --- | --- | --- | --- |
+| Below 80 | Session | Window tabs with a mode initial on the active tab | Host |
+| 80–119 | Session and Git | Window tabs | Mode and host |
+| 120 or more | Session and Git | Window tabs | Last two path components, mode and host |
+
+The yellow badge shows `PREFIX` while tmux waits for a key, `COPY` in copy
+mode, `VIEW` in other pane modes, or `ZOOM` for a zoomed pane. Narrow clients
+show only the first letter and run neither status helper.
+
+For example, `* +2 -1 topic` means the working tree has changes and the
+branch is two commits ahead and one behind its locally recorded upstream.
+Zero counts are hidden. A detached checkout shows `@` and a short commit ID.
+Press `Ctrl-b r` to redraw after a Git operation. The bar has no idle timer.
+
+Start the server with `TMUX_SLOW=1` to skip both helpers at every width.
+For a persistent override, add this to `~/.tmux/local.tmux`.
 
 ```tmux
 set -g @tx-details ''
