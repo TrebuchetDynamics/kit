@@ -12,19 +12,37 @@ Use these checks inside the selected [Game Review lenses](../SKILL.md#2-select-t
 2. For a terminal game, follow the turn, feedback and recovery. For 2D, check
    silhouettes, layers and timing at the actual display scale. For 3D, also
    check depth, lighting transitions and camera motion. Use only the rows
-   that could change a finding. For a full checklist request, group the
-   requested areas into **reviewed**, **unverified** (name the missing evidence)
-   and **not applicable** (say why). Keep the findings short.
+   that could change a finding.
 3. Pick one repeatable scene per symptom. Compare the current behavior with
    the cheapest plausible adjustment before suggesting a new rendering system.
    State what the player gains, the likely cost or risk, and what must stay
    intact. Describe a proposed comparison as unrun unless actually observed.
 
+## Account for a checklist
+
+For named techniques or an explicit checklist, read the requested sections of
+the [technique index](techniques.md). For a list of names, review only those
+techniques, including any outside the index. For “everything in this area”
+use all entries under that heading. Skip the index for a general polish review.
+
+Account for each requested technique once, even when it appears twice
+(such as cloud shadows). Group names that share a verdict and reason.
+Use **reviewed** with the supporting evidence, **unverified**
+with the missing check, or **not applicable** with the reason. Split a group
+when the evidence differs. Keep names visible for itemized requests.
+Check for omissions before returning the review. Keep this coverage separate
+from prioritized findings and publish only through step 7 of Game Review.
+
+Distinguish what the engine supports, what the shipping preset enables and
+what the player experiences. A disabled effect can rule out a cause in this
+build. Its value as an alternative still needs a comparison.
+
 If the user requests subagents and the host supports them, split only
 independent checks within the selected lenses. Give each a fresh context
 window, the relevant evidence, read-only scope and one question to answer
-with a cited observation or an evidence gap. The lead reconciles overlap,
-ranks findings and owns the single issue handoff. Otherwise review directly.
+with a cited observation or an evidence gap. The lead checks coverage,
+reconciles overlap, ranks findings and owns the single issue handoff.
+Otherwise review directly.
 
 ## Match the symptom to a check
 

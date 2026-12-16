@@ -38,11 +38,11 @@ Otherwise state your assumptions and continue.
 Select one primary lens for the stated problem and at most two supporting lenses.
 For a general review, select up to four, and always include the core loop.
 
-For an **AAA quality** request, a feature checklist, or a concern about
+For **AAA quality**, a named technique, a feature checklist or a concern about
 rendering, animation, sound or performance, use the
-[production quality checks](references/production-quality.md) to select
-relevant tests within these limits. Treat a broad quality request as a general
-review. Start with a moment the player needs to read, decide or act.
+[production quality checks](references/production-quality.md). Apply the lens
+limits to deep tests. Account for the full requested checklist separately.
+Start with a player decision. Keep scores and findings within the requested scope.
 
 | Lens | What to examine |
 | --- | --- |
@@ -60,9 +60,9 @@ review. Start with a moment the player needs to read, decide or act.
 ## 3. Score the feel
 
 When the material shows the game in motion (a build, a video or a detailed
-description), score each dimension 0, 1 or 2. Score only the dimensions that the
-material shows; write "not scored" for the others. Give one line of evidence per
-score.
+description), score each relevant dimension 0, 1 or 2. For general reviews
+consider all seven. Write "not scored" for any relevant dimension the material
+does not show. Give one line of evidence per score.
 
 | Dimension | 0 | 1 | 2 |
 | --- | --- | --- | --- |

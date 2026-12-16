@@ -8,6 +8,7 @@ SKILL = ROOT / 'skills/game-review/SKILL.md'
 ADAPTER = ROOT / 'adapters/skills/game-review/SKILL.md'
 MEASURE = ROOT / 'skills/shared/GAME-MEASUREMENT.md'
 POLISH = SKILL.parent / 'references/production-quality.md'
+TECHNIQUES = POLISH.with_name('techniques.md')
 
 
 def section(text, start, end):
@@ -17,9 +18,9 @@ def section(text, start, end):
 class GameReviewTests(unittest.TestCase):
     def test_skill_ships_kit_text_only(self):
         files = {p.relative_to(SKILL.parent).as_posix() for p in SKILL.parent.rglob('*') if p.is_file()}
-        self.assertEqual(files, {'SKILL.md', 'references/production-quality.md'})
+        self.assertEqual(files, {'SKILL.md', 'references/production-quality.md', 'references/techniques.md'})
         self.assertIn('license: MIT', SKILL.read_text())
-        for source in (SKILL, POLISH):
+        for source in (SKILL, POLISH, TECHNIQUES):
             self.assertIsNone(re.search(r'[぀-ヿ一-鿿]', source.read_text()))
 
     def test_quality_request_preserves_lens_limits_and_issue_gate(self):
@@ -41,12 +42,37 @@ class GameReviewTests(unittest.TestCase):
                  'Anti-aliasing and upscaling', 'Animation and characters', 'VFX and physics',
                  'Game feel', 'Audio', 'World building', 'Performance'}
         self.assertEqual({row[0].strip() for row in rows}, areas)
+        self.assertEqual(set(re.findall(r'^## (.+)$', TECHNIQUES.read_text(), re.M)), areas)
         for row in rows:
             self.assertEqual(len(row), 3, row)
             self.assertTrue(all(cell.strip() for cell in row), row)
         for term in ('terminal', '2d', '3d', 'same scene', '1000 /', 'not applicable',
                      'unverified', 'frame time', 'reduced motion'):
             self.assertIn(term, ' '.join(guide.lower().split()))
+
+    def test_full_checklist_includes_less_visible_rendering_options(self):
+        # Fast pans hide pixel-art pickups. Native output and no upscaler
+        # leave the active AA method and the cause of the loss unknown.
+        guide = ' '.join(POLISH.read_text().split())
+        self.assertIn('](techniques.md)', guide)
+        self.assertIn('each requested technique', guide)
+        # A request for coyote time alone cannot expand to all Game feel items.
+        self.assertIn('only those techniques', guide)
+        self.assertIn('within the requested scope', ' '.join(SKILL.read_text().split()))
+        index = TECHNIQUES.read_text()
+        for area, terms in {
+            'Anti-aliasing and upscaling': (
+                'TAA', 'TSR', 'DLSS', 'FSR', 'XeSS', 'MSAA', 'FXAA', 'SMAA',
+                'temporal reprojection', 'jitter', 'motion vectors', 'dynamic resolution',
+                'frame generation'),
+            'Performance': (
+                'frame budget', 'GPU profiling', 'draw call batching', 'async compute',
+                'shader caching', 'PSO precaching', 'variable rate shading', 'overdraw reduction',
+                'memory streaming', 'bindless rendering', 'render graph'),
+        }.items():
+            body = section(index, f'## {area}\n', '\n## ')
+            for term in terms:
+                self.assertRegex(body, rf'(?i)\b{term}\b')
 
     def test_lenses_feel_scores_and_findings_contract(self):
         text = SKILL.read_text()
