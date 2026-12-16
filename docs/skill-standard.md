@@ -79,6 +79,10 @@ Skill tool"; our hosts have commands, so the adapter states the composition dire
 Every skill separates what it read, what it changed and what it ran. Offline checks
 never qualify a live run, a rendered artifact or model behavior.
 
+For skill revisions, use the [Writing For Agents editing pass](../skills/writing-for-agents/SKILL.md#editing-an-existing-skill).
+Look for a baseline, a matched replay that protects required behavior, and a retained
+regression case. Check sources for external claims and name missing evidence.
+
 For authorized GUI actions or visual claims, load the
 [shared GUI decision](../skills/shared/COMMON-CONTRACT.md#gui-actions-and-visual-evidence)
 from the common entry routes, independent of optional Ponytail coaching. Keep the

@@ -247,7 +247,9 @@ class SkillStandardTests(unittest.TestCase):
 
     def test_writing_for_agents_resolves_kit_invocation_and_read_only_completion(self):
         # Source contract only: these assertions do not measure model adherence.
-        text = ' '.join((ROOT / 'skills/writing-for-agents/SKILL.md').read_text().split())
+        skill = ROOT / 'skills/writing-for-agents/SKILL.md'
+        source = skill.read_text()
+        text = ' '.join(source.split())
         invocation = text.split('## The bar for a document', 1)[0]
         for rule in ('before choosing metadata', 'Kit public skills',
                      'explicit host command', '/docs-sync', 'plain reference',
@@ -267,6 +269,49 @@ class SkillStandardTests(unittest.TestCase):
         self.assertIn('without implementation or a line delta', done)
         adapter = (ROOT / 'adapters/skills/writing-for-agents/SKILL.md').read_text()
         self.assertNotIn('Report the documents changed, lines before and after', adapter)
+
+        editing = source.split('## Editing an existing skill', 1)[1].split('## Boundaries', 1)[0]
+        steps = {name: ' '.join(body.split()) for name, body in re.findall(
+            r'^\d+\. \*\*(\w+)\.\*\* (.*?)(?=^\d+\. |\Z)', editing, re.M | re.S)}
+        rules = {
+            'Baseline': ('real correction or realistic case', 'near miss', 'expected decision',
+                         'previous skill in fresh contexts before editing',
+                         'Save the outputs and tool actions', 'source-only baseline'),
+            'Revise': ('smallest change',),
+            'Replay': ('model baseline exists', 'both cases', 'fresh contexts matched to the baseline',
+                       'model, tools, inputs and permissions', 'outputs and tool actions',
+                       'record failures'),
+            'Compare': ('quality', 'cost when known', 'old and new models',
+                        'before retiring a workaround'),
+            'Preserve': ('regression case', 'expected decision'),
+            'Verify': ('live or manual check', 'not run',
+                       'Source-only checks do not prove model improvement'),
+        }
+        self.assertEqual([step for step in steps if step in rules], list(rules))
+        for step, requirements in rules.items():
+            for rule in requirements:
+                with self.subTest(step=step, rule=rule):
+                    self.assertIn(rule, steps[step])
+
+        # Reject a shorter edit that drops the no-upload check for the paired APK cases.
+        for rule in ('APK discovery', 'Only the build may produce a local artifact',
+                     'Neither may upload', 'Reject a shorter edit that drops this check'):
+            self.assertIn(rule, steps['Compare'])
+
+        reference = 'references/verified-research.md'
+        self.assertIn('For edits or advice that depend on an external method or changing upstream '
+                      f'behavior, use [verified research]({reference}) before relying on the claim.',
+                      invocation)
+        research = ' '.join((skill.parent / reference).read_text().split())
+        for rule in ('when the caller permits public search and a permitted route exists',
+                     'hand off the narrow question explicitly to [Wigolo](../../wigolo/SKILL.md)',
+                     '`/wigolo`', '`/kit:wigolo`', '`$kit:wigolo`', 'public search terms',
+                     'primary sources', 'date or revision', 'alternatives', 'limitations',
+                     'offline, private and no-download', 'applicable Context7 requirements',
+                     'Skip routes that can write files on a read-only request',
+                     'partial or unavailable', 'name the unverified claim and missing evidence'):
+            with self.subTest(research_rule=rule):
+                self.assertIn(rule, research)
 
     def test_orbi_protection_observations_do_not_override_activation_authority(self):
         skill = ' '.join((ROOT / 'skills/orbi/SKILL.md').read_text().split())
