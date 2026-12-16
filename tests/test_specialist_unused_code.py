@@ -37,15 +37,15 @@ class SpecialistUnusedCodeTests(unittest.TestCase):
         self.assertIn('take precedence over its deletion loop', skill)
         self.assertIn('Default publication does not delete or implement locally', skill)
 
-    def test_reachability_proof_covers_non_graph_consumers(self):
+    def test_reachability_proof_covers_dynamic_consumers(self):
         skill = prose(SKILL)
         for rule in ('public package/CLI/API entrypoints', 're-exports',
                      'runtime discovery', 'registries', 'reflection',
                      'external consumers', 'compatibility promises',
                      'known ownership boundary', 'executable post-delete signal',
-                     'empty graph', 'zero inbound edges',
+                     'compressed', 'zero search matches',
                      'never prove unreachability', '**retain and explain**',
-                     'live source', 'declared graph state',
+                     'live source', 'native search',
                      'path:symbol', 'liveness checks', 'validation command'):
             with self.subTest(rule=rule):
                 self.assertIn(rule, skill)
@@ -76,7 +76,7 @@ class SpecialistUnusedCodeTests(unittest.TestCase):
 
     def test_explicit_report_only_and_dry_run_write_nothing(self):
         for rule in ('Explicit `report only`, `read-only`, `no-write` or `dry-run`',
-                     'report inline and write nothing', 'including scratch files and graphs'):
+                     'report inline and write nothing', 'including scratch files and packs'):
             self.assertIn(rule, prose(SKILL))
         self.assertIn('no GitHub, label, document or scratch writes', self.handoff())
 

@@ -13,8 +13,6 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 BANNED_OPENERS = ('use when', 'use to', 'use for', 'use if', 'use after', 'use before')
-# Graphify's own skill comes from the official Graphify CLI, so Kit ships the adapter only.
-ADAPTER_ONLY = {'graphify'}
 PILOT = ('orbi', 'update-kit', 'plan-for-me', 'ponytail-review',
          'git-commit-push', 'push', 'unblock', 'docs-sync', 'plan-with-me')
 
@@ -34,8 +32,7 @@ def check_router_links(root):
         if not match:
             continue
         situation, name = match.groups()
-        base = adapters if name in ADAPTER_ONLY else root / 'skills'
-        owner = base / name / 'SKILL.md'
+        owner = root / 'skills' / name / 'SKILL.md'
         link = re.fullmatch(r'\[.+\]\(([^)]+)\)', situation)
         if not link or not owner.is_file() or (router.parent / link[1]).resolve() != owner.resolve():
             raise AssertionError(f'Expected a link to {owner.relative_to(root)} in {row}')
@@ -47,8 +44,7 @@ def check_router_links(root):
 def gui_entrypoint_routes(root):
     """Check the explicit conditional instruction, not fragment-stripped reachability.
 
-    Also used against the actual npm archive. Only Kit-owned SKILL entrypoints are
-    in scope: an independently installed upstream Graphify skill is not bundled.
+    Also used against the actual npm archive.
     """
     owner = root / 'skills/shared/COMMON-CONTRACT.md'
     if '## GUI actions and visual evidence' not in owner.read_text():
@@ -124,7 +120,7 @@ class SkillStandardTests(unittest.TestCase):
 
     def test_all_public_entrypoints_load_the_gui_decision(self):
         inventory = gui_entrypoint_routes(ROOT)
-        self.assertIn('adapters/skills/graphify/SKILL.md', inventory)
+        self.assertIn('adapters/skills/repomix/SKILL.md', inventory)
         self.assertIn('skills/grill-me/SKILL.md', inventory)
         self.assertEqual(set(inventory), {
             str(p.relative_to(ROOT)) for folder in ('skills', 'adapters/skills')
@@ -135,11 +131,11 @@ class SkillStandardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             for path in ('skills/shared/COMMON-CONTRACT.md', 'skills/shared/PONYTAIL.md',
-                         'adapters/skills/COMMON.md', 'adapters/skills/graphify/SKILL.md'):
+                         'adapters/skills/COMMON.md', 'adapters/skills/repomix/SKILL.md'):
                 target = root / path
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text((ROOT / path).read_text())
-            self.assertIn('adapters/skills/graphify/SKILL.md', gui_entrypoint_routes(root))
+            self.assertIn('adapters/skills/repomix/SKILL.md', gui_entrypoint_routes(root))
             for relative in ('skills/shared/PONYTAIL.md', 'adapters/skills/COMMON.md'):
                 route = root / relative
                 original = route.read_text()
@@ -439,7 +435,7 @@ class SkillStandardTests(unittest.TestCase):
             with self.subTest(skill=name):
                 self.assertIn(f'`/{name}`', router)
         listed = set(re.findall(r'`/([a-z0-9-]+)`', router))
-        known = {p.parent.name for p in self.skills('skills')} | {'graphify'}
+        known = {p.parent.name for p in self.skills('skills')}
         self.assertEqual(sorted(listed - known), [], 'router names a missing skill')
 
     def test_router_distinguishes_orbi_status_and_activation(self):
@@ -456,12 +452,9 @@ class SkillStandardTests(unittest.TestCase):
                 self.assertEqual(links[0], '../COMMON.md')
                 for shared in ('PONYTAIL', 'COMMUNICATION'):
                     self.assertIn(f'../../../skills/shared/{shared}.md', links)
-                if name in ADAPTER_ONLY:
-                    self.assertNotIn(f'../../../skills/{name}/', text)
-                else:
-                    native = ROOT / 'skills' / name / 'SKILL.md'
-                    self.assertTrue(native.is_file(), f'{name} has no native skill')
-                    self.assertEqual(links[1], f'../../../skills/{name}/SKILL.md')
+                native = ROOT / 'skills' / name / 'SKILL.md'
+                self.assertTrue(native.is_file(), f'{name} has no native skill')
+                self.assertEqual(links[1], f'../../../skills/{name}/SKILL.md')
                 self.assertTrue((path.parent / 'agents/openai.yaml').is_file())
 
 

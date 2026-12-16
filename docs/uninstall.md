@@ -46,7 +46,7 @@ turn, skill-list and menu settings; restore only the values you backed up.
 
 ## Skills, integrations and memories remain separate
 
-- Graphify and external skills are separate installations. A previously
+- The Repomix CLI and external skills are separate installations. A previously
   installed external Ponytail plugin also remains separate; the current pinned
   Ponytail skill suite is bundled with Kit.
   Do not remove one merely because Kit is gone; other workflows may use it.

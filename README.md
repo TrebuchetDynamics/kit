@@ -6,7 +6,7 @@
 
 <a id="a-toolset-of-skills-for-coding-agents"></a>
 
-**Kit is a set of 49 skills for coding agents.** It works in **Pi**, **Claude Code**
+**Kit is a set of 48 skills for coding agents.** It works in **Pi**, **Claude Code**
 and **Codex**. You type a command, such as `/plan-with-me`, and the agent follows that
 skill's steps and limits.
 
@@ -196,7 +196,7 @@ keep the scope each skill describes.
 | [`/plan-with-me`](skills/plan-with-me/SKILL.md) | Clarify intent together, then publish complete GitHub Issues. |
 | [`/plan-for-me`](skills/plan-for-me/SKILL.md) | Investigate and publish complete GitHub Issues without an interview. |
 | [`/grill-me`](skills/plan-with-me/SKILL.md) | Challenge an existing plan. Pi keeps this alias for compatibility. In Claude Code, use `/kit:plan-with-me challenge this plan`. In Codex, use `$kit:plan-with-me challenge this plan`. |
-| [`/repomix`](skills/repomix/SKILL.md) | Pack the repository and publish high-impact fixes as GitHub issues. |
+| [`/repomix`](skills/repomix/SKILL.md) | Map architecture, pack a path, trace callers or review the repo. The default publishes verified fixes as GitHub issues. |
 | [`/bug-harvest`](skills/bug-harvest/SKILL.md) | Hunt evidence-backed defects, one candidate at a time. |
 | [`/state-machine`](skills/state-machine/SKILL.md) | Map unsafe transitions and publish warranted issues. Pi: `/skill:state-machine`; see [other hosts and usage](docs/workflows.md#state-machine). |
 | [`/test-optimizer`](skills/test-optimizer/SKILL.md) | Publish justified suite reductions as GitHub issues. |
@@ -232,7 +232,6 @@ These skills do their work in the current session. They need no Orbi deployment.
 | [`/playstore-listing`](skills/playstore-listing/SKILL.md) | Draft Google Play copy and images in every listing language. Publish listings only on explicit request. |
 | [`/autonomous-codebase-improver`](skills/autonomous-codebase-improver/SKILL.md) | Work several improvement lanes in one campaign. |
 | [`/split-folder`](skills/split-folder/SKILL.md) | Reorganize one folder without changing behavior. |
-| [`/graphify`](adapters/skills/graphify/SKILL.md) | Query a local code graph before reading many files. |
 
 #### Keep it simple (Ponytail)
 

@@ -7,7 +7,7 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
   const messages = [];
   register({registerCommand: (name, handler) => commands.set(name, handler),
     sendUserMessage: (...args) => messages.push(args)});
-  assert.equal(commands.size, 62);
+  assert.equal(commands.size, 61);
   assert.equal(messages.length, 0, 'registration does not activate any workflow');
   assert.equal(commands.has('orbi'), true);
   assert.equal(commands.has('push'), true);
@@ -110,6 +110,12 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
     assert.doesNotMatch(messages.at(-1)[0], /Planning contract\./);
     assert.equal(messages.at(-1)[0].endsWith(`User request (preserve scope and restrictions):\n${args}`), true);
   }
+  assert.equal(commands.has('graphify'), false);
+  for (const args of ['', 'map', 'scope "src/my app"', 'impact validate_config', 'report']) {
+    await commands.get('repomix').handler(args, {isIdle: () => true});
+    await assertWorkflow('repomix');
+    if (args) assert.equal(messages.at(-1)[0].endsWith(args), true);
+  }
   await commands.get('grill-me').handler(raw, {isIdle: () => false});
   await assertWorkflow('plan-with-me');
   assert.match(messages.at(-1)[0], /Selected mode: challenge/);
@@ -135,7 +141,7 @@ test('Pi registers workflows and all 13 research commands; routes literal argume
     'ponytail-debt': 'ponytail-debt', 'ponytail-gain': 'ponytail-gain', 'ponytail-help': 'ponytail-help',
     repomix: 'repomix', 'bug-harvest': 'bug-harvest', 'autonomous-codebase-improver': 'autonomous-codebase-improver',
     'split-folder': 'split-folder', 'unused-code': 'unused-code',
-    'test-optimizer': 'test-optimizer', 'apk-get': 'apk-get', graphify: 'graphify',
+    'test-optimizer': 'test-optimizer', 'apk-get': 'apk-get',
     'playstore-listing': 'playstore-listing',
     'writing-for-agents': 'writing-for-agents', 'agents-md-generator': 'agents-md-generator',
     grilling: 'grilling', 'grill-with-docs': 'grill-with-docs',
@@ -490,7 +496,7 @@ test('installed archive resolves portable references and commands without checko
         if (!match[1].includes('://')) await stat(fileURLToPath(new URL(match[1], pathToFileURL(path))));
       }
     }
-    assert.equal(skillCount, 49);
+    assert.equal(skillCount, 48);
     const sakurai = join(installed, 'skills/sakurai');
     assert.deepEqual((await readdir(sakurai)).sort(), ['SKILL.md', 'UPSTREAM.json']);
     assert.equal(await readFile(join(sakurai, 'SKILL.md'), 'utf8'),
@@ -574,7 +580,7 @@ test('installed archive resolves portable references and commands without checko
     const {default: installedRegister} = await import(pathToFileURL(join(installed, 'adapters/pi.mjs')));
     installedRegister({registerCommand: (name, handler) => commands.set(name, handler),
       sendUserMessage: (...args) => messages.push(args)});
-    assert.equal(commands.size, 62);
+    assert.equal(commands.size, 61);
     const packagedSkills = archive.files.flatMap(({path}) => {
       const name = /^adapters\/skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1];
       return name && name !== 'state-machine' ? [name] : [];

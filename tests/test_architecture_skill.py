@@ -7,23 +7,23 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ArchitectureSkillTests(unittest.TestCase):
-    def test_discovery_uses_graphify_and_ponytail_with_source_evidence(self):
+    def test_discovery_uses_repomix_and_ponytail_with_source_evidence(self):
         text = (ROOT / 'skills/improve-codebase-architecture/SKILL.md').read_text()
-        for phrase in ('Load `/graphify`', 'build no graph', 'native search',
-                       '../shared/COMMON-CONTRACT.md#graph-state',
+        for phrase in ('`/repomix map`', 'read-only', 'native search',
+                       '../shared/COMMON-CONTRACT.md#repository-analysis',
                        '../ponytail/upstream/skills/ponytail/PROTOCOL.md',
-                       'Verify every graph lead in current source',
+                       'Verify every lead in current source',
                        'severity separate from the confidence',
                        'An unmeasured speed claim stays a hypothesis'):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
-    def test_portable_graphify_handoff_links_to_existing_adapter(self):
+    def test_repomix_handoff_links_to_the_workflow(self):
         skill = ROOT / 'skills/improve-codebase-architecture/SKILL.md'
-        match = re.search(r'\[Graphify adapter\]\(([^)]+)\)', skill.read_text())
+        match = re.search(r'\[Repomix workflow\]\(([^)]+)\)', skill.read_text())
         self.assertIsNotNone(match, 'portable handoff needs an explicit file link')
         target = (skill.parent / match.group(1)).resolve()
-        self.assertEqual(target, ROOT / 'adapters/skills/graphify/SKILL.md')
+        self.assertEqual(target, ROOT / 'skills/repomix/SKILL.md')
         self.assertTrue(target.is_file())
 
     def test_host_contract_uses_discovered_locations_not_guessed_paths(self):

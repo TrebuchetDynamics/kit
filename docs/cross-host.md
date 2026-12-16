@@ -162,27 +162,19 @@ Portable invocation is explicit-only; `read-only` changes nothing. See
 [workflow and evidence requirements](workflows.md#test-optimizer).
 This skill is local Kit content, not an imported pi-toolset protocol.
 
-## Graphify
+## Repomix
 
-[Graphify](https://github.com/Graphify-Labs/graphify) turns a project into a local
-knowledge graph. Claude Code, Codex and Pi use the local
-[adapter](../adapters/skills/graphify/SKILL.md), which calls an installed `graphify`
-command with Kit scope, evidence and limit rules. Kit does not install Graphify.
+Each host passes the requested mode and arguments to the same
+[repository analysis workflow](../skills/repomix/SKILL.md).
 
 | Host | Example |
 | --- | --- |
-| Claude Code | `/kit:graphify src/parser; explain parse_statement; read-only` |
-| Codex | `$kit:graphify src/parser; explain parse_statement; read-only` |
-| Pi | `/graphify src/parser; explain parse_statement; read-only` |
+| Claude Code | `/kit:repomix map` |
+| Codex | `$kit:repomix scope "src/my app"` |
+| Pi | `/repomix impact validate_config` |
 
-Portable invocation is explicit-only. The adapter never installs `graphifyy`, adds
-hooks, changes settings or requests a semantic pass. It reuses a graph that matches
-the current revision or whose queried nodes no changed file touches, or builds
-code-only output into an ignored directory, and it reports the declared state, the
-tool version, graph path, counts and exit codes. A graph is orientation,
-not proof: `EXTRACTED` and `INFERRED` edges still need live-source checks, and Unused
-Code keeps its own liveness rules. `graphify-out/` is never committed. See
-[workflow and evidence requirements](workflows.md#graphify).
+These examples do not publish. Bare invocation publishes verified fixes as
+GitHub issues. Use `report` for a local review. See [all modes](workflows.md#repomix).
 
 ## Repository instruction reconciliation
 

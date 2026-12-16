@@ -19,7 +19,7 @@ for reconciliation, the non-blocking chat preview, publication and stopping.
 Default publication does not delete or implement locally.
 
 Explicit `report only`, `read-only`, `no-write` or `dry-run` requests
-report inline and write nothing, including scratch files and graphs.
+report inline and write nothing, including scratch files and packs.
 Only an explicitly requested and authorized local fix/apply mode enters
 [Authorized local fixes](#authorized-local-fixes).
 
@@ -32,13 +32,10 @@ architecture rewrite.
 ## Prove liveness boundaries first
 
 Inspect status, instructions, entrypoints, manifests, package exports and baseline
-checks. Rank candidates with a local code graph when one exists, and record its
-[declared graph state](../shared/COMMON-CONTRACT.md#graph-state); build a code-only
-graph only when graph generation is in scope, keeping one shared graph per repository.
-A graph or map is orientation and must be verified against live source.
-An empty graph, a state other than `graphify_fresh`, zero inbound edges, `INFERRED`
-edges, low coverage and zero search matches never prove unreachability. The pinned protocol's Understand Anything
-graph pass applies only when a legacy `.understand-anything` graph is the sole index.
+checks. Follow the [repository analysis](../shared/COMMON-CONTRACT.md#repository-analysis)
+rules. Use native search for names, aliases, imports and tests in live source.
+A compressed overview can omit calls. Missing pack entries and zero search matches
+never prove unreachability. Use these checks in place of the upstream graph pass.
 
 When relying on a negative search, test it against a known caller in the same
 area if one exists. If it misses a known consumer, correct the search or hold

@@ -47,10 +47,10 @@ over the protocol's audit/apply defaults.
    timings. A failing baseline is not permission to delete its failing detectors.
 2. **Map protection:** for each candidate name the public behavior, preconditions,
    layer, oracle, unique boundary/incident and cost. Trace helpers and real callers;
-   equal coverage, similar names and never failing are not equivalence. A local code
-   graph shows which production nodes carry no test edge; record its [declared graph
-   state](../shared/COMMON-CONTRACT.md#graph-state) and confirm every candidate in
-   source before removing a detector. For stateful candidates, use the
+   equal coverage, similar names and never failing are not equivalence. Follow the
+   [repository analysis](../shared/COMMON-CONTRACT.md#repository-analysis)
+   rules. Trace production behavior through fixtures, discovery and indirect
+   tests in source before removing a detector. For stateful candidates, use the
    [state-machine analysis](../state-machine/PROTOCOL.md) to compare protected
    transitions, sequences and interleavings before declaring detectors equivalent.
    For [agent regressions](../shared/ENGINEERING-CYCLE.md#agent-regressions),

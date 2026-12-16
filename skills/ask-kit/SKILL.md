@@ -42,6 +42,10 @@ Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
 | --- | --- |
 | [Build a prototype in this session with the preinstalled 100x CLI](../100x/SKILL.md) | `/100x` |
 | [Map lifecycle rules and publish warranted unsafe-transition issues](../state-machine/SKILL.md) | `/state-machine` (Pi: `/skill:state-machine`) |
+| [Map repository architecture with compressed context](../repomix/SKILL.md) | `/repomix map` |
+| [Pack one file or directory](../repomix/SKILL.md) | `/repomix scope <path>` |
+| [Trace callers or assess the impact of a symbol](../repomix/SKILL.md) | `/repomix impact <symbol>` |
+| [Review a repository without publishing](../repomix/SKILL.md) | `/repomix report` |
 | [Pack a repository and publish high-impact fixes](../repomix/SKILL.md) | `/repomix` |
 | [Verify reported bugs and publish warranted issues](../bug-harvest/SKILL.md) | `/bug-harvest` |
 | [Publish issues for tests that add no protection](../test-optimizer/SKILL.md) | `/test-optimizer` |
@@ -89,8 +93,6 @@ Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
 | [Page text, layout, a screenshot or a WebDriver session in a real browser](../ladybird/SKILL.md) | `/ladybird` |
 | [Revamp root instructions, audit their evidence, or reconcile scoped rules](../agents-md-generator/SKILL.md) | `/agents-md-generator` |
 | [Wording and structure for a skill or agent document](../writing-for-agents/SKILL.md) | `/writing-for-agents` |
-| [Map code relationships with local Graphify](../../adapters/skills/graphify/SKILL.md) | `/graphify` |
-| [Trace or diagram callers without creating a graph](../../adapters/skills/graphify/SKILL.md) | `/graphify read-only` |
 
 ## Ponytail and progress
 

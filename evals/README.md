@@ -316,7 +316,7 @@ diagnostic, not keyword presence in instructions. The oracle binds known fixture
 identities/actions and selected receipt wording; it does not interpret arbitrary
 screenshots, natural language, host APIs or state transitions. Structural tests
 also reject replacing the GUI link with an existing but wrong anchor or removing
-its conditional loading instruction, including the portable Graphify route.
+its conditional loading instruction, including the portable Repomix route.
 The archive check enumerates the actual shipped canonical and portable inventory,
 including compatibility entries. None proves a model read the linked rules.
 

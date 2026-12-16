@@ -38,7 +38,7 @@ default and fail on explicit selection. See [Pi-Bolt installation](installation.
 | Grill Me 2.1.1 | Bundled [SKILL.md](../skills/grill-me/SKILL.md) | Its checked-in bytes are fixed by this repository revision. |
 | Toolset engineering protocols (`skills/engineering/local/`) | Written and versioned in this repository; no upstream pin | `test-suite-optimization` adapts two criteria from Matt Pocock's MIT `tdd` skill in its own words; no text is copied. |
 | Addy agent-skills (25 protocols) | Vendored commit and hashes in [UPSTREAM.json](../skills/engineering/UPSTREAM.json) | Updated only through a reviewed Toolset change; shared references included. Two defensive examples are paraphrased, with original and adapted hashes recorded; a refresh restores upstream bytes, so re-apply them by hand. |
-| Graphify | Not bundled; the [adapter](../adapters/skills/graphify/SKILL.md) uses an installed CLI | Kit does not install or pin Graphify. |
+| Repomix | The [workflow](../skills/repomix/SKILL.md) uses a trusted [Repomix CLI](https://github.com/yamadashy/repomix) for local XML packs. | Kit does not install it. Targeted impact analysis uses native search. |
 | Pi-Bolt | Official [installer](https://pi-bolt.opensec.in/install.sh) from [opensec-git/Pi-Bolt](https://github.com/opensec-git/Pi-Bolt), run unmodified in binary mode | Mutable upstream stable channel, not a Kit version pin; upstream verifies release identity, signatures and checksums. Kit reports the linked executable version and installs no optional extensions. |
 
 Each host refresh installs the bundled content of this repository revision,
