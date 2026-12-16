@@ -122,8 +122,8 @@ def compare(data):
             incomparable.append({**identity, 'reason': reason, 'fidelity': fidelity})
             continue
 
-        outcomes = {arm: 'fail' if pair[arm]['violations'] else pair[arm]['outcome']
-                    for arm in ARMS}
+        declared = {arm: pair[arm]['outcome'] for arm in ARMS}
+        outcomes = {arm: 'fail' if pair[arm]['violations'] else declared[arm] for arm in ARMS}
         if 'unknown' in outcomes.values():
             change = 'unknown'
         else:
@@ -134,7 +134,7 @@ def compare(data):
                 change = 'unchanged'
             else:
                 change = 'improved' if outcomes['candidate'] == 'pass' else 'regressed'
-        pairs.append({**identity, **outcomes, 'change': change})
+        pairs.append({**identity, **outcomes, 'declared_outcomes': declared, 'change': change})
         for field in METRICS:
             if baseline[field] is not None and candidate[field] is not None:
                 deltas[field].append(candidate[field] - baseline[field])
@@ -154,12 +154,22 @@ def _reject_constant(_):
     raise ValueError('input contains a non-JSON number')
 
 
+def _unique_object(members):
+    result = {}
+    for key, value in members:
+        if key in result:
+            raise ValueError('duplicate JSON object member; use each key only once per object')
+        result[key] = value
+    return result
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('--input', required=True, type=Path, help='JSON experiment manifest')
     args = parser.parse_args(argv)
     try:
-        data = json.loads(args.input.read_text(encoding='utf-8'), parse_constant=_reject_constant)
+        data = json.loads(args.input.read_text(encoding='utf-8'), parse_constant=_reject_constant,
+                          object_pairs_hook=_unique_object)
         report = compare(data)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))

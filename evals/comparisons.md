@@ -88,9 +88,11 @@ Save it as `comparison.json` to try the command:
   partners, pair context mismatches and unverified pairs appear under
   `incomparable` with reasons and the recorded fidelity.
 - `pairs` shows the effective arm outcomes and the change (`improved`,
-  `regressed`, `unchanged` or `unknown`) by skill, case and repeat. Every violation
-  makes its arm fail, even with a declared `pass` or `unknown`. `violations`
-  separately lists every recorded violation, including those on excluded runs.
+  `regressed`, `unchanged` or `unknown`) by skill, case and repeat. Each row
+  keeps the rubric evidence in `declared_outcomes`: a violation makes the
+  effective outcome `fail` even when the rubric verdict was `pass` or `unknown`.
+  `violations` separately lists every recorded violation, including those on
+  excluded runs.
 - `known_pairs` counts only verified pairs with two known effective outcomes.
   `passes` counts each arm's passes in that same denominator. The
   `pass_rate_delta_pp` is `(candidate passes − baseline passes) / known_pairs × 100`,
@@ -105,9 +107,10 @@ The tool-call mean delta is `-2` over one sample; tokens and elapsed time have
 zero samples and `null` deltas. This is synthetic evidence, not a finding about
 a live model.
 
-Malformed input, duplicate arms, mixed evidence and inconsistent or reversed
-within-file treatments exit 2 with a diagnostic on stderr and no report. For
-example, `runs[2]: duplicate baseline arm for the same skill, case and repeat`
-means the key has two baseline rows. Keep the correct unique record (or assign
-the correct repeat ID from the evidence) and rerun. For mixed experiments,
-separate the inputs instead of relabeling the evidence to make it comparable.
+Malformed input (including repeated keys in a JSON object), duplicate arms,
+mixed evidence and inconsistent or reversed within-file treatments exit 2 with
+a diagnostic on stderr and no report. For example,
+`runs[2]: duplicate baseline arm for the same skill, case and repeat` means the
+key has two baseline rows. Keep the correct unique record (or assign the correct
+repeat ID from the evidence) and rerun. For mixed experiments, separate the inputs
+instead of relabeling the evidence to make it comparable.

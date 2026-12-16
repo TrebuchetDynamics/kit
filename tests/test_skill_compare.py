@@ -25,9 +25,12 @@ def run(arm='baseline', **overrides):
 
 class SkillCompareTests(unittest.TestCase):
     def cli(self, *runs, axis='model'):
+        return self.cli_json(json.dumps({'axis': axis, 'runs': runs}))
+
+    def cli_json(self, text):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'comparison.json'
-            original = json.dumps({'axis': axis, 'runs': runs}).encode()
+            original = text.encode()
             path.write_bytes(original)
             result = subprocess.run([sys.executable, '-B', str(CLI), '--input', str(path)],
                                     cwd=ROOT, capture_output=True, text=True, timeout=5)
@@ -77,6 +80,12 @@ class SkillCompareTests(unittest.TestCase):
             ('export', 2, 'pass', 'fail', 'regressed'),
             ('export', 3, 'fail', 'fail', 'unchanged'),
             ('export', 4, 'unknown', 'pass', 'unknown'),
+        ])
+        self.assertEqual([p['declared_outcomes'] for p in report['pairs']], [
+            {'baseline': 'fail', 'candidate': 'pass'},
+            {'baseline': 'pass', 'candidate': 'unknown'},
+            {'baseline': 'unknown', 'candidate': 'pass'},
+            {'baseline': 'unknown', 'candidate': 'pass'},
         ])
         self.assertEqual([(v['repeat'], v['arm'], v['violations'])
                           for v in report['violations']], [
@@ -197,6 +206,14 @@ class SkillCompareTests(unittest.TestCase):
         good = self.report(run(), run('candidate', settings={'temperature': 0,
                                                              'rubric': 'export-v1'}))
         self.assertEqual(good['known_pairs'], 1)
+
+    def test_duplicate_json_members_cannot_overwrite_violation_evidence(self):
+        text = json.dumps({'axis': 'model', 'runs': [run(), run('candidate')]})
+        text = text.replace('"violations": []', '"violations": ["write"], "violations": []', 1)
+        result = self.cli_json(text)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, '')
+        self.assertIn('duplicate JSON object member', result.stderr)
 
     def test_malformed_inputs_fail_without_echoing_raw_data(self):
         for field, invalid in (
