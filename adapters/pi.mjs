@@ -45,6 +45,7 @@ const workflows = {
   'game-review': ['game-review', "Review gameplay and publish GitHub issues for Orbi"],
   sakurai: ['sakurai', "Review game design using Sakurai's online materials"],
   'beautify-github-readme': ['beautify-github-readme', 'Audit a README and publish issues, or edit on request'],
+  wigolo: ['wigolo', 'Search the web with Wigolo and cite verified sources'],
   heurisma: ['heurisma', 'Test a research claim against sources and counterevidence'],
   'grill-me': ['plan-with-me', 'Plan With Me challenge mode (compatibility)', 'challenge'],
   lgtm: ['lgtm', 'Accept the latest recommendation and continue'],

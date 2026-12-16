@@ -84,6 +84,7 @@ class PortablePackageTests(unittest.TestCase):
                     self.assertFalse((installed / root / name).exists())
             self.assertFalse((installed / 'paseo-plugin.json').exists())
             self.assertTrue((installed / 'docs/github-native.md').is_file())
+            self.assertTrue((installed / 'skills/wigolo/scripts/search.sh').is_file())
             # Prove the common policy closure in the actual npm payload, not just
             # the source checkout. Every adapter reaches COMMON or Ponytail.
             policy = installed / 'skills/shared/COMMON-CONTRACT.md'
@@ -611,7 +612,7 @@ class PortablePackageTests(unittest.TestCase):
             'autonomous-codebase-improver', 'split-folder', 'unused-code',
             'test-optimizer', 'apk-get', 'playstore-listing', 'writing-for-agents', 'agents-md-generator',
             'grilling', 'grill-with-docs', 'improve-codebase-architecture', 'ask-kit',
-            'responsive-screenshots', 'state-machine', 'ladybird', 'heurisma'})
+            'responsive-screenshots', 'state-machine', 'ladybird', 'heurisma', 'wigolo'})
         for source in folder.rglob('*.md'):
             text = source.read_text()
             if source.name == 'SKILL.md':

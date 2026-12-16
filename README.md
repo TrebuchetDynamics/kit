@@ -6,7 +6,7 @@
 
 <a id="a-toolset-of-skills-for-coding-agents"></a>
 
-**Kit is a set of 48 skills for coding agents.** It works in **Pi**, **Claude Code**
+**Kit is a set of 49 skills for coding agents.** It works in **Pi**, **Claude Code**
 and **Codex**. You type a command, such as `/plan-with-me`, and the agent follows that
 skill's steps and limits.
 
@@ -247,6 +247,7 @@ These skills do their work in the current session. They need no Orbi deployment.
 | Command | What it does |
 | --- | --- |
 | [`/autoresearch`](skills/autoresearch/SKILL.md) | Bounded research or a measured experiment loop. |
+| [`/wigolo`](skills/wigolo/SKILL.md) | Search the public web with Wigolo and cite verified sources. |
 | [`/heurisma`](skills/heurisma/SKILL.md) | Research a question with the scientific method: falsifiable hypotheses, reproducible analysis, a Reviewer #2 gate and a working-paper report. |
 | [`/ladybird`](skills/ladybird/SKILL.md) | Read, capture or drive a page with headless Ladybird. `./install.sh` installs the browser. |
 | [`/responsive-screenshots`](skills/responsive-screenshots/SKILL.md) | Capture pages at breakpoints and report overflow. |
