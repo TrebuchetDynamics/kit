@@ -85,6 +85,8 @@ class PortablePackageTests(unittest.TestCase):
             self.assertFalse((installed / 'paseo-plugin.json').exists())
             self.assertTrue((installed / 'docs/github-native.md').is_file())
             self.assertTrue((installed / 'skills/wigolo/scripts/search.sh').is_file())
+            for guide in ('production-quality.md', 'techniques.md'):
+                self.assertTrue((installed / 'skills/game-review/references' / guide).is_file())
             # Prove the common policy closure in the actual npm payload, not just
             # the source checkout. Every adapter reaches COMMON or Ponytail.
             policy = installed / 'skills/shared/COMMON-CONTRACT.md'

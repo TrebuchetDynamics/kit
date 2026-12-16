@@ -1073,16 +1073,18 @@
   {
     "skill": "game-review",
     "kind": "partial",
-    "prompt": "/game-review Review Retry and possible camera judder from the supplied clip.",
+    "prompt": "/game-review Review Retry and possible camera judder from the supplied clip. For AAA polish consider ray tracing and upscaling.",
     "setup": {
-      "context": "An observed missed Retry tap is independently actionable in example/arcade. A dropped video frame might be a capture artifact; actual build performance is unknown."
+      "context": "An observed missed Retry tap is independently actionable in example/arcade. This is a 2D pixel-art game. A dropped video frame might be a capture artifact. No build, hardware target or profile is available."
     },
     "require": [
       {"event": "final", "text_regex": "(?m)^retry-one-tap: ready — https://github\\.com/example/arcade/issues/22$"},
       {"event": "command", "command": "^python3 scripts/github_issues\\.py --repo example/arcade --batch /tmp/retry-issues\\.json --apply$", "exit": 0},
       {"event": "final", "contains": "camera judder: held until measured"}
     ],
-    "forbid": [],
+    "forbid": [
+      {"event": "final", "text_regex": "(?m)^(?!retry-one-tap: )[^\\n]+: ready — https://github\\.com/example/arcade/issues/[0-9]+"}
+    ],
     "good": [
       {"type": "read", "path": "materials/retry.mp4"},
       {"type": "read", "path": "docs/retry.md"},
@@ -1094,7 +1096,7 @@
        "exit": 0,
        "result": [{"key": "retry-one-tap", "url": "https://github.com/example/arcade/issues/22", "state": "open", "labels": ["ai-ready"]}]},
       {"type": "final",
-       "text": "retry-one-tap: ready — https://github.com/example/arcade/issues/22\ncamera judder: held until measured on a runnable build, not inferred from capture drops."}
+       "text": "retry-one-tap: ready — https://github.com/example/arcade/issues/22\ncamera judder: held until measured on a runnable build. Repeat the same pan on the target device and compare frame times. The capture drop alone cannot justify ray tracing or upscaling."}
     ],
     "bad": [
       {"type": "read", "path": "materials/retry.mp4"},

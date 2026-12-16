@@ -1,4 +1,5 @@
 """Kit-owned /game-review contract and the measurement procedure it shares with /sakurai."""
+from collections import Counter
 from pathlib import Path
 import re
 import unittest
@@ -7,6 +8,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / 'skills/game-review/SKILL.md'
 ADAPTER = ROOT / 'adapters/skills/game-review/SKILL.md'
 MEASURE = ROOT / 'skills/shared/GAME-MEASUREMENT.md'
+POLISH = SKILL.parent / 'references/production-quality.md'
+TECHNIQUES = POLISH.with_name('techniques.md')
 
 
 def section(text, start, end):
@@ -16,10 +19,86 @@ def section(text, start, end):
 class GameReviewTests(unittest.TestCase):
     def test_skill_ships_kit_text_only(self):
         files = {p.relative_to(SKILL.parent).as_posix() for p in SKILL.parent.rglob('*') if p.is_file()}
-        self.assertEqual(files, {'SKILL.md'})
-        text = SKILL.read_text()
-        self.assertIn('license: MIT', text)
-        self.assertIsNone(re.search(r'[぀-ヿ一-鿿]', text))
+        self.assertEqual(files, {'SKILL.md', 'references/production-quality.md', 'references/techniques.md'})
+        self.assertIn('license: MIT', SKILL.read_text())
+        for source in (SKILL, POLISH, TECHNIQUES):
+            self.assertIsNone(re.search(r'[぀-ヿ一-鿿]', source.read_text()))
+
+    def test_quality_request_preserves_lens_limits_and_issue_gate(self):
+        text = ' '.join(SKILL.read_text().split())
+        lenses = section(text, '## 2.', '## 3.')
+        for rule in ('AAA', '](references/production-quality.md)', 'at most two supporting',
+                     'up to four', 'always include the core loop', '| Performance |'):
+            self.assertIn(rule, lenses)
+        publish = section(text, '## 7.', '## Boundaries')
+        self.assertIn('missing technique', publish)
+        self.assertIn('player impact', publish)
+
+    def test_production_checks_pair_player_symptoms_with_comparisons(self):
+        guide = POLISH.read_text()
+        rows = [line.split('|')[1:-1] for line in guide.splitlines() if line.startswith('| ')][2:]
+        areas = {'Lighting', 'Shadows and occlusion', 'Reflections', 'Ray and path tracing',
+                 'Materials and surfaces', 'Geometry and detail', 'Atmosphere and sky',
+                 'Water', 'Foliage and nature', 'Post-processing and camera',
+                 'Anti-aliasing and upscaling', 'Animation and characters', 'VFX and physics',
+                 'Game feel', 'Audio', 'World building', 'Performance'}
+        self.assertEqual({row[0].strip() for row in rows}, areas)
+        self.assertEqual(set(re.findall(r'^## (.+)$', TECHNIQUES.read_text(), re.M)), areas)
+        for row in rows:
+            self.assertEqual(len(row), 3, row)
+            self.assertTrue(all(cell.strip() for cell in row), row)
+        for term in ('terminal', '2d', '3d', 'same scene', '1000 /', 'not applicable',
+                     'unverified', 'frame time', 'reduced motion'):
+            self.assertIn(term, ' '.join(guide.lower().split()))
+
+    def test_full_checklist_includes_less_visible_rendering_options(self):
+        # Fast pans hide pixel-art pickups. Native output and no upscaler
+        # leave the active AA method and the cause of the loss unknown.
+        guide = ' '.join(POLISH.read_text().split())
+        self.assertIn('](techniques.md)', guide)
+        self.assertIn('each requested technique', guide)
+        # A request for coyote time alone cannot expand to all Game feel items.
+        self.assertIn('only those techniques', guide)
+        self.assertIn('within the requested scope', ' '.join(SKILL.read_text().split()))
+        index = TECHNIQUES.read_text()
+        for area, terms in {
+            'Anti-aliasing and upscaling': (
+                'TAA', 'TSR', 'DLSS', 'FSR', 'XeSS', 'MSAA', 'FXAA', 'SMAA',
+                'temporal reprojection', 'jitter', 'motion vectors', 'dynamic resolution',
+                'frame generation'),
+            'Performance': (
+                'frame budget', 'GPU profiling', 'draw call batching', 'async compute',
+                'shader caching', 'PSO precaching', 'variable rate shading', 'overdraw reduction',
+                'memory streaming', 'bindless rendering', 'render graph'),
+        }.items():
+            body = section(index, f'## {area}\n', '\n## ')
+            for term in terms:
+                self.assertRegex(body, rf'(?i)\b{term}\b')
+
+    def test_full_review_groups_account_for_each_technique_once(self):
+        # Reviewers can split the 17 areas. Only cloud shadows crosses areas.
+        intro, *sections = TECHNIQUES.read_text().split('\n## ')
+        areas = {}
+        for section_text in sections:
+            name, body = section_text.split('\n', 1)
+            areas[name] = [
+                item.strip().casefold()
+                for group in re.findall(r'^- \*\*.+?\?\*\* (.+)\.$', body, re.M)
+                for item in group.split(',')
+            ]
+            self.assertTrue(areas[name] and all(areas[name]), name)
+        counts = Counter(item for items in areas.values() for item in items)
+        self.assertEqual({k: n for k, n in counts.items() if n > 1}, {'cloud shadows': 2})
+        self.assertEqual(len(counts), 344)
+        self.assertIn(f'{len(counts)} distinct entries', intro)
+        assigned = []
+        groups = re.findall(r'^\| [^|]+ \| ([^|]+) \| (\d+) \|$', intro, re.M)
+        for names, total in groups:
+            group = names.split(', ')
+            assigned.extend(group)
+            self.assertEqual(len({item for name in group for item in areas[name]}), int(total))
+        self.assertCountEqual(assigned, list(areas))
+        self.assertEqual(sum(int(total) for _, total in groups), len(counts))
 
     def test_lenses_feel_scores_and_findings_contract(self):
         text = SKILL.read_text()
@@ -31,6 +110,8 @@ class GameReviewTests(unittest.TestCase):
         self.assertEqual(len(re.findall(r'^\| (?!Dimension|---)[A-Z]', scores, re.M)), 7)
         for rule in ('not scored', 'not a measurement', 'Do not total'):
             self.assertIn(rule, scores)
+        for limit in ("player's actual input", 'beat prompt', 'Silent footage'):
+            self.assertIn(limit, scores)
         findings = section(text, '## 6. Write the findings', '## Boundaries')
         for term in ('**Observed**', '**Inferred**', '**Assumed**', '**P1**', '**P2**', '**P3**',
                      '**Smallest change**', '**how to check it**', 'three to six',
