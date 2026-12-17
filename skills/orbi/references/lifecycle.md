@@ -831,10 +831,13 @@ means no ending was recorded, not that a worker is running. A recorded merge
 is historical; a PR link by itself proves neither current ownership nor merge.
 Only a valid empty history means no attempts were recorded.
 
-An absent deployment, unreviewed engine, failed read, timeout or invalid document
-keeps ordinary status and reports detail unavailable (`data: null`). Verify the
-selected deployment with `/orbi version` and check GitHub read access as applicable.
-Kit does not infer the decision from labels or automatically repair anything.
+An absent deployment, unreviewed engine, checkout mismatch, failed read, timeout
+or invalid document keeps ordinary status and reports detail unavailable
+(`data: null`). Verify the selected deployment with `/orbi version` and check
+GitHub read access as applicable. For a checkout mismatch, confirm that the config's
+`repo_dir` identifies the selected delivery checkout; upstream defaults it to the
+config's parent directory. Kit does not infer the decision from labels or
+repair anything automatically.
 
 ### Pending issues and read coverage
 

@@ -6108,18 +6108,21 @@ class RunningStatusTests(unittest.TestCase):
             self.assertNotIn(prohibited, text + json.dumps(data))
 
         fixture = self.issue_fixture()
+        leaked_token = 'ghp_' + 'A' * 36
         fixture['claim']['reasons'] = [
             {'code': 'not_queued', 'queue': 'ai-ready', 'needs_detail': 'ai-needs-detail'},
-            {'code': 'outside_active_milestone', 'milestone': None, 'active': f'Bearer {SECRET}'},
+            {'code': 'outside_active_milestone', 'milestone': f'Pilot_{leaked_token}', 'active': f'Bearer {SECRET}'},
             {'code': 'blocked_by', 'issues': [12, 34], 'private': '/private/path'},
         ]
         self.issue_rules(config, fixture)
         self.assertEqual(self.issue_status(config)['issue_explanation']['data']['claim']['reasons'], [
             {'code': 'not_queued', 'queue': 'ai-ready', 'needs_detail': 'ai-needs-detail'},
-            {'code': 'outside_active_milestone', 'milestone': None, 'active': '[redacted]'},
+            {'code': 'outside_active_milestone', 'milestone': '[redacted]', 'active': '[redacted]'},
             {'code': 'blocked_by', 'issues': [12, 34]},
         ])
-        self.assertIn('blocked_by: #12, #34', self.issue_status(config, json_mode=False))
+        text = self.issue_status(config, json_mode=False)
+        self.assertIn('blocked_by: #12, #34', text)
+        self.assertNotIn(leaked_token, text)
 
     def test_issue_rejection_and_fallback(self):
         for args in (('--issue', '0'), ('--issue=-1',), ('--issue', '+1'), ('--issue', '1.5'),
@@ -6149,9 +6152,17 @@ class RunningStatusTests(unittest.TestCase):
                 ('slot', {**resume, 'resume': {**resume['resume'], 'reasons': [{'code': 'held_by_live_runner', 'slot': True}]}}),
                 ('both', {**claim, 'resume': resume['resume']}),
                 ('bad_state', {**resume, 'resume': {**resume['resume'], 'reasons': []}}),
-                ('oversized', claim), ('read', claim), ('legacy', claim), ('absent', claim)):
+                ('reason_order', {**resume, 'resume': {**resume['resume'], 'state': 'waiting',
+                                  'reasons': [{'code': 'checks_pending'}, *resume['resume']['reasons']]}}),
+                ('oversized', claim), ('read', claim), ('checkout', resume), ('legacy', claim), ('absent', claim)):
             with self.subTest(problem=problem):
-                if problem == 'legacy':
+                if problem == 'checkout':
+                    original = config.read_text()
+                    # Upstream defaults repo_dir to the config's parent, which is
+                    # the engine checkout here, not the selected delivery checkout.
+                    config.write_text(''.join(line for line in original.splitlines(keepends=True)
+                                              if not line.startswith('repo_dir =')))
+                elif problem == 'legacy':
                     self.manifest = self.manifest.replace('0.7.91', '0.7.90')
                     (self.h.deploy / 'pyproject.toml').write_text(self.manifest)
                 elif problem == 'absent':
@@ -6165,7 +6176,7 @@ class RunningStatusTests(unittest.TestCase):
                                                  'read': 'unavailable'}.get(problem, 'invalid'))
                 self.assertIsNone(view['data'])
                 self.assertTrue(view['reason'])
-                if problem in ('schema', 'absent', 'legacy'):
+                if problem in ('schema', 'absent', 'legacy', 'checkout'):
                     text = self.issue_status(selected, json_mode=False)
                     self.assertIn('Issue detail unavailable', text)
                     self.assertIn('Active:', text)
@@ -6173,7 +6184,9 @@ class RunningStatusTests(unittest.TestCase):
                     for guessed in ('Recorded attempts:', 'held_by_live_runner', 'claim:', 'resume:'):
                         self.assertNotIn(guessed, text)
                 calls = [c for c in self.h.calls() if c['tool'] == 'orbi' and c['argv'][0] == 'explain']
-                self.assertEqual(len(calls), int(problem not in ('legacy', 'absent')))
+                self.assertEqual(len(calls), int(problem not in ('legacy', 'absent', 'checkout')))
+                if problem == 'checkout':
+                    config.write_text(original)
 
     def test_issue_probe_reuse(self):
         config = self.config_fixture()

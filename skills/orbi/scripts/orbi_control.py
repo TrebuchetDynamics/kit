@@ -2370,7 +2370,9 @@ EXPLAIN_FAILURE_CODES = frozenset({
     'base_ci_red', 'checks_permission_missing', 'release_failed', 'no_commit_delivered', 'no_file_change',
     'attachment_unavailable', 'pr_body_fixes_missing', 'unclassified',
 })
-EXPLAIN_SECRET = re.compile(r'\b(?:bearer |basic |gh[pousr]_|github_pat_|sk-|gsk_|xox[abprs]-|AIza|AKIA|eyJ[\w-]+\.)', re.I)
+# A credential can be pasted into a name next to other word characters.
+EXPLAIN_SECRET = re.compile(r'\b(?:bearer |basic )|gh[pousr]_|github_pat_|sk-|gsk_|xox[abprs]-|AIza|AKIA|eyJ[\w-]+\.', re.I)
+EXPLAIN_RESUME_STATE_ORDER = ('running', 'not_resumable', 'waiting', 'to_dispatch_blocked')
 
 
 def positive_issue(number):
@@ -2469,9 +2471,11 @@ def explain_observation(proc, repo, number, version):
             raise ValueError('claim decision does not match its reasons')
         claim = {'claimable': claim['claimable'], 'reasons': reasons}
     else:
-        state = EXPLAIN_RESUME_REASONS[reasons[0]['code']][0] if reasons else 'resumable'
+        states = [EXPLAIN_RESUME_REASONS[reason['code']][0] for reason in reasons]
+        state = states[0] if states else 'resumable'
         keep = resume['keep']
-        if resume['state'] != state or type(keep['worktree']) is not bool:
+        if (states != sorted(states, key=EXPLAIN_RESUME_STATE_ORDER.index)
+                or resume['state'] != state or type(keep['worktree']) is not bool):
             raise ValueError('inconsistent resume decision')
         resume = {'state': state, 'reasons': reasons,
                   'keep': {'worktree': keep['worktree'], 'pr_url': explain_pr(keep['pr_url'], repo)}}
@@ -2493,6 +2497,17 @@ def native_observation(ctx, target, repo, command, *, issue=None):
             or not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_.-]{1,100}', repo.full)
             or repo.full.rsplit('/', 1)[-1] in ('.', '..')):
         return result('invalid', 'unsafe native observation scope')
+    if command == 'explain':
+        # Explain uses repo_dir for slots and recovery, not just --repo for
+        # GitHub. v0.7.91 defaults repo_dir to the config's parent and
+        # deploy_home to repo_dir. Refuse paths that native may expand
+        # differently from Kit's literal deployment selection.
+        native_repo = target.repo_dir or target.config_path.parent
+        native_home = target.deploy_home if 'deploy_home' in target.data else native_repo
+        if (native_repo != repo.path or native_home != target.deploy_home
+                or any(re.search(r'^~|\$(?:\w|\{)', target.data.get(key, ''))
+                       for key in ('repo_dir', 'deploy_home'))):
+            return result('invalid', 'native explain paths do not match the selected repository and deployment')
     summary = local_deployment_summary(ctx, target)
     engine = summary['engine']
     version = NATIVE_CONTRACTS[command].get((engine['version'], engine['revision']))
