@@ -593,8 +593,15 @@ orbi doctor --config /path/to/orbi.toml   # read-only diagnostics
 ```
 
 For delivery state use Kit's `/orbi status`; upstream `orbi status` can fetch
-refs. Upstream `orbi setup` and `orbi install-units` can activate timers. Prefer
-Kit's `setup --prepare-only` for non-activating preparation.
+refs. Repository status distinguishes scheduler units from native capacity slots,
+reports verified holds even if the worker mapping is unknown, and keeps GitHub
+queue counts separate from the next eligible fresh issue. On reviewed engines,
+status uses at most three issue-scoped `explain` checks in its shared native read
+budget. An unresolved head is unknown, not an empty queue. See
+[status and worker evidence](../skills/orbi/references/lifecycle.md#stop-status-and-drain)
+and [queue coverage](../skills/orbi/references/lifecycle.md#pending-issues-and-read-coverage).
+Upstream `orbi setup` and `orbi install-units` can activate timers. Prefer Kit's
+`setup --prepare-only` for non-activating preparation.
 Deployments use a separate checkout. Installing the CLI alone does not start
 workers or qualify delivery.
 

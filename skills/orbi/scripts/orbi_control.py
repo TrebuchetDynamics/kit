@@ -7,7 +7,7 @@
 
 - `status` (the default) is read-only: local reads, reviewed `orbi config`,
   `orbi doctor` and explicit `gh`/`systemctl` reads. It never fetches, installs,
-  locks or creates a receipt. `status --issue N` adds one reviewed `orbi explain` observation.
+  locks or creates a receipt. Repository status uses bounded, reviewed `orbi explain` evidence.
 - `version` reads one deployment identity and engine release/revision without bootstrap, scheduler or network probes.
 - `status all` inventories accessible local managers/configs without repo binding,
   provider/env/session reads or scheduler actions; partial coverage is explicit.
@@ -1931,14 +1931,25 @@ def ready_rank(item):
     return len(orbi_policy.READY_PRIORITIES)
 
 
-def next_ready(queue, held=()):
+def next_ready(queue, held=(), *, observations=None):
     if not queue['coverage']['readiness_complete']:
         return {'state': 'unknown', 'reason': 'queue policy or issue coverage incomplete'}
     for item in queue['pending']['ready']:
-        if item['number'] not in held:
-            priority = (*orbi_policy.READY_PRIORITIES, 'normal')[ready_rank(item)]
-            return {'state': 'candidate', 'priority': priority,
-                    'issue': {key: item[key] for key in ('number', 'title', 'url')}}
+        number = item['number']
+        if number in held:
+            continue
+        if observations is not None:
+            decision = observations.get(number)
+            if decision is None or decision['state'] == 'unknown':
+                return {'state': 'unknown', 'blocked_at': number, 'source': 'native_explain',
+                        'reason': decision['reason'] if decision else 'native explain budget exhausted'}
+            if decision['state'] != 'claimable':
+                continue
+        priority = (*orbi_policy.READY_PRIORITIES, 'normal')[ready_rank(item)]
+        return {'state': 'candidate', 'priority': priority,
+                'issue': {key: item[key] for key in ('number', 'title', 'url')},
+                **({'source': 'native_explain', 'reason': 'fresh claimable within Kit queue policy'}
+                   if observations is not None else {})}
     return {'state': 'none'}
 
 
@@ -2087,7 +2098,7 @@ def queue_evidence(ctx, repo, target=None, *, observation=None):
                 'detail_limit': QUEUE_DETAIL_LIMIT, 'details_read': QUEUE_DETAIL_LIMIT - details_left,
                 'gaps': gaps}
     result = {'state': 'ok' if coverage['complete'] else 'partial' if issues else 'unavailable',
-              'coverage': coverage,
+              'coverage': coverage, 'classification_source': 'github',
               'next_action': ('Inspect the evidenced next actions; zero ready does not mean zero pending. '
                               'Status authorizes no recovery or scheduler writes.' if coverage['complete'] else
                               'Restore GitHub auth/read access or inspect the disclosed coverage limits; '
@@ -2675,7 +2686,7 @@ def journal_worker(ctx, unit, manager, binding):
     return child, (wrapper, fields[21])  # child start time detects PID reuse
 
 
-def current_run(ctx, target, repos, unit, *, manager='user'):
+def current_run(ctx, target, repos, unit, *, manager='user', worker=None):
     """Only this live service invocation can establish identity, never newest files.
 
     Journal's PID + InvocationID bind a run_start scene to the current owned
@@ -2700,6 +2711,24 @@ def current_run(ctx, target, repos, unit, *, manager='user'):
                 or len(re.findall(r'\bORBI_CONFIG=', bounded_text(fragment))) != 1):
             return unknown
         pid, child = journal_worker(ctx, unit, manager, binding)
+        if worker is not None:
+            # Capture before explain; do not use the lock as assignment proof on its own.
+            # The reviewed wrapper already verifies its drop-ins; an unrelated
+            # override can redirect an ordinary service away from the selected config.
+            try:
+                bound = (binding.get('NeedDaemonReload') == 'no' and (child or all(
+                    benign_vendor_dropin(Path(path)) for path in shlex.split(binding.get('DropInPaths', '')))))
+            except (OSError, ValueError):
+                bound = False
+            started = slot_process_start(pid) if bound else None
+            slot = host_slot_issue(HOST_PROC / pid, pid, worker['repo_dir'], unique=True)
+            worker.update(binding=binding, pid=pid, child=child, slot=slot, started=started)
+
+        def journal_conflict():
+            if worker is not None:
+                worker['journal_conflict'] = True
+            return unknown
+
         journal = ['journalctl', '--' + manager, '-u', unit,
                    '_SYSTEMD_INVOCATION_ID=' + invocation, '-n', '100', '-o', 'json',
                    '--output-fields=MESSAGE,_PID,_SYSTEMD_INVOCATION_ID', '--no-pager']
@@ -2729,18 +2758,18 @@ def current_run(ctx, target, repos, unit, *, manager='user'):
                 if '=' in token:
                     key, value = token.split('=', 1)
                     if key in fields:  # conflicting/torn scenes are not identity
-                        return unknown
+                        return journal_conflict()
                     fields[key] = value
             name, _, number = fields.get('issue', '').rpartition('#')
             repo = configured_names.get(name.lower())
             if repo is None or not re.fullmatch(r'[1-9][0-9]*', number):
-                return unknown
+                return journal_conflict()
             run = fields.get('run', match[1])
             if run != match[1]:
-                return unknown
+                return journal_conflict()
             candidate = (repo, int(number), run)
             if identity is not None and identity != candidate:
-                return unknown
+                return journal_conflict()
             if match[2] == 'run_start':
                 identity = candidate
                 ended = False
@@ -2768,14 +2797,26 @@ def current_run(ctx, target, repos, unit, *, manager='user'):
         return unknown
 
 
-def activity_linux(ctx, target, repo, snapshot):
+def activity_linux(ctx, target, repo, snapshot, *, workers=None):
     slots, ticks = {}, {}
     for unit, service in snapshot.get('services', {}).items():
         state = service['state']
         if not service['owned'] or not service['installed']:
             item = {'state': 'unknown', 'reason': 'no verified owned service binding'}
         elif state == 'active':
-            item = current_run(ctx, target, (repo.full,), unit)
+            worker = None if workers is None else workers.setdefault(unit, {'repo_dir': repo.path})
+            item = current_run(ctx, target, (repo.full,), unit, worker=worker)
+            if item['state'] == 'running':
+                item.update(source='journal', reason='verified current journal run_start')
+            if worker is not None:
+                slot = worker.get('slot')
+                match = slot and re.fullmatch(re.escape(repo.full) + r'#([1-9][0-9]{0,19})', slot.identity)
+                worker['lock_number'] = int(match[1]) if match and positive_issue(int(match[1])) else None
+                worker['journal_number'] = item.get('issue', {}).get('number')
+                if (slot and slot.identity and worker['journal_number'] is not None
+                        and worker['lock_number'] != worker['journal_number']):
+                    worker['journal_conflict'] = True
+                    item = unknown_assignment({**item, 'health': state}, 'journal and locked slot identities conflict')
         elif state in {'activating', 'reloading', 'deactivating'}:
             item = {'state': 'draining' if state == 'deactivating' else 'starting'}
         elif state in INACTIVE_STATES:
@@ -2796,12 +2837,16 @@ def activity_linux(ctx, target, repo, snapshot):
                             and len(value) <= 100} if proc.returncode == 0 else {}
         except (ControlError, OSError, ValueError):
             ticks[timer] = {}
+    return {'slots': slots, 'working': working_linux(snapshot, slots), 'ticks': ticks,
+            'scope': 'local-target-prefix; outside scheduler scan unobserved'}
+
+
+def working_linux(snapshot, slots):
     complete = (snapshot['state'] == 'ok' and bool(slots)
-                and snapshot.get('inventory', {}).get('configured_slots_covered', False)) and all(
-        item['state'] in {'running', 'idle'} for item in slots.values())
-    return {'slots': slots, 'working': {'state': 'ok' if complete else 'unavailable',
-             'value': sum(item['state'] == 'running' for item in slots.values()) if complete else None},
-            'ticks': ticks, 'scope': 'local-target-prefix; outside scheduler scan unobserved'}
+                and snapshot.get('inventory', {}).get('configured_slots_covered', False)
+                and all(item['state'] in {'running', 'idle'} for item in slots.values()))
+    return {'state': 'ok' if complete else 'unavailable',
+            'value': sum(item['state'] == 'running' for item in slots.values()) if complete else None}
 
 
 def local_deployment_summary(ctx, target, *, metadata_only=False):
@@ -2835,27 +2880,168 @@ def local_deployment_summary(ctx, target, *, metadata_only=False):
     return summary
 
 
-def repository_status_evidence(ctx, repo, target, *, issue=None):
+def repository_status_evidence(ctx, repo, target, *, issue=None, known_indices=None):
     observation = native_observation(ctx, target, repo, 'config')
     observation['origin'] = 'native' if observation['state'] == 'ok' else None
-    issue_detail = {'issue_explanation': explain_issue(ctx, target, repo, issue)} if issue is not None else {}
     queue = queue_evidence(ctx, repo, target, observation=observation)
-    return {**local_deployment_summary(ctx, target), 'effective_config': observation,
-            'native_coverage': {'calls': list(ctx.native_calls), 'timeout_seconds': PROBE_TIMEOUT,
-                                'capture_limit_bytes': NATIVE_CAPTURE_LIMIT}}, queue, issue_detail
+    # The reviewed config and explain contracts currently share the same engine gate.
+    supported = observation['state'] != 'unsupported'
+    workers = {} if supported else None
+    if ctx.platform == 'linux':
+        snapshot = safe_scheduler_snapshot(ctx, target, known_indices=known_indices)
+        activity = activity_linux(ctx, target, repo, snapshot, workers=workers)
+    else:
+        snapshot = None
+        activity = activity_darwin(ctx, target)
+    views, decisions = {}, {}
+    explain_limit = 3
+
+    def observe(number):
+        if number not in views:
+            view = views[number] = explain_issue(ctx, target, repo, number)
+            decisions[number] = apply_explanation(ctx, repo, activity, workers or {}, number, view)
+        return views[number]
+
+    # Prefer one live lock candidate (which can fill a missing journal), then a journal candidate.
+    local = list(dict.fromkeys(number for key in ('lock_number', 'journal_number')
+                               for worker in (workers or {}).values() if (number := worker.get(key))))
+    issue_detail = {'issue_explanation': observe(issue)} if issue is not None else {}
+    if local:
+        observe(local[0])
+
+    def rank():
+        return next_ready(queue, enrich_activity(activity, queue), observations=decisions if supported else None)
+
+    # Recompute precedence after each new fact: a native observation can invalidate
+    # an earlier local mapping. Never probe beyond an undecided head.
+    candidate = rank()
+    for _ in range(explain_limit - len(views)):
+        number = candidate.get('blocked_at')
+        if number is None or number in views:
+            break
+        observe(number)
+        candidate = rank()
+    queue['next_ready'] = candidate
+    if snapshot is not None:
+        activity['working'] = working_linux(snapshot, activity['slots'])
+    # Keep native decisions distinct from the journal evidence used in ranking.
+    # A failed explain or a resume preview does not remove the activity assignment.
+    observations = dict(decisions)
+    for number, assignment in enrich_activity(activity, queue).items():
+        observations.setdefault(number, {'state': 'held', 'source': assignment['source'],
+                                         'reason': assignment['reason']})
+    if observations:
+        for group, items in queue.get('pending', {}).items():
+            for item in items:
+                if item['number'] in observations:
+                    observations[item['number']]['github_group'] = group
+        queue['observations'] = observations
+    ready = {item['number'] for item in queue.get('pending', {}).get('ready', ())}
+    covered = {number for number, decision in decisions.items() if decision['state'] != 'unknown'
+               and number in views and views[number]['state'] == 'ok'}
+    coverage = {'complete': supported and queue['coverage']['readiness_complete']
+                            and (ready | set(local) | views.keys()) <= covered
+                            and not any(slot['state'] == 'active/issue unknown' for slot in activity['slots'].values())
+                            and all(holder['unit'] is not None for holder in activity.get('native_holders', ())),
+                'limit': explain_limit, 'issues_checked': list(views)}
+    if not coverage['complete']:
+        coverage['reason'] = ('deployment engine contract unsupported; using Kit ranking' if not supported else
+                              'bounded native observations do not cover all active and GitHub-ready candidates')
+    return ({**local_deployment_summary(ctx, target), 'effective_config': observation,
+             'native_coverage': {'calls': list(ctx.native_calls), 'timeout_seconds': PROBE_TIMEOUT,
+                                 'capture_limit_bytes': NATIVE_CAPTURE_LIMIT, 'explain': coverage}},
+            queue, issue_detail, activity, snapshot)
+
+
+def slot_binding_still_current(ctx, unit, worker):
+    binding, pid, child = (worker[key] for key in ('binding', 'pid', 'child'))
+    try:
+        return (worker['started'] is not None and service_binding(ctx, unit) == binding
+                and journal_worker(ctx, unit, 'user', binding) == (pid, child)
+                and host_slot_issue(HOST_PROC / pid, pid, worker['repo_dir'], unique=True) == worker['slot']
+                and slot_process_start(pid) == worker['started'])
+    except (ControlError, OSError, ValueError):
+        return False
+
+
+def unknown_assignment(slot, reason):
+    return {'state': 'active/issue unknown', 'health': slot['health'], 'reason': reason,
+            'next_action': 'Inspect current service and slot evidence read-only. Do not release or requeue.'}
+
+
+def apply_explanation(ctx, repo, activity, workers, number, view):
+    source = 'native_explain'
+    if view['state'] != 'ok':
+        return {'state': 'unknown', 'source': source, 'reason': view['reason']}
+    data = view['data']
+    resume, claim = data['resume'], data['claim']
+    reasons = (resume or claim)['reasons']
+    native_slots = {reason['slot'] for reason in reasons if reason['code'] == 'held_by_live_runner'}
+    if native_slots:
+        index = next(iter(native_slots)) if len(native_slots) == 1 else None
+        relevant = {unit: worker for unit, worker in workers.items()
+                    if number in (worker.get('lock_number'), worker.get('journal_number'))
+                    or (worker.get('slot') and worker['slot'].index in native_slots)}
+        unit = None
+        mapping_reason = 'no matching current service lock and owner proof'
+        others = [holder for holder in activity.get('native_holders', ()) if holder['native_slot'] in native_slots]
+        if relevant or others:
+            mapping_reason = 'conflicting or changed service, process, or slot evidence'
+            if len(relevant) == 1 and not others:
+                name, worker = next(iter(relevant.items()))
+                if (not worker.get('journal_conflict') and worker.get('journal_number') in (None, number)
+                        and worker.get('lock_number') == number and worker['slot'].index == index
+                        and slot_binding_still_current(ctx, name, worker)):
+                    unit = name
+            for name in relevant.keys() - {unit}:
+                activity['slots'][name] = unknown_assignment(activity['slots'][name], mapping_reason)
+                relevant[name]['journal_conflict'] = True
+            for holder in others:
+                holder.update(unit=None, mapping_reason=mapping_reason)
+        holder = {'number': number, 'url': f'https://github.com/{repo.full}/issues/{number}',
+                  'unit': unit, 'native_slot': index, 'source': source, 'reason': 'held_by_live_runner'}
+        if unit is not None:
+            slot = activity['slots'][unit]
+            if slot.get('issue'):
+                # Preserve journal provenance, phase and run ID when the proof agrees.
+                slot['source'] = 'journal+native_explain'
+            else:
+                slot = activity['slots'][unit] = {'state': 'running', 'health': slot['health'],
+                        'issue': {key: holder[key] for key in ('number', 'url')}, 'source': source,
+                        'provenance': 'current owned service InvocationID + PID + locked native slot'}
+                if workers[unit]['child']:
+                    slot['shared_worker_limit'] = 16
+            slot.update(native_slot=index, reason='held_by_live_runner')
+        else:
+            holder['mapping_reason'] = mapping_reason
+        activity.setdefault('native_holders', []).append(holder)
+        return {'state': 'held', 'source': source, 'reason': 'held_by_live_runner', 'reasons': reasons}
+    if resume is not None:
+        return {'state': 'resume', 'source': source,
+                'reason': f"native resume state {resume['state']} (not a fresh claim)", 'reasons': reasons}
+    if not claim['claimable']:
+        return {'state': 'refused', 'source': source, 'reason': reasons[0]['code'], 'reasons': reasons}
+    if any(worker.get('lock_number') == number for worker in workers.values()):
+        return {'state': 'unknown', 'source': source, 'reason': 'fresh claim conflicts with an observed slot lock'}
+    return {'state': 'claimable', 'source': source, 'reason': 'fresh claimable'}
 
 
 def enrich_activity(activity, queue):
-    # Queue listing enriches titles only AFTER local liveness/identity is proven.
+    # Queue listing enriches titles only AFTER liveness/identity is proven.
     pending = {item['number']: item for group in queue.get('pending', {}).values() for item in group}
-    held = set()
+    held = {}
     for slot in activity['slots'].values():
-        issue = slot.get('issue')
-        if issue and issue['number'] in pending:
-            issue['title'] = pending[issue['number']]['title']
-            held.add(issue['number'])
-    if held:
-        queue['next_ready'] = next_ready(queue, held)
+        if issue := slot.get('issue'):
+            number = issue['number']
+            if number in pending:
+                issue['title'] = pending[number]['title']
+            held[number] = slot
+    for holder in activity.get('native_holders', ()):
+        number = holder['number']
+        if number in pending:
+            holder['title'] = pending[number]['title']
+        held.setdefault(number, holder)
+    return held
 
 
 def worktree_usage(ctx, path):
@@ -2896,21 +3082,31 @@ def host_load_evidence():
     return {'state': 'high' if load > cpus else 'ok', 'load_1m': load, 'cpus': cpus}
 
 
-def orphaned_claims_evidence(activity, queue):
+def orphaned_claims_evidence(activity, queue, *, native=False):
     claimed = [item for items in (queue.get('pending') or {}).values() for item in items
                if 'ai-in-progress' in item.get('labels', [])]
     slots = (activity or {}).get('slots', {})
+    holders = (activity or {}).get('native_holders', ())
     complete = (queue.get('state') == 'ok' and (activity or {}).get('working', {}).get('state') == 'ok'
-                and not any(slot.get('state') == 'running' and not slot.get('issue') for slot in slots.values()))
+                and not any(slot.get('state') == 'running' and not slot.get('issue') for slot in slots.values())
+                and all(holder['unit'] is not None for holder in holders))
     held = {slot['issue']['number'] for slot in slots.values()
             if slot.get('state') == 'running' and slot.get('issue')}
-    rows = [{'number': item['number'], 'url': item['url'],
-             'orphan': 'orphaned' if complete else 'unknown',
-             'next_action': (f"Inspect the claim comment: a /orbi now session may hold it. To return it, "
-                             f"run orbi_now.py release {item['number']} or use /unblock. Status changes no labels.")}
-            for item in claimed if item['number'] not in held]
-    return {'state': 'ok' if complete else 'unknown', 'issues': rows,
-            'scope': 'ai-in-progress issues with no observed running local slot'}
+    held.update(holder['number'] for holder in holders)
+    rows = []
+    for item in claimed:
+        number = item['number']
+        if number in held:
+            continue
+        decision = queue.get('observations', {}).get(number, {})
+        orphan = complete and (not native or (decision.get('state') in {'refused', 'claimable', 'resume'}
+                     and not any(reason['code'] == 'other_executor_live' for reason in decision.get('reasons', ()))))
+        rows.append({'number': number, 'url': item['url'], 'orphan': 'orphaned' if orphan else 'unknown',
+                     'next_action': (f'Inspect the claim comment: a /orbi now session may hold it. To return it, '
+                                     f'run orbi_now.py release {number} or use /unblock. Status changes no labels.'
+                                     if orphan else 'Inspect ownership read-only; do not act on incomplete evidence.')})
+    return {'state': 'ok' if complete and all(row['orphan'] == 'orphaned' for row in rows) else 'unknown',
+            'issues': rows, 'scope': 'ai-in-progress issues with no observed journal or native holder'}
 
 
 def status_linux(ctx, repo, target, *, issue=None):
@@ -2926,10 +3122,8 @@ def status_linux(ctx, repo, target, *, issue=None):
 
 
 def deployed_linux_status(ctx, repo, target, *, known_indices=None, issue=None):
-    summary, queue, issue_detail = repository_status_evidence(ctx, repo, target, issue=issue)
-    snapshot = safe_scheduler_snapshot(ctx, target, known_indices=known_indices)
-    activity = activity_linux(ctx, target, repo, snapshot)
-    enrich_activity(activity, queue)
+    summary, queue, issue_detail, activity, snapshot = repository_status_evidence(
+        ctx, repo, target, issue=issue, known_indices=known_indices)
     harness = summary['harness']
     document = {
         'action': 'status', 'platform': 'linux', 'repo': repo.full,
@@ -2941,7 +3135,8 @@ def deployed_linux_status(ctx, repo, target, *, known_indices=None, issue=None):
         'queue': queue,
         'doctor': (doctor_evidence(ctx, target) if (harness['state'] == 'verified' or harness['management'] == 'legacy' and harness['state'] == 'unknown')
                    else {'state': 'skipped', 'reason': 'harness unavailable/drifted'}),
-        'orphaned_claims': orphaned_claims_evidence(activity, queue),
+        'orphaned_claims': orphaned_claims_evidence(activity, queue,
+                                                   native=summary['effective_config']['state'] != 'unsupported'),
         'host_load': host_load_evidence(),
         **issue_detail,
     }
@@ -3003,13 +3198,13 @@ def status_darwin(ctx, repo, target, *, issue=None):
                               'active': 'unavailable',
                               'reason': 'no deployment config owns this repository'},
                 'queue': queue_evidence(ctx, repo), 'doctor': {'state': 'skipped'}}
-    summary, queue, issue_detail = repository_status_evidence(ctx, repo, target, issue=issue)
+    summary, queue, issue_detail, activity, _ = repository_status_evidence(ctx, repo, target, issue=issue)
     harness = summary['harness']
     return {
         'action': 'status', 'platform': 'darwin', 'repo': repo.full,
         'repo_dir': str(repo.path),
         'deployment': {'state': 'prepared', **summary, 'worktree_usage': deployment_worktree_usage(ctx, target)},
-        'activity': activity_darwin(ctx, target),
+        'activity': activity,
         'scheduler': {'state': 'launchd', 'labels': plist_labels(ctx, target),
                       'active': 'unavailable',
                       'reason': 'macOS is status-only; active state needs launchctl'},
@@ -4890,23 +5085,55 @@ def render_issue_status(ctx, document):
     for unit, slot in slots.items():
         index = unit.partition('@')[2].removesuffix('.service')
         name = f'slot {index}' if index.isdecimal() else unit
+        if slot.get('native_slot') is not None:
+            name = f"unit {index}, native slot {slot['native_slot']}" if index.isdecimal() else (
+                f"{unit}, native slot {slot['native_slot']}")
         if slot.get('issue'):
             phase = f", {slot['phase']}" if slot.get('phase') else ''
             active.append(f"{issue_text(slot['issue'])} ({name}{phase})")
         elif slot['state'] == 'active/issue unknown':
             active.append(f'{name} issue unknown')
+    for holder in activity.get('native_holders', ()):
+        if holder['unit'] is None:
+            index = holder['native_slot'] if holder['native_slot'] is not None else 'unknown'
+            active.append(f"{issue_text(holder)} (native slot {index}; worker mapping unknown: {holder['mapping_reason']})")
     if not active and activity.get('working', {}).get('value') is None:
         active.append('unknown')
     ctx.out.write(f"Active: {' | '.join(active) or 'none'}\n")
-    candidate = document.get('queue', {}).get('next_ready', {})
+    queue = document.get('queue', {})
+    candidate = queue.get('next_ready', {})
     label = candidate.get('state', 'unknown')
     if label == 'candidate':
         label = f"{issue_text(candidate['issue'])} ({candidate['priority']}, candidate)"
     elif candidate.get('reason'):
-        label += f" ({candidate['reason']})"
+        head = f"#{candidate['blocked_at']}: " if 'blocked_at' in candidate else ''
+        label += f" ({head}{candidate['reason']})"
     ctx.out.write(f"Next ready: {label}\n")
+    for number, observation in queue.get('observations', {}).items():
+        if observation['state'] == 'claimable':
+            if observation.get('github_group') not in (None, 'ready'):
+                ctx.out.write(f"  #{number} native claimable; Kit GitHub group: {observation['github_group']}\n")
+            continue
+        reasons = observation.get('reasons', ())
+        detail = '; '.join(map(explain_reason_text, reasons))
+        if not detail or observation['state'] == 'resume':
+            detail = ': '.join(filter(None, (observation['reason'], detail)))
+        ctx.out.write(f"  #{number} {observation['state']} ({observation['source']}): {detail}\n")
+    explain = document.get('deployment', {}).get('native_coverage', {}).get('explain')
+    if explain and not explain['complete']:
+        ctx.out.write(f"Native issue coverage incomplete: {explain['reason']}\n")
     if limit := next((s['shared_worker_limit'] for s in slots.values() if 'shared_worker_limit' in s), None):
         ctx.out.write(f"Shared worker limit: {limit} across this user's capped deployments\n")
+
+
+def explain_reason_text(reason):
+    code = reason['code']
+    if code == 'blocked_by':
+        facts = ', '.join(f'#{n}' for n in reason['issues'])
+    else:
+        facts = ' '.join(f"{key}={value if value is not None else '-'}"
+                         for key, value in reason.items() if key != 'code')
+    return f'{code}: {facts}' if facts else code
 
 
 def render_issue_explanation(ctx, view):
@@ -4924,13 +5151,7 @@ def render_issue_explanation(ctx, view):
         ctx.out.write(f"  resume: {resume['state']}\n")
         reasons = resume['reasons']
     for reason in reasons:
-        code = reason['code']
-        if code == 'blocked_by':
-            facts = ', '.join(f'#{n}' for n in reason['issues'])
-        else:
-            facts = ' '.join(f"{key}={value if value is not None else '-'}"
-                             for key, value in reason.items() if key != 'code')
-        ctx.out.write(f'    {code}' + (f': {facts}' if facts else '') + '\n')
+        ctx.out.write(f'    {explain_reason_text(reason)}\n')
     if data['resume'] is not None:
         keep = data['resume']['keep']
         worktree = 'present' if keep['worktree'] else 'absent'
@@ -5117,13 +5338,13 @@ def render(ctx, document, json_mode, *, verbose=False):
         for unit, slot in document.get('activity', {}).get('slots', {}).items():
             issue = slot.get('issue', {})
             identity = (f" #{issue['number']} {issue.get('title', '')} {issue['url']} "
-                        f"run_id={slot['run_id']} phase={slot.get('phase', 'unknown')} "
+                        f"run_id={slot.get('run_id', 'unknown')} phase={slot.get('phase', 'unknown')} "
                         f"last_activity={slot.get('last_activity', 'unknown')}" if issue else '')
             ctx.out.write(f"Slot {unit}: {slot['state']}{identity}\n")
         queue = document.get('queue', {})
         ctx.out.write(f"Queue: ready={len(queue['ready']) if 'ready' in queue else 'unknown'} "
                       f"pending={queue.get('pending_count', 'unknown')} "
-                      f"({queue.get('state', 'unavailable')})\n")
+                      f"({queue.get('state', 'unavailable')}; GitHub classifications)\n")
         orphans = document.get('orphaned_claims')
         if orphans:
             count = len(orphans['issues']) if orphans['state'] == 'ok' else 'unknown'
@@ -7059,25 +7280,57 @@ def installer_fleet(ctx, *, report_progress=None):
     return receipt
 
 
-def host_slot_issue(main, pid, repo_dir):
-    """Read only a slot record locked by this service PID, not a stale file."""
+@dataclasses.dataclass(frozen=True)
+class HostSlot:
+    descriptor: str
+    index: int
+    owner: str
+    identity: str
+    inode: tuple[int, int]
+
+
+def slot_process_start(pid):
+    """Linux /proc stat field 22; the comm field may contain spaces and parentheses."""
     try:
-        for fd in islice((main / 'fd').iterdir(), HOST_DETAIL_LIMIT):
+        process = HOST_PROC / pid
+        head, _, tail = bounded_text(process / 'stat', 4096).rpartition(')')
+        fields = tail.split()
+        if (head.startswith(pid + ' (') and len(fields) >= 20 and fields[0] not in {'X', 'Z'}
+                and fields[19].isdecimal() and process.stat().st_uid == os.getuid()):
+            return fields[19]
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def host_slot_issue(main, pid, repo_dir, *, unique=False):
+    """Read a slot record locked by this service PID, not a stale file."""
+    found = None
+    try:
+        for i, fd in enumerate(islice((main / 'fd').iterdir(), HOST_DETAIL_LIMIT + int(unique))):
+            if i == HOST_DETAIL_LIMIT:
+                return None  # a truncated descriptor scan cannot establish uniqueness
             try:
                 path = fd.readlink()
-                if path.parent != repo_dir / '.orbi/slots' or not re.fullmatch(r'slot-[1-9][0-9]*', path.name):
+                match = re.fullmatch(r'slot-([1-9][0-9]{0,19})', path.name)
+                if path.parent != repo_dir / '.orbi/slots' or not match:
                     continue
                 lock = bounded_text(main / 'fdinfo' / fd.name, 4096)
                 if not re.search(rf'^lock:\s+[0-9]+: FLOCK\s+ADVISORY\s+WRITE\s+{pid}\s', lock, re.M):
                     continue
                 owner, _, identity = bounded_text(fd, 1024).partition('\n')
                 if owner == pid:
-                    return identity.strip()
+                    info = fd.stat()
+                    if unique and (found is not None or not os.path.samestat(info, path.stat())):
+                        return None
+                    found = HostSlot(fd.name, int(match[1]), owner, identity.strip(), (info.st_dev, info.st_ino))
+                    if not unique:
+                        return found
             except (OSError, ValueError):
                 continue  # descriptors can close or become unreadable during inspection
     except OSError:
-        pass
-    return ''
+        return None
+    return found
 
 
 def host_process_cwd(pid):
@@ -7125,7 +7378,7 @@ def host_worker_issue(ctx, row, target, binding):
     repo_dir = target.repo_dir or target.config_path.parent
     slot = host_slot_issue(HOST_PROC / pid, pid, repo_dir)
     identities = [(repo, m[1]) for repo in target.source_repos
-                  if (m := re.fullmatch(re.escape(repo) + r'#([1-9][0-9]{0,19})', slot))]
+                  if slot and (m := re.fullmatch(re.escape(repo) + r'#([1-9][0-9]{0,19})', slot.identity))]
     provenance = 'current service PID + locked Orbi slot'
     if not identities:
         group = Path(binding.get('ControlGroup', ''))

@@ -780,20 +780,28 @@ imply review or merge completed. Scheduling can start again with an explicit
 
 `status` is read-only. Do not substitute upstream `orbi status` (even `--json`
 or `--issue`): it can fetch refs through `freeze_base`. Kit uses read-only
-`orbi doctor`, reviewed `orbi config`, explicit `gh`, scheduler and local reads.
+`orbi doctor`, reviewed `orbi config` and `orbi explain`, explicit `gh`, scheduler and local reads.
 Missing evidence is `unavailable`, never an empty queue. Status and dry-run create
 no config, lock, receipt or scratch file and suppress child Python bytecode writes.
 
-For slot attribution on Linux, require an owned service's current InvocationID/MainPID,
-deployment working directory and that invocation's journal `run_start`. With the
-reviewed `orbi-cap` override, MainPID holds the shared lock. Verify the launcher,
-its sole direct Orbi child and the child's start time across both reads. Match the
-child's journal PID. Its `shared_worker_limit` spans capped deployments for that user.
-A bounded read and binding recheck reject retained or conflicting attempts. Missing bindings
-mean **active/issue unknown**, never idle or the newest retained issue. On macOS,
-owned launchd job state is observed, but retained logs cannot bind a current run:
-an active job remains issue unknown. Titles come from the existing bounded queue
-read only after identity is verified; a missing title stays unknown.
+For Linux attribution, bind the owned service's current InvocationID and PID to
+its selected deployment. Verify either a current journal `run_start` or a scoped
+native `held_by_live_runner` from a nonclaimable claim or running resume. The
+native proof must match a PID-owned locked descriptor with the same repository,
+issue and slot index from the filename. Recheck the service binding, live process
+start time and the same descriptor, lock owner, file, identity and slot after
+explain. The scheduler unit index is not the native capacity slot index. With the
+reviewed `orbi-cap` override, verify the launcher and its sole direct Orbi child;
+use that child's PID for lock and journal evidence. The `shared_worker_limit`
+spans that user's capped deployments.
+
+Only a consistent journal provides phase, last activity or run ID. Conflicts,
+PID reuse, ambiguous children and missing identity leave the worker attribution
+**active/issue unknown**. An explain response may still report a holder without a
+verified service mapping, including on macOS: launchd logs cannot bind a current
+run. Such issues are not orphaned; incomplete or conflicting evidence does not
+justify release. Neither an idle-runner wait nor a historical PR proves an
+assignment. Titles come from the bounded queue read after identity is established.
 
 ### Doctor evidence
 
@@ -852,9 +860,10 @@ enable the probe for an older deployment. A complete native receipt attributes s
 key can use its documented fallback; a failed policy read is never absence.
 Kit does not show raw config, other keys, credentials or child errors.
 
-`queue.state` and `queue.ready` report readiness. `queue.ready` lists `#number title`
-strings for issues with the selected `dispatch_label` (default `ai-ready`) and
-no observed hold, owner or open native prerequisite. Kit cross-checks the label,
+`queue.state`, `queue.ready`, `queue.pending` and `queue.pending_count` describe
+GitHub classifications (`classification_source: github`), not native decisions.
+`queue.ready` lists `#number title` strings with the selected `dispatch_label`
+(default `ai-ready`) and no hold, owner or open prerequisite seen in the listing. Kit cross-checks the label,
 active milestone and base branch against its own validated policy read. If native config is
 unsupported or unavailable without a policy result, independently validated Kit
 policy can still support the legacy queue and settings (`kit_policy`). A malformed
@@ -863,13 +872,17 @@ or wrong-scope document, invalid policy (exit 3), failed policy read (exit 1 wit
 unknown, not zero.
 Reconcile the repository policy and deployment config for conflicts; restore read
 access for unreadable policy, then rerun Kit status.
-`queue.next_ready` is the first ordinary ready candidate after excluding issues held
-by verified local workers. Orbi scans `p0`, then `bug`, then other issues, oldest
-created first within each group. A `candidate` includes priority and issue number,
-title and URL. Resumable work, other claims or queue changes can precede it.
-`none` means no eligible fresh issue was observed with complete readiness coverage.
-`unknown` means policy, listing or nested issue data was incomplete. Missing
-comment or PR detail alone does not affect this ranking.
+Kit ranks `p0`, then `bug`, then other issues, oldest created first within each
+group. `queue.next_ready` applies verified holds before ranking and skips
+native refusals, including refusals not yet reflected in GitHub. A native fresh
+claim cannot override a Kit exclusion, dependency or milestone. A resume
+preview is not a fresh claim. `queue.observations` retains observed decisions
+and reasons separately, without rewriting GitHub groups or counts. A `candidate`
+includes priority and issue number, title and URL. Resumable work, other claims
+or queue changes can precede it. `none` means complete ready precedence with no
+eligible fresh issue. `unknown` means policy, listing, nested issue coverage or
+native precedence could not resolve a head. Missing comment or PR detail alone
+does not affect Kit's listing rank. Unsupported engines keep the legacy rank.
 `queue.pending_count` counts all observed open issues, not PRs.
 `queue.pending` groups them into `actionable_blocker`, `active_owned`,
 `native_dependency`, `planning_paused`, `epic`, `human_owned`, `delivered`,
@@ -889,8 +902,8 @@ from one blocked issue.
 
 GitHub reads are bounded: at most three cursor pages of 100 issues (creation
 order), with up to 100 labels, 10 assignees and 20 native prerequisites per issue.
-Non-Issue and closed records are excluded defensively. Native dependency evidence
-is batched with the list, not fetched separately per issue.
+Non-Issue and closed records are excluded defensively. Kit batches GitHub
+prerequisite evidence with the list, separately from the bounded explain checks.
 Comment/PR detail is limited to blocked/owned issues within the shared budget,
 prioritizing blockers; no per-issue LLM calls. A shared budget of ten additional reads
 covers comments (100 per page, up to three pages per issue) and deduplicated
@@ -899,12 +912,17 @@ ownership remain unknown.
 PR rows report observed state and head; `OPEN` is not successful delivery, and
 `MERGED` alone does not prove issue acceptance or live qualification.
 
-`deployment.native_coverage` reports attempted native calls (source path check,
-scoped version, config and opt-in explain) and their limits: one shared 20-second
-monotonic budget and a 1 MiB combined stdout/stderr capture limit per command,
-with the streams kept separate. Timeout or overflow stops the child process group; Kit does not retry
-or persist results. Native GitHub pagination is internal and opaque: these bounds
-are not API page or request counts and do not consume Kit's page/detail budget.
+`deployment.native_coverage` reports native subprocess calls (source path check,
+scoped version, config and explain) and limits: one shared 20-second monotonic
+budget and a 1 MiB combined stdout/stderr limit per command, with separate streams.
+`native_coverage.explain` reports incomplete coverage and the issue checks: at most
+three distinct issues per repository status, with `--issue` checked first, then
+one current lock/journal candidate, then leading fresh candidates in Kit order.
+Kit stops at unresolved precedence and retains independent journal evidence even
+when a native read fails or is omitted. Timeout or overflow stops the child
+process group; Kit does not retry or persist results. Native pagination is opaque
+and does not consume Kit's GitHub page/detail budget. This does not add probes to
+`status all` or `status all --work`.
 To extend the native allowlist, inspect the exact released command path and verify
 no writes (including fetches), verify it can run from the checkout without site
 imports, confirm its selectors, schema and exit codes against

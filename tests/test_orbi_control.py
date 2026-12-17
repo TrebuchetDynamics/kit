@@ -76,10 +76,20 @@ def native_config_rules(config, document, *, exit_code=0, scoped_version='0.7.91
         {'tool': 'orbi', 'argv_contains': ['--version'], 'if_engine_entry': True,
          'stdout': f'orbi {scoped_version}\n'},
         {'tool': 'orbi', 'argv_contains': ['--version'], 'stdout': 'orbi 0.7.99\n'},
-        {'tool': 'orbi', 'argv_contains': ['config', str(config), '--repo', REPO, '--json'],
+        {'tool': 'orbi', 'argv_exact': ['config', '--config', str(config), '--repo', REPO, '--json'],
          'if_engine_entry': True, 'if_env': {'GH_PROMPT_DISABLED': '1'},
          'stdout': json.dumps(document) + '\n', 'stderr': SECRET, 'exit': exit_code},
     ]
+
+
+def native_decision(config, number, *, reasons=(), resume=None, **overrides):
+    return {'tool': 'orbi', 'argv_exact': ['explain', str(number), '--config', str(config),
+                                           '--repo', REPO, '--json'], 'if_engine_entry': True,
+            'stdout': json.dumps({'version': 3, 'repo': REPO, 'issue': {'number': number},
+                'claim': {'claimable': not reasons, 'reasons': list(reasons)} if resume is None else None,
+                'resume': {'state': resume, 'reasons': list(reasons),
+                           'keep': {'worktree': True, 'pr_url': None}} if resume else None,
+                'attempts': []}) + '\n', 'stderr': SECRET, **overrides}
 
 
 def load_helper():
@@ -145,11 +155,16 @@ with open(os.environ["FAKE_CALLS"], "a", encoding="utf-8") as handle:
     handle.write(json.dumps(record) + "\\n")
 with open(os.environ["FAKE_RULES"], encoding="utf-8") as handle:
     rules = json.load(handle)
+if name == 'orbi' and (argv[:1] == ['status'] or (not argv and os.environ.get('FAKE_OBSERVE'))
+        or ('--read-only' in argv) or (argv[:1] == ['explain'] and not record['engine_entry'])):
+    sys.exit('unexpected upstream observation command')
 joined = " ".join(argv)
 for rule in rules:
     if rule.get("tool") not in (None, name):
         continue
     if not all(part in joined for part in rule.get("argv_contains", [])):
+        continue
+    if "argv_exact" in rule and argv != rule["argv_exact"]:
         continue
     if rule.get("if_exists") and not os.path.exists(rule["if_exists"]):
         continue
@@ -175,6 +190,8 @@ for rule in rules:
     sys.stdout.write(rule.get("stdout", ""))
     sys.stderr.write(rule.get("stderr", ""))
     sys.exit(int(rule.get("exit", 0)))
+if name == 'orbi' and argv[:1] == ['explain']:
+    sys.exit('missing scoped explain fixture')
 if name == 'systemctl' and argv[:5] == ['--user', 'show', '-p', 'NeedDaemonReload', '--value']:
     sys.stdout.write('no\\n' * len(argv[5:]))
 sys.exit(0)
@@ -5911,6 +5928,7 @@ class RunningStatusTests(unittest.TestCase):
 
     def setUp(self):
         self.h = LifecycleSequenceTests.fresh(self)
+        self.h.env['FAKE_OBSERVE'] = '1'
         self.prefix = helper.unit_prefix(helper.derive_unit_name(REPO))
         self.manifest = '[project]\nname = "orbi-cli"\nversion = "0.7.56"\n'
         (self.h.deploy / 'pyproject.toml').write_text(self.manifest)
@@ -5921,7 +5939,7 @@ class RunningStatusTests(unittest.TestCase):
         unit = f'{self.prefix}@{index}.service'
         properties = (f'ActiveState=active\nMainPID={pid}\nInvocationID={invocation}\n'
                       f'WorkingDirectory={self.h.deploy}\n'
-                      f'FragmentPath={self.h.unit_dir}/{self.prefix}@.service\n')
+                      f'FragmentPath={self.h.unit_dir}/{self.prefix}@.service\nNeedDaemonReload=no\n')
         # Verbatim run_start field grammar from orbi-build/orbi 080590b3
         # src/orbi/pi_activity.py:format_run_scene (private fields must not leak).
         scene = (f'INFO [{run_id}] run_start run={run_id} issue={REPO}#{number} '
@@ -5945,7 +5963,7 @@ class RunningStatusTests(unittest.TestCase):
                                                        PendingStatusTests.issue(42, ['ai-in-progress'])])},
             *self.h.scheduler_rules(services=services or {}, timers={1: 'active'}, enabled={1: True}))
 
-    def assert_read_only(self, before, *, issue=None):
+    def assert_read_only(self, before, *, issue=None, explains=()):
         self.assertEqual(snapshot(self.h.home), before)
         for call in self.h.calls():
             argv, tool = call['argv'], call['tool']
@@ -5961,8 +5979,8 @@ class RunningStatusTests(unittest.TestCase):
                 config = str(self.h.deploy / 'orbi.toml')
                 allowed = [['--version'], ['doctor', '--config', config],
                            ['config', '--config', config, '--repo', REPO, '--json']]
-                if issue is not None:
-                    allowed.append(['explain', str(issue), '--config', config, '--repo', REPO, '--json'])
+                allowed.extend(['explain', str(number), '--config', config, '--repo', REPO, '--json']
+                               for number in (*explains, issue) if number is not None)
                 self.assertIn(argv, allowed, call)
             elif tool == 'git':
                 if argv[2] == 'ls-files':
@@ -5986,6 +6004,8 @@ class RunningStatusTests(unittest.TestCase):
     def config_observation(self, document, *, exit_code=0, policy=None, extra=()):
         config = self.h.deploy / 'orbi.toml'
         self.rules(*extra, *native_config_rules(config, document, exit_code=exit_code),
+                   native_decision(config, 42, resume='not_resumable', reasons=[{'code': 'no_local_run_state'}]),
+                   native_decision(config, 43), native_decision(config, 44),
                    *([{'tool': 'gh', 'argv_contains': policy_read(REPO), **policy}] if policy else []),
                    *self.binding(1, 42, '1234abcd'), services={1: 'active'}, nodes=[
                        PendingStatusTests.issue(43, ['go', 'ai-ready'], milestone={'title': 'Pilot'}),
@@ -6006,7 +6026,7 @@ class RunningStatusTests(unittest.TestCase):
         return config
 
     def assert_config_trace(self, config, before, *, calls=1, previous_scheduler=None):
-        self.assert_read_only(before[0])
+        self.assert_read_only(before[0], explains=(42, 43, 44))
         self.assertEqual(snapshot(self.h.repo), before[1])
         native = [c for c in self.h.calls() if c['tool'] == 'orbi' and c['argv'][:1] == ['config']]
         self.assertEqual(len(native), calls)
@@ -6055,9 +6075,178 @@ class RunningStatusTests(unittest.TestCase):
                                         options=('--public', '--issue=47'), json_mode=json_mode)
         self.assertEqual(code, 0, err)
         self.assertNotIn(SECRET, str(receipt) + err)
-        self.assert_read_only(before[0], issue=47)
+        self.assert_read_only(before[0], issue=47, explains=(42, 43, 44))
         self.assertEqual(snapshot(self.h.repo), before[1])
         return receipt
+
+    def native_worker(self, *, slot=7, number=41, owner='402'):
+        proc = self.h.root / 'proc'
+        main = proc / '402'
+        file = self.h.repo / f'.orbi/slots/slot-{slot}'
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(f'{owner}\n{REPO}#{number}\n')
+        for name in ('fd', 'fdinfo'):
+            (main / name).mkdir(parents=True, exist_ok=True)
+        (main / 'fd/9').unlink(missing_ok=True)
+        (main / 'fd/9').symlink_to(file)
+        (main / 'fdinfo/9').write_text('lock:\t1: FLOCK ADVISORY WRITE 402 00:00:123 0 EOF\n')
+        (main / 'stat').write_text('402 (orbi) S 1 ' + '0 ' * 17 + '12345')
+        return proc
+
+    def native_status(self, config, proc, *, issue=None, explains=(), json_mode=True, platform='linux'):
+        self.h.clear_calls()
+        before = [snapshot(path) for path in (self.h.home, self.h.repo, proc)]
+        with mock.patch.object(helper, 'HOST_PROC', proc):
+            code, doc, err = self.h.run('status', options=('--public', *([f'--issue={issue}'] if issue else [])),
+                                        config=config, json_mode=json_mode, platform=platform)
+        self.assertEqual(code, 0, err)
+        self.assertNotIn(SECRET, str(doc) + err)
+        self.assert_read_only(before[0], explains=explains)
+        self.assertEqual([snapshot(path) for path in (self.h.repo, proc)], before[1:])
+        self.assertEqual([int(c['argv'][1]) for c in self.h.calls()
+                          if c['tool'] == 'orbi' and c['argv'][:1] == ['explain']], list(explains),
+                         (doc['queue'], doc['deployment']['effective_config']) if json_mode else doc)
+        return doc
+
+    def test_native_holder_and_refusal(self):
+        config = self.config_fixture()
+        proc = self.native_worker()
+        issue = PendingStatusTests.issue
+        native = [*native_config_rules(config, native_config_document(config)),
+                  native_decision(config, 41, reasons=[{'code': 'held_by_live_runner', 'slot': 7}]),
+                  native_decision(config, 42, reasons=[{'code': 'blocked_by', 'issues': [12]}]),
+                  native_decision(config, 43)]
+        self.rules(*native, *self.binding(2, 41, '1234abcd')[:1], services={2: 'active'},
+                   nodes=[issue(41, ['ai-ready', 'p0']), issue(42, ['ai-ready']), issue(43, ['ai-ready'])])
+        doc = self.native_status(config, proc, explains=(41, 42, 43))
+        unit = f'{self.prefix}@2.service'
+        slot = doc['activity']['slots'][unit]
+        self.assertEqual((slot['issue']['number'], slot['native_slot'], slot['source']), (41, 7, 'native_explain'))
+        self.assertNotIn('phase', slot)
+        self.assertNotIn('run_id', slot)
+        self.assertEqual(doc['queue']['ready'], ['#41 Issue 41', '#42 Issue 42', '#43 Issue 43'])
+        self.assertEqual(doc['queue']['next_ready']['issue']['number'], 43)
+        self.assertEqual(doc['queue']['observations']['42']['reasons'], [{'code': 'blocked_by', 'issues': [12]}])
+        text = self.native_status(config, proc, explains=(41, 42, 43), json_mode=False)
+        self.assertIn('Active: #41 Issue 41', text)
+        self.assertIn('unit 2, native slot 7', text)
+        self.assertIn('Next ready: #43 Issue 43', text)
+        self.assertIn('blocked_by: #12', text)
+        self.assertIn('GitHub classifications', text)
+
+        native[-3] = native_decision(config, 41, reasons=[{'code': 'not_queued', 'queue': 'ai-ready'}])
+        self.rules(*native, *self.binding(2, 41, '1234abcd'), services={2: 'active'},
+                   nodes=[issue(41, ['ai-ready'])])
+        doc = self.native_status(config, proc, explains=(41,))
+        self.assertEqual(doc['activity']['slots'][unit]['source'], 'journal')
+        self.assertEqual(doc['queue']['observations']['41']['reason'], 'not_queued')
+        self.assertEqual(doc['queue']['next_ready']['state'], 'none')
+
+        native[-3] = native_decision(config, 41, resume='running',
+                                     reasons=[{'code': 'held_by_live_runner', 'slot': 7}])
+        comments = {'tool': 'gh', 'argv_contains': ['issues/41/comments'], 'stdout': '[]'}
+        self.rules(*native, comments, *self.binding(2, 41, '1234abcd'), services={2: 'active'},
+                   nodes=[issue(41, ['ai-in-progress'])])
+        doc = self.native_status(config, proc, issue=41, explains=(41,))
+        slot = doc['activity']['slots'][unit]
+        self.assertEqual((slot['source'], slot['native_slot']), ('journal+native_explain', 7))
+        self.assertEqual((slot['run_id'], slot['phase']), ('1234abcd', 'session_pending'))
+        self.rules(*native, comments, nodes=[issue(41, ['ai-in-progress'])])
+        for platform in ('linux', 'darwin'):
+            doc = self.native_status(config, proc, issue=41, explains=(41,), platform=platform)
+            self.assertIsNone(doc['activity']['native_holders'][0]['unit'])
+            if platform == 'linux':
+                self.assertEqual(doc['orphaned_claims']['issues'], [])
+            text = self.native_status(config, proc, issue=41, explains=(41,), json_mode=False, platform=platform)
+            self.assertIn('worker mapping unknown', text)
+            self.assertNotIn('release 41', text)
+
+    def test_holder_conflicts_and_coverage(self):
+        config = self.config_fixture()
+        issue = PendingStatusTests.issue
+        for kind in ('slot', 'identity', 'missing_owner', 'invocation', 'pid_reuse', 'changed_lock',
+                     'unreadable', 'resume', 'exhausted', 'empty'):
+            with self.subTest(kind=kind):
+                proc = self.native_worker(slot=6 if kind == 'slot' else 7, number=40 if kind == 'identity' else 41,
+                                          owner='999' if kind == 'missing_owner' else '402')
+                native = [*native_config_rules(config, native_config_document(config)),
+                          native_decision(config, 40, reasons=[{'code': 'closed'}]),
+                          native_decision(config, 41, reasons=[{'code': 'held_by_live_runner', 'slot': 7}])]
+                head = {'stdout': '', 'exit': 1} if kind == 'unreadable' else {}
+                native += [native_decision(config, n, reasons=[{'code': 'closed'}], **head) for n in (42, 43, 44)]
+                if kind == 'resume':
+                    native[-3] = native_decision(config, 42, resume='waiting',
+                        reasons=[{'code': 'waiting_for_idle_runner', 'slot': 7}])
+                unit = f'{self.prefix}@2.service'
+                bindings = self.binding(2, 41, '1234abcd') if kind == 'identity' else self.binding(2, 41, '1234abcd')[:1]
+                nodes = [issue(41, ['ai-in-progress'])]
+                nodes += [issue(n, ['ai-ready']) for n in range(42, 45)][:
+                    {'unreadable': 2, 'resume': 2, 'exhausted': 3}.get(kind, 0)]
+                self.rules(*native, *bindings, services={2: 'active'}, nodes=nodes)
+                binding, read = helper.service_binding, helper.bounded_text
+
+                def changed(ctx, name, *args):
+                    values = binding(ctx, name, *args)
+                    if kind == 'invocation' and name == unit and 'explain' in ctx.native_calls:
+                        values['InvocationID'] = 'a' * 32
+                    return values
+
+                def reused(path, *args, **kwargs):
+                    text = read(path, *args, **kwargs)
+                    if kind == 'pid_reuse' and Path(path) == proc / '402/stat' and any(
+                            c['argv'][:1] == ['explain'] for c in self.h.calls()):
+                        return text.replace('12345', '12346')
+                    if kind == 'changed_lock' and Path(path) == proc / '402/fd/9' and any(
+                            c['argv'][:1] == ['explain'] for c in self.h.calls()):
+                        return text.replace('#41', '#40')
+                    return text
+
+                with mock.patch.object(helper, 'service_binding', side_effect=changed), \
+                        mock.patch.object(helper, 'bounded_text', side_effect=reused):
+                    probed = {'identity': (41, 40), 'unreadable': (41, 42),
+                              'resume': (41, 42, 43), 'exhausted': (41, 42, 43)}.get(kind, (41,))
+                    doc = self.native_status(config, proc, issue=41, explains=probed)
+                if kind in ('slot', 'identity', 'missing_owner', 'invocation', 'pid_reuse', 'changed_lock'):
+                    self.assertEqual(doc['activity']['slots'][unit]['state'], 'active/issue unknown')
+                    self.assertIsNone(doc['activity']['native_holders'][0]['unit'])
+                    self.assertNotIn('release 41', str(doc['orphaned_claims']))
+                elif kind == 'resume':
+                    self.assertEqual(doc['queue']['observations']['42']['state'], 'resume')
+                    self.assertEqual([hold['number'] for hold in doc['activity']['native_holders']], [41])
+                elif kind in ('unreadable', 'exhausted'):
+                    self.assertEqual(doc['queue']['next_ready']['state'], 'unknown')
+                    self.assertEqual(doc['queue']['next_ready']['blocked_at'], 42 if kind == 'unreadable' else 44)
+                    self.assertEqual(doc['activity']['slots'][unit]['issue']['number'], 41)
+                else:
+                    self.assertEqual(doc['queue']['next_ready']['state'], 'none')
+
+    def test_bounded_native_queue(self):
+        config = self.config_fixture()
+        proc = self.native_worker()
+        issue = PendingStatusTests.issue
+        self.rules(*native_config_rules(config, native_config_document(config)), native_decision(config, 99),
+                   native_decision(config, 41, reasons=[{'code': 'held_by_live_runner', 'slot': 7}]),
+                   native_decision(config, 42), *self.binding(2, 41, '1234abcd')[:1],
+                   *self.binding(1, 45, '5678cdef'), services={1: 'active', 2: 'active'},
+                   nodes=[issue(99, ['ai-ready', 'p0', 'ai-paused']), issue(45, ['ai-ready', 'p0']),
+                          *[issue(n, ['ai-ready']) for n in range(41, 96) if n != 45]])
+        doc = self.native_status(config, proc, issue=99, explains=(99, 41, 42))
+        self.assertEqual(doc['queue']['pending_count'], 56)
+        self.assertTrue(doc['issue_explanation']['data']['claim']['claimable'])
+        self.assertEqual(doc['queue']['observations']['99']['github_group'], 'planning_paused')
+        self.assertEqual(doc['queue']['next_ready']['issue']['number'], 42)
+        self.assertEqual(doc['activity']['slots'][f'{self.prefix}@1.service']['run_id'], '5678cdef')
+        self.assertFalse(doc['deployment']['native_coverage']['explain']['complete'])
+        before = snapshot(self.h.home), snapshot(self.h.repo)
+        for options in (('all',), ('all', '--work')):
+            self.h.clear_calls()
+            out, err = io.StringIO(), io.StringIO()
+            code = helper.main(['--public', 'status', *options, '--json'], env=self.h.env, platform='linux',
+                               cwd=self.h.repo, stdout=out, stderr=err)
+            self.assertEqual(code, 0, out.getvalue() + err.getvalue())
+            self.assertFalse([c for c in self.h.calls() if c['argv'][:1] in (['explain'], ['config'])
+                              and c['tool'] == 'orbi'])
+            self.assertEqual((snapshot(self.h.home), snapshot(self.h.repo)), before)
 
     def test_issue_claim_resume_history(self):
         config = self.config_fixture()
@@ -6180,10 +6369,10 @@ class RunningStatusTests(unittest.TestCase):
                     text = self.issue_status(selected, json_mode=False)
                     self.assertIn('Issue detail unavailable', text)
                     self.assertIn('Active:', text)
-                    self.assertIn('Next ready: #43', text)
+                    self.assertIn('Next ready: unknown' if problem == 'checkout' else 'Next ready: #43', text)
                     for guessed in ('Recorded attempts:', 'held_by_live_runner', 'claim:', 'resume:'):
                         self.assertNotIn(guessed, text)
-                calls = [c for c in self.h.calls() if c['tool'] == 'orbi' and c['argv'][0] == 'explain']
+                calls = [c for c in self.h.calls() if c['tool'] == 'orbi' and c['argv'][:2] == ['explain', '47']]
                 self.assertEqual(len(calls), int(problem not in ('legacy', 'absent', 'checkout')))
                 if problem == 'checkout':
                     config.write_text(original)
@@ -6196,17 +6385,19 @@ class RunningStatusTests(unittest.TestCase):
             for json_mode in (True, False):
                 with self.subTest(platform=platform, json_mode=json_mode):
                     receipt = self.issue_status(config, platform=platform, json_mode=json_mode)
+                    checks = [47, 42, 43] if platform == 'linux' else [47, 43]
                     if json_mode:
                         self.assertEqual(receipt['platform'], platform)
                         self.assertEqual(receipt['issue_explanation']['data']['attempts'], fixture['attempts'])
                         self.assertEqual(receipt['deployment']['native_coverage']['calls'],
-                                         ['source', '--version', 'config', 'explain'])
+                                         ['source', '--version', 'config', *(['explain'] * len(checks))])
                     else:
                         self.assertIn('resume: running', receipt)
                         self.assertIn('run=1234abcd', receipt)
                         self.assertIn('run=5678cdef', receipt)
                     native = [c for c in self.h.calls() if c.get('engine_entry')]
-                    self.assertEqual([c['argv'][0] for c in native], ['--version', 'config', 'explain'])
+                    self.assertEqual([c['argv'][0] for c in native], ['--version', 'config'] + ['explain'] * len(checks))
+                    self.assertEqual([int(c['argv'][1]) for c in native[2:]], checks)
                     self.assertEqual(native[-1]['engine_entry'], str(self.h.deploy / 'src/orbi/cli.py'))
                     self.assertEqual(native[-1]['env']['GIT_OPTIONAL_LOCKS'], '0')
                     self.assertEqual(sum(c['tool'] == 'git' and c['argv'][2] == 'ls-files'
@@ -6257,7 +6448,11 @@ class RunningStatusTests(unittest.TestCase):
                                    stdout=out, stderr=err, clock=lambda: clock[0])
             self.assertEqual(code, 0, err.getvalue())
             doc = json.loads(out.getvalue())
-            self.assertEqual(doc['queue']['next_ready']['issue']['number'], 43)
+            self.assertEqual(doc['queue']['next_ready']['state'], 'unknown')
+            self.assertEqual(doc['queue']['next_ready']['blocked_at'], 43)
+            self.assertIn('deadline exceeded', doc['queue']['next_ready']['reason'])
+            self.assertEqual(doc['activity']['slots'][f'{self.prefix}@1.service']['issue']['number'], 42)
+            self.assertEqual(doc['deployment']['native_coverage']['calls'], ['source', '--version', 'config', 'explain'])
             view = doc['issue_explanation']
             self.assertEqual(view['state'], 'invalid')
             self.assertIsNone(view['data'])
@@ -6298,9 +6493,11 @@ class RunningStatusTests(unittest.TestCase):
                     config_view = doc['deployment']['effective_config']
                     self.assertEqual(config_view, {'state': 'ok', 'version': 1, 'origin': 'native',
                                                    'data': {'policy_state': policy, 'settings': settings}, 'reason': None})
+                    checks = [42, 43] if platform == 'linux' else [43]
                     self.assertEqual(doc['deployment']['native_coverage'], {
-                        'calls': ['source', '--version', 'config'], 'timeout_seconds': 20,
-                        'capture_limit_bytes': 1048576})
+                        'calls': ['source', '--version', 'config', *(['explain'] * len(checks))],
+                        'timeout_seconds': 20, 'capture_limit_bytes': 1048576,
+                        'explain': {'complete': True, 'limit': 3, 'issues_checked': checks}})
                     self.assertEqual(doc['queue']['next_ready']['issue']['number'], 43)
                     self.assertEqual(doc['queue']['pending']['outside_milestone'][0]['number'], 44)
                     self.assertEqual(err, '')
@@ -6349,8 +6546,8 @@ class RunningStatusTests(unittest.TestCase):
                 document = native_config_document(config, policy=kind if failed_policy else 'absent')
                 extra = ([{'tool': 'orbi', 'argv_contains': ['--version'], 'if_engine_entry': True,
                            'stdout': 'orbi 0.7.99\n'}] if kind == 'bootstrap_mismatch' else
-                         [{'tool': 'orbi', 'argv_contains': ['config', '--repo'], 'stderr': SECRET, 'exit': 1}]
-                         if kind == 'unavailable' else [])
+                         [{'tool': 'orbi', 'argv_exact': ['config', '--config', str(config), '--repo', REPO, '--json'],
+                           'stderr': SECRET, 'exit': 1}] if kind == 'unavailable' else [])
                 if kind in ('untracked_source', 'assume_unchanged', 'skip_worktree'):
                     flag = {'untracked_source': 'H', 'assume_unchanged': 'h', 'skip_worktree': 'S'}[kind]
                     untracked = '? src/orbi/untracked.py\0' if kind == 'untracked_source' else ''
@@ -6375,7 +6572,10 @@ class RunningStatusTests(unittest.TestCase):
                         self.assertEqual(view['data']['settings']['base_branch'],
                                          {'value': 'stable/1', 'source': 'kit_policy'})
                     self.assertNotIn('policy_state', view['data'])
-                    self.assertEqual(doc['queue']['next_ready']['issue']['number'], 43)
+                    if kind in ('bootstrap_missing', 'bootstrap_mismatch'):
+                        self.assertEqual(doc['queue']['next_ready']['state'], 'unknown')
+                    else:
+                        self.assertEqual(doc['queue']['next_ready']['issue']['number'], 43)
                 self.assertEqual(doc['activity']['slots'][f'{self.prefix}@1.service']['issue']['number'], 42)
                 self.assertNotIn(SECRET, json.dumps(doc) + err)
                 self.assert_config_trace(config, before, calls=int(failed_policy or kind == 'unavailable'),
@@ -6412,7 +6612,7 @@ class RunningStatusTests(unittest.TestCase):
                 elif kind == 'exit_mismatch':
                     exit_code = 3
                 elif kind in ('partial_json', 'oversized'):
-                    extra = [{'tool': 'orbi', 'argv_contains': ['config', '--repo'],
+                    extra = [{'tool': 'orbi', 'argv_exact': ['config', '--config', str(config), '--repo', REPO, '--json'],
                               'stdout': json.dumps(document)[:-1] if kind == 'partial_json' else json.dumps(document),
                               'stderr': SECRET if kind == 'partial_json' else 'x' * 1048576}]
                 elif kind == 'label_conflict':
@@ -6446,10 +6646,11 @@ class RunningStatusTests(unittest.TestCase):
         config = self.config_fixture()
         self.config_observation(native_config_document(config))
         before = snapshot(self.h.home), snapshot(self.h.repo)
-        ticks = iter([0, helper.PROBE_TIMEOUT])
+        ticks = iter([0])
         out, err = io.StringIO(), io.StringIO()
         code = helper.main(['--public', 'status', '--repo-dir', str(self.h.repo), '--config', str(config), '--json'],
-                           env=self.h.env, platform='linux', stdout=out, stderr=err, clock=lambda: next(ticks))
+                           env=self.h.env, platform='linux', stdout=out, stderr=err,
+                           clock=lambda: next(ticks, helper.PROBE_TIMEOUT))
         self.assertEqual(code, 0, err.getvalue())
         doc = json.loads(out.getvalue())
         self.assertIn('deadline exceeded', doc['deployment']['effective_config']['reason'])
@@ -6500,7 +6701,8 @@ class RunningStatusTests(unittest.TestCase):
                 clock[0] = 0.0
                 started.clear()
                 self.h.clear_calls()
-                self.config_observation(document, extra=[{'tool': 'orbi', 'argv_contains': ['config', '--repo'],
+                self.config_observation(document, extra=[{'tool': 'orbi',
+                    'argv_exact': ['config', '--config', str(config), '--repo', REPO, '--json'],
                     'exec': [sys.executable, '-B', '-c', keeper, str(fifo), case]}])
                 before = snapshot(self.h.home), snapshot(self.h.repo)
                 fd = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)
@@ -6522,7 +6724,8 @@ class RunningStatusTests(unittest.TestCase):
                     self.assertEqual(doc['activity']['slots'][f'{self.prefix}@1.service']['issue']['number'], 42)
                     self.assertNotIn('native-budget-fixture', out.getvalue() + err.getvalue())
                     self.assertNotIn(SECRET, out.getvalue() + err.getvalue())
-                    self.assertEqual([proc.returncode for proc in started], [0, -signal.SIGKILL])
+                    self.assertEqual([proc.returncode for proc in started],
+                                     [0, -signal.SIGKILL] + ([0] if case == 'overflow' else []))
                     self.assertEqual(read(fd, 1), b'x')
                     self.assertEqual(select.select([fd], [], [], 2)[0], [fd])
                     self.assertEqual(read(fd, 1), b'')
@@ -7218,7 +7421,7 @@ class PendingStatusTests(unittest.TestCase):
                 self.rules([self.issue(1, ['go']), self.issue(2, ['ai-ready'])],
                            {'tool': 'git', 'argv_contains': ['show', 'HEAD:pyproject.toml'], 'stdout': manifest},
                            {'tool': 'gh', 'argv_contains': policy_read(REPO), **read},
-                           *native_config_rules(config, document))
+                           *native_config_rules(config, document), native_decision(config, 1))
                 before = snapshot(self.h.home), snapshot(self.h.repo)
                 code, doc, err = self.h.run('status', options=('--public',), config=config)
                 self.assertEqual(code, 0, err)
@@ -8201,7 +8404,8 @@ class SchedulingUpdateTests(unittest.TestCase):
             {'tool': 'git', 'argv_contains': ['rev-parse', 'HEAD'], 'stdout': CONFIG_PIN + '\n'},
             {'tool': 'git', 'argv_contains': ['ls-remote', '--tags'], 'stdout': f'{CONFIG_PIN}\trefs/tags/v0.7.91\n'},
             {'tool': 'git', 'argv_contains': ['show', 'HEAD:pyproject.toml'], 'stdout': manifest},
-            *native_config_rules(config, config_document),
+            *native_config_rules(config, config_document), native_decision(config, 43),
+            native_decision(config, 42, resume='not_resumable', reasons=[{'code': 'no_local_run_state'}]),
             *RunningStatusTests.binding(self, 1, 42, '1234abcd'),
             {'tool': 'systemctl', 'argv_contains': ['show', 'ActiveState', f'{self.prefix}@1.service'],
              'if_exists': str(picked_up), 'stdout': 'active\n'},
@@ -8245,9 +8449,9 @@ class SchedulingUpdateTests(unittest.TestCase):
                 self.assertEqual((snapshot(self.h.home), snapshot(self.h.repo)), before)
                 self.assertEqual(sum(c['tool'] == 'gh' and c['argv'][:2] == ['api', 'graphql']
                                      for c in self.h.calls()), 1)
-                self.assertEqual([c['argv'] for c in self.h.calls() if c['tool'] == 'orbi'
-                                  and c['argv'][:1] == ['config']],
-                                 [['config', '--config', str(config), '--repo', REPO, '--json']])
+                observed = [c['argv'] for c in self.h.calls() if c['tool'] == 'orbi' and c.get('engine_entry')]
+                self.assertEqual([args[0] for args in observed], ['--version', 'config', 'explain', 'explain'])
+                self.assertEqual([args[1] for args in observed[-2:]], ['42', '43'])
 
     def test_repeated_start_keeps_verified_work_when_queue_and_doctor_unavailable(self):
         self.active_rules(move=False, services={1: 'active'}, extra=[
@@ -10174,13 +10378,14 @@ class InterfaceAndSkillTests(unittest.TestCase):
         for rule in ('configured slots', 'enabled/active timers', 'running services',
                      'active/issue unknown', 'unavailable counts', 'observed lower bounds',
                      'Ready order', 'never prove pickup or liveness',
-                     'Unavailable counts are unknown, not zero', 'Ready issues are not claimed'):
+                     'Unavailable counts are unknown, not zero',
+                     'A ready listing does not prove the issue is unclaimed'):
             self.assertIn(rule, text)
-        status = reference.split('## Stop, status and drain', 1)[1].split(
-            '### Pending issues and read coverage', 1)[0]
-        for evidence in ('InvocationID/MainPID', 'journal `run_start`',
-                         'retained or conflicting attempts', 'On macOS',
-                         'retained logs cannot bind a current run'):
+        status = ' '.join(reference.split('## Stop, status and drain', 1)[1].split(
+            '### Pending issues and read coverage', 1)[0].split())
+        for evidence in ('current InvocationID and PID', 'journal `run_start`',
+                         'same descriptor, lock owner, file, identity and slot after explain',
+                         'PID reuse, ambiguous children', 'launchd logs cannot bind a current run'):
             self.assertIn(evidence, status)
             self.assertNotIn(evidence, skill)
         queue = reference.split('### Pending issues and read coverage', 1)[1].split(

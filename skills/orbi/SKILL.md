@@ -113,15 +113,23 @@ upstream `orbi status` (its diagnostics can fetch refs). Status never invokes
 **Done when** the repository receipt opens with two answers, each with issue
 number, short title and link when known.
 
-- **Active** — list each verified assignment from `activity.slots` with its slot
-  and phase. Say when a worker's issue is unknown. Never promote a label to an assignment.
-- **Next ready** — use `queue.next_ready`. Name the first eligible fresh issue
-  and priority, or report none or unknown with the reason. Resumed work can run first.
+- **Active** — list verified assignments from `activity.slots`. Separate the scheduler
+  unit from any verified native capacity slot; give the phase only when evidenced.
+  Relay holds in `activity.native_holders` even if the worker mapping is unknown.
+  Never promote a label to an assignment.
+- **Next ready** — use `queue.next_ready`. Name the first eligible fresh issue and
+  priority, or report none or unknown with the reason. Relay native refusals from
+  `queue.observations` even when GitHub still lists the issue as ready. A resume
+  decision is separate from fresh eligibility.
 
 For `/orbi status --issue N`, keep both answers and relay `issue_explanation`
 from that same call: claim or resume reasons first, recorded attempts separately.
 If detail is unavailable, say why; do not infer it from labels or a prior PR.
-See [one-issue detail](references/lifecycle.md#one-issue-detail) for selectors and evidence.
+Status checks at most three distinct issues: explicit detail first, then one
+local active candidate, then the ready head and successors in Kit order while
+budget remains. Relay incomplete native coverage; an undecided head is unknown,
+not an empty queue. Unsupported engines retain Kit ranking. See
+[one-issue detail](references/lifecycle.md#one-issue-detail) for selectors and evidence.
 
 Then summarize scheduler health, slot counts, deployment-bound package version,
 revision, provenance and queue counts. Group idle slots and summarize the remaining
@@ -137,10 +145,11 @@ and capacity with their sources. Distinguish native values from Kit's legacy
 fallback; invalid, unreadable or conflicting policy leaves readiness unknown.
 See [effective settings and read limits](references/lifecycle.md#pending-issues-and-read-coverage).
 
-`activity.slots` distinguishes running (issue number/title/link, run ID, phase/last
-activity), verified idle, starting, draining and unknown identity. Missing live
-bindings mean **active/issue unknown**, never idle or the newest retained issue; a
-missing title stays unknown. An activating service is neither idle nor issue pickup.
+`activity.slots` distinguishes running (issue number/title/link, run ID and
+phase/last activity when journal-verified), idle, starting, draining and unknown
+identity. Missing live bindings mean **active/issue unknown**, never idle or the
+newest retained issue; a missing title stays unknown. An activating service is
+neither idle nor issue pickup.
 For slot attribution or uncertain worker identity, see
 [stop, status and drain](references/lifecycle.md#stop-status-and-drain).
 
@@ -151,21 +160,23 @@ For Linux inventory interpretation, see [scheduler inventory](references/lifecyc
 Relay [doctor evidence](references/lifecycle.md#doctor-evidence) separately: name failed checks,
 name unverified checks even when `doctor.state=ok`, and preserve unavailable details.
 
-Relay `orphaned_claims`: `ai-in-progress` issues that no observed running slot
-holds, each with its next action. A `/orbi now` session claim also shows up here.
-If the slot or queue evidence is incomplete, report them as unknown, not orphaned.
+Relay `orphaned_claims`: `ai-in-progress` issues without observed holders, each
+with its next action. A `/orbi now` session claim can show up here. Native holds
+with no service mapping are not orphaned. When evidence is incomplete or conflicts,
+report ownership as unknown without release or requeue advice.
 Relay `host_load` (1-minute load against CPU count; `high` when the load is higher).
 Both are read-only. Status never relabels or releases an issue.
 
 ### Pending queue evidence
 
-The receipt retains the verified ready queue and grouped open pending issues: actionable
+The receipt retains GitHub classifications and counts separately from native
+observations and the eligible next candidate. Pending groups include actionable
 blocker, active/owned, native dependency, planning/paused, epic coordination, ready
 and unknown, each with number/link, evidenced reason, next action and observed
-prerequisite. Zero ready is not zero pending. Ready issues are not claimed. Ready
-order, labels, progress and PR records never prove pickup or liveness. Report only
-evidenced decisions and dependencies, never ones inferred from ordering. Partial reads
-report observed lower bounds. For incomplete queue coverage or `retry_safe=false`
+prerequisite. Zero ready is not zero pending. A ready listing does not prove the
+issue is unclaimed. Ready order, labels, progress and PR records never prove pickup
+or liveness. Report only evidenced decisions and dependencies, never ones inferred
+from ordering. Partial reads report observed lower bounds. For incomplete queue coverage or `retry_safe=false`
 recovery, see [pending issues and read coverage](references/lifecycle.md#pending-issues-and-read-coverage).
 Idle services with ready work call for inspecting scheduler/ownership evidence and
 pauses; activation needs its own explicit command.
