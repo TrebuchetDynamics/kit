@@ -106,7 +106,8 @@ paraphrases a routine command; extra reasoning needs a concrete unmet need.
 ## Status
 
 `status` (also bare `/orbi`) reads once: no tick, fetch, poll, repair, activation,
-session/env dump or implicit installed-helper update. Status never invokes
+session/env dump or implicit installed-helper update. Use the Kit helper, not
+upstream `orbi status` (its diagnostics can fetch refs). Status never invokes
 [`/unblock`](../unblock/SKILL.md), changes labels, requeues or repairs branches.
 
 **Done when** the repository receipt opens with two answers, each with issue
@@ -126,6 +127,10 @@ Relay `last_lifecycle` as the last recorded Kit helper action, not current state
 Relay `deployment.engine` separately from selected source/pin and `bootstrap_cli`:
 a matching CLI version is unverified runtime evidence; a mismatch never replaces the
 deployed version. Missing, modified or unpinned metadata leaves the version unknown.
+Relay `deployment.effective_config`: dispatch label, active milestone, base branch
+and capacity with their sources. Distinguish native values from Kit's legacy
+fallback; invalid, unreadable or conflicting policy leaves readiness unknown.
+See [effective settings and read limits](references/lifecycle.md#pending-issues-and-read-coverage).
 
 `activity.slots` distinguishes running (issue number/title/link, run ID, phase/last
 activity), verified idle, starting, draining and unknown identity. Missing live

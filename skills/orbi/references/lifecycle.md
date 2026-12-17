@@ -782,9 +782,10 @@ imply review or merge completed. Scheduling can start again with an explicit
 and preserves the worker and queue evidence. Its `doctor.state=failed` retains the upstream diagnostic
 outcome; it is not itself a Kit scheduling gate. A protection-only diagnostic is
 informational; inspect other failed prerequisites separately. No protection endpoint
-read is required by the shared Python preflight. Upstream `orbi status` fetches refs through `freeze_base`
-at this pin, so use read-only `orbi doctor` plus explicit `gh`, scheduler and
-local reads. Missing evidence is `unavailable`, never an empty queue. Status
+read is required by the shared Python preflight. Do not substitute upstream
+`orbi status` (even `--json` or `--issue`): it can fetch refs through `freeze_base`.
+Kit uses read-only `orbi doctor`, reviewed `orbi config`, explicit `gh`, scheduler
+and local reads. Missing evidence is `unavailable`, never an empty queue. Status
 and dry-run create no config, lock, receipt or scratch file and suppress child
 Python bytecode writes.
 
@@ -801,11 +802,26 @@ read only after identity is verified; a missing title stays unknown.
 
 ### Pending issues and read coverage
 
+`deployment.effective_config` reports dispatch label, active milestone, base branch
+and `max_concurrency` with provenance. Kit checks the selected checkout's engine
+proof and harness, then confirms the scoped bootstrap version before reading
+`orbi config --config PATH --repo OWNER/REPO --json`. Only the verified v0.7.91
+release commit is allowlisted for config document v1. A newer global CLI does not
+enable the probe for an older deployment. A complete native receipt attributes settings to
+`repository`, `host` or `default`. A verified absent policy (HTTP 404) or missing
+key can use its documented fallback; a failed policy read is never absence.
+Kit does not show raw config, other keys, credentials or child errors.
+
 `queue.state` and `queue.ready` report readiness. `queue.ready` lists `#number title`
-strings for issues with the queue label from the repository's `.github/orbi.toml`
-(`dispatch_label`, default `ai-ready`) and no observed hold, owner or open native
-prerequisite. A missing policy (HTTP 404) or key uses the default; other read
-errors or invalid queue policy leave readiness unknown, not zero.
+strings for issues with the selected `dispatch_label` (default `ai-ready`) and
+no observed hold, owner or open native prerequisite. Kit cross-checks the label
+and active milestone against its own validated policy read. If native config is
+unsupported or unavailable without a policy result, independently validated Kit
+policy can still support the legacy queue and settings (`kit_policy`). A malformed
+or wrong-scope document, invalid policy (exit 3), failed policy read (exit 1 with
+`read_failed`), or policy disagreement leaves readiness unknown, not zero.
+Reconcile the repository policy and deployment config for conflicts; restore read
+access for unreadable policy, then rerun Kit status.
 `queue.next_ready` is the first ordinary ready candidate after excluding issues held
 by verified local workers. Orbi scans `p0`, then `bug`, then other issues, oldest
 created first within each group. A `candidate` includes priority and issue number,
@@ -822,8 +838,8 @@ and next action. Ownership labels/assignees are not proof of a running worker.
 The bound deployment supplies the policy path and fallback active milestone.
 Repository policy wins. Inspect `conflicting_labels` before acting on a queue
 label combined with a hold or delivery state. A merged label alone does not
-prove acceptance. Compare with the engine's read-only `orbi status --config PATH`
-when available. Its next candidate can also reflect worker slots and recovery.
+prove acceptance. Use Kit's verified worker observations and queue coverage, not
+upstream status, to distinguish a running Issue from a ready candidate.
 Epics are coordination, not executable work. Planning/paused issues point to their
 owner for the recorded decision/input; when not evidenced here, that input is
 explicitly unknown. Dependencies come only from native `blockedBy`, never issue
@@ -841,6 +857,17 @@ same-repository PR links found in those comments. Unlinked PRs and remote worker
 ownership remain unknown.
 PR rows report observed state and head; `OPEN` is not successful delivery, and
 `MERGED` alone does not prove issue acceptance or live qualification.
+
+`deployment.native_coverage` reports attempted native calls (scoped version and
+config) and their separate limits: one shared 20-second monotonic budget and a
+1 MiB combined stdout/stderr capture limit per command, with the streams kept
+separate. Timeout or overflow stops the child process group; Kit does not retry
+or persist results. Native GitHub pagination is internal and opaque: these bounds
+are not API page or request counts and do not consume Kit's page/detail budget.
+To extend the native allowlist, inspect the exact released command path and verify
+no writes (including fetches), confirm its selectors, schema and exit codes against
+[the released contract](https://github.com/orbi-build/orbi/blob/v0.7.91/docs/public-contracts.mdx#machine-readable-output),
+and update scoped subprocess, document and failure fixtures before enabling it.
 
 `queue.coverage` reports listing completeness, page/read bounds, reads performed
 and gaps, including truncated nested connections, repeated/missing cursors, detail

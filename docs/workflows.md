@@ -112,8 +112,10 @@ other worktrees were not inspected. Offline traces alone cannot prove live deliv
 
 ## Commands
 
-Use GitHub Issues/PRs and read-only `orbi status`/`orbi doctor` for current
-delivery status. The table uses Pi spelling; Claude Code prefixes `/kit:` (for
+Use GitHub Issues/PRs and Kit's read-only `/orbi status` for current delivery
+status. Repository status reports effective settings and their provenance as well
+as the queue and activity. Upstream `orbi doctor` is diagnostic; don't substitute
+upstream `orbi status`, which can fetch refs. The table uses Pi spelling; Claude Code prefixes `/kit:` (for
 example `/kit:plan-with-me`) and Codex prefixes `$kit:`. Existing host commands
 keep their handlers; existing owners win collisions.
 
