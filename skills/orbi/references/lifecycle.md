@@ -803,8 +803,9 @@ read only after identity is verified; a missing title stays unknown.
 ### Pending issues and read coverage
 
 `deployment.effective_config` reports dispatch label, active milestone, base branch
-and `max_concurrency` with provenance. Kit checks the selected checkout's engine
-proof and harness, then confirms the scoped bootstrap version before reading
+and `max_concurrency` with provenance. Kit checks the selected checkout's engine,
+harness and bootstrap. It reuses the bootstrap's uv tool interpreter but loads
+the verified checkout's CLI directly, with ambient Python imports disabled, for
 `orbi config --config PATH --repo OWNER/REPO --json`. Only the verified v0.7.91
 release commit is allowlisted for config document v1. A newer global CLI does not
 enable the probe for an older deployment. A complete native receipt attributes settings to
@@ -819,7 +820,8 @@ and active milestone against its own validated policy read. If native config is
 unsupported or unavailable without a policy result, independently validated Kit
 policy can still support the legacy queue and settings (`kit_policy`). A malformed
 or wrong-scope document, invalid policy (exit 3), failed policy read (exit 1 with
-`read_failed`), or policy disagreement leaves readiness unknown, not zero.
+`read_failed`), interrupted config capture, or policy disagreement leaves readiness
+unknown, not zero.
 Reconcile the repository policy and deployment config for conflicts; restore read
 access for unreadable policy, then rerun Kit status.
 `queue.next_ready` is the first ordinary ready candidate after excluding issues held
@@ -858,14 +860,16 @@ ownership remain unknown.
 PR rows report observed state and head; `OPEN` is not successful delivery, and
 `MERGED` alone does not prove issue acceptance or live qualification.
 
-`deployment.native_coverage` reports attempted native calls (scoped version and
-config) and their separate limits: one shared 20-second monotonic budget and a
+`deployment.native_coverage` reports attempted native calls (source path check,
+scoped version and config) and their separate limits: one shared 20-second
+monotonic budget and a
 1 MiB combined stdout/stderr capture limit per command, with the streams kept
 separate. Timeout or overflow stops the child process group; Kit does not retry
 or persist results. Native GitHub pagination is internal and opaque: these bounds
 are not API page or request counts and do not consume Kit's page/detail budget.
 To extend the native allowlist, inspect the exact released command path and verify
-no writes (including fetches), confirm its selectors, schema and exit codes against
+no writes (including fetches), verify it can run from the checkout without site
+imports, confirm its selectors, schema and exit codes against
 [the released contract](https://github.com/orbi-build/orbi/blob/v0.7.91/docs/public-contracts.mdx#machine-readable-output),
 and update scoped subprocess, document and failure fixtures before enabling it.
 

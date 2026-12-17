@@ -57,12 +57,26 @@ def native_config_document(config, *, label='ai-ready', milestone=None, policy='
                  'prompt': {'value': SECRET, 'source': 'host'}}}]}
 
 
+def fake_native_engine(harness, root):
+    # Exercise the isolated Python entry point with a synthetic selected CLI.
+    (harness.bin / 'python').symlink_to(sys.executable)
+    package = root / 'src/orbi'
+    package.mkdir(parents=True)
+    (package / '__init__.py').touch()
+    (package / 'cli.py').write_text(
+        'def main():\n    import sys\n    sys.argv[0] = "orbi"\n    exec(' + repr((harness.bin / '_fake.py').read_text())
+        + ', {"FAKE_ENTRYPOINT": __file__})\n')
+
+
 def native_config_rules(config, document, *, exit_code=0, scoped_version='0.7.91'):
     return [
+        {'tool': 'git', 'argv_contains': ['ls-files', '--stage', '--others'],
+         'stdout': f'100644 {CONFIG_PIN} 0\tsrc/orbi/cli.py\0'},
         {'tool': 'orbi', 'argv_contains': ['--version'], 'if_env': {'GH_PROMPT_DISABLED': '1'},
          'stdout': f'orbi {scoped_version}\n'},
         {'tool': 'orbi', 'argv_contains': ['--version'], 'stdout': 'orbi 0.7.99\n'},
         {'tool': 'orbi', 'argv_contains': ['config', str(config), '--repo', REPO, '--json'],
+         'if_env': {'GH_PROMPT_DISABLED': '1'},
          'stdout': json.dumps(document) + '\n', 'stderr': SECRET, 'exit': exit_code},
     ]
 
@@ -118,6 +132,7 @@ name = os.path.basename(sys.argv[0])
 argv = sys.argv[1:]
 record = {{
     "tool": name,
+    "engine_entry": globals().get("FAKE_ENTRYPOINT"),
     "argv": argv,
     "cwd": os.getcwd(),
     "env": {{key: os.environ.get(key) for key in (
@@ -5944,7 +5959,12 @@ class RunningStatusTests(unittest.TestCase):
                 self.assertIn(argv, (['--version'], ['doctor', '--config', config],
                                      ['config', '--config', config, '--repo', REPO, '--json']), call)
             elif tool == 'git':
-                self.assertIn(argv[2], ('worktree', 'config', 'rev-parse', 'show', 'diff'), call)
+                if argv[2] == 'ls-files':
+                    self.assertEqual(argv, ['-C', str(self.h.deploy), 'ls-files', '-z', '--full-name',
+                                            '--stage', '--others', '--', 'src',
+                                            ':(exclude,glob)src/**/__pycache__/**'], call)
+                else:
+                    self.assertIn(argv[2], ('worktree', 'config', 'rev-parse', 'show', 'diff'), call)
                 if argv[2] == 'diff':
                     self.assertEqual(call['env']['GIT_OPTIONAL_LOCKS'], '0')
             elif tool == 'gh':
@@ -5965,6 +5985,7 @@ class RunningStatusTests(unittest.TestCase):
                        PendingStatusTests.issue(42, ['ai-in-progress'])])
 
     def config_fixture(self, version='0.7.91'):
+        fake_native_engine(self.h, self.h.deploy)
         self.manifest = self.manifest.replace('0.7.56', version)
         (self.h.deploy / 'pyproject.toml').write_text(self.manifest)
         for tree in (self.h.repo, self.h.deploy):
@@ -5983,6 +6004,7 @@ class RunningStatusTests(unittest.TestCase):
         self.assertEqual(len(native), calls)
         for call in native:
             self.assertEqual(call['argv'], ['config', '--config', str(config), '--repo', REPO, '--json'])
+            self.assertEqual(call['engine_entry'], str(self.h.deploy / 'src/orbi/cli.py'))
             self.assertEqual(call['env']['PYTHONPATH'], str(self.h.deploy / 'src'))
             for key, value in {'PYTHONDONTWRITEBYTECODE': '1', 'GIT_OPTIONAL_LOCKS': '0',
                                'GIT_TERMINAL_PROMPT': '0', 'GH_PROMPT_DISABLED': '1',
@@ -6004,7 +6026,10 @@ class RunningStatusTests(unittest.TestCase):
         for policy in ('file', 'absent'):
             label = 'go' if policy == 'file' else 'ai-ready'
             document = native_config_document(config, label=label, milestone='Pilot', policy=policy)
-            self.config_observation(document, policy={'stdout': 'dispatch_label = "go"'} if policy == 'file' else None)
+            if policy == 'file':
+                document['repositories'][0]['keys']['base_branch'] = {'value': 'stable/1', 'source': 'repository'}
+            self.config_observation(document, policy={'stdout': 'dispatch_label = "go"\nbase_branch = "stable/1"'}
+                                    if policy == 'file' else None)
             before = snapshot(self.h.home), snapshot(self.h.repo)
             settings = dict(document['repositories'][0]['keys'])
             del settings['prompt']
@@ -6017,7 +6042,8 @@ class RunningStatusTests(unittest.TestCase):
                     self.assertEqual(config_view, {'state': 'ok', 'version': 1, 'origin': 'native',
                                                    'data': {'policy_state': policy, 'settings': settings}, 'reason': None})
                     self.assertEqual(doc['deployment']['native_coverage'], {
-                        'calls': ['--version', 'config'], 'timeout_seconds': 20, 'capture_limit_bytes': 1048576})
+                        'calls': ['source', '--version', 'config'], 'timeout_seconds': 20,
+                        'capture_limit_bytes': 1048576})
                     self.assertEqual(doc['queue']['next_ready']['issue']['number'], 43)
                     self.assertEqual(doc['queue']['pending']['outside_milestone'][0]['number'], 44)
                     self.assertEqual(err, '')
@@ -6042,12 +6068,16 @@ class RunningStatusTests(unittest.TestCase):
         supported = self.manifest.replace('0.7.90', '0.7.91')
         scheduler = None
         original = config.read_text()
-        unsupported = ('old', 'newer', 'fork', 'missing', 'modified', 'unverified')
+        unsupported = ('old', 'newer', 'fork', 'missing', 'modified', 'unverified', 'untracked_source')
         for kind in (*unsupported, 'bootstrap_missing', 'bootstrap_mismatch', 'unavailable', 'invalid', 'read_failed'):
             with self.subTest(kind=kind):
                 self.h.clear_calls()
                 self.h.deploy_head = OLD_PIN if kind in ('fork', 'unverified') else PIN if kind == 'old' else CONFIG_PIN
                 config.write_text(original.replace(CONFIG_PIN, self.h.deploy_head) if kind in ('fork', 'old') else original)
+                if kind == 'old':
+                    with config.open('a') as out:
+                        out.write(f'[[repositories]]\ngithub = "{REPO}"\nbase_branch = "stable/1"\n'
+                                  f'name = "selected"\npath = "{self.h.repo}"\n')
                 if kind != 'old':
                     self.manifest = (supported.replace('0.7.91', '0.7.92') if kind == 'newer' else supported)
                     manifest.write_text(supported.replace('0.7.91', '9.9.9') if kind == 'modified' else self.manifest)
@@ -6063,6 +6093,9 @@ class RunningStatusTests(unittest.TestCase):
                            'stdout': 'orbi 0.7.99\n'}] if kind == 'bootstrap_mismatch' else
                          [{'tool': 'orbi', 'argv_contains': ['config', '--repo'], 'stderr': SECRET, 'exit': 1}]
                          if kind == 'unavailable' else [])
+                if kind == 'untracked_source':
+                    extra = [{'tool': 'git', 'argv_contains': ['ls-files', '--stage', '--others'],
+                              'stdout': f'src/untracked.py\0' f'100644 {CONFIG_PIN} 0\tsrc/orbi/cli.py\0'}]
                 self.config_observation(document, extra=extra,
                                         exit_code=3 if kind == 'invalid' else 1 if kind == 'read_failed' else 0)
                 before = snapshot(self.h.home), snapshot(self.h.repo)
@@ -6078,6 +6111,9 @@ class RunningStatusTests(unittest.TestCase):
                 else:
                     self.assertEqual(view['origin'], 'kit_policy')
                     self.assertEqual(view['data']['settings']['dispatch_label']['value'], 'ai-ready')
+                    if kind == 'old':
+                        self.assertEqual(view['data']['settings']['base_branch'],
+                                         {'value': 'stable/1', 'source': 'kit_policy'})
                     self.assertNotIn('policy_state', view['data'])
                     self.assertEqual(doc['queue']['next_ready']['issue']['number'], 43)
                 self.assertEqual(doc['activity']['slots'][f'{self.prefix}@1.service']['issue']['number'], 42)
@@ -6164,7 +6200,7 @@ class RunningStatusTests(unittest.TestCase):
 
         def track_child(argv, *args, **kwargs):
             proc = spawn(argv, *args, **kwargs)
-            if kwargs.get('start_new_session') and argv[0] == str(self.h.bootstrap):
+            if kwargs.get('start_new_session') and argv[0] == str(self.h.bin / 'python'):
                 started.append(proc)
             return proc
 
@@ -6181,15 +6217,13 @@ class RunningStatusTests(unittest.TestCase):
                 self.assertLessEqual(timeout, 3.0, 'config must spend only the shared remaining budget')
             return select_ready(selector, timeout)
 
-        for case, state, reason in (('timeout', 'unavailable', 'deadline exceeded'),
-                                    ('overflow', 'invalid', 'capture limit exceeded')):
+        for case, reason in (('timeout', 'deadline exceeded'), ('overflow', 'capture limit exceeded')):
             with self.subTest(case=case):
                 clock[0] = 0.0
                 started.clear()
                 self.h.clear_calls()
                 self.config_observation(document, extra=[{'tool': 'orbi', 'argv_contains': ['config', '--repo'],
-                    'exec': [sys.executable, '-B', '-c', keeper, str(fifo), case]}],
-                    policy={'stderr': f'gh: {SECRET} (HTTP 403)', 'exit': 1})
+                    'exec': [sys.executable, '-B', '-c', keeper, str(fifo), case]}])
                 before = snapshot(self.h.home), snapshot(self.h.repo)
                 fd = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)
                 try:
@@ -6203,7 +6237,7 @@ class RunningStatusTests(unittest.TestCase):
                     self.assertEqual(code, 0, err.getvalue())
                     doc = json.loads(out.getvalue())
                     view = doc['deployment']['effective_config']
-                    self.assertEqual(view['state'], state)
+                    self.assertEqual(view['state'], 'invalid')
                     self.assertIn(reason, view['reason'])
                     self.assertEqual(doc['queue']['next_ready']['state'], 'unknown')
                     self.assertNotIn('ready', doc['queue'])
@@ -6703,6 +6737,7 @@ class PendingStatusTests(unittest.TestCase):
                     self.assert_reads_only()
 
     def test_pending_cross_checks_supported_config_with_independent_policy_read(self):
+        fake_native_engine(self.h, self.h.repo)
         config = self.h.repo / 'orbi.toml'
         config.write_text(f'source_repos = ["{REPO}"]\nengine_source_track = "sha:{CONFIG_PIN}"\n'
                           'base_branch = "main"\nmax_concurrency = 1\n')
@@ -7686,6 +7721,7 @@ class SchedulingUpdateTests(unittest.TestCase):
                     self.assertEqual(doc['status'], 'started')
 
     def test_repeated_start_reports_verified_work_and_queue_in_json_and_text(self):
+        fake_native_engine(self.h, self.h.deploy)
         config = self.h.deploy / 'orbi.toml'
         manifest = '[project]\nname = "orbi-cli"\nversion = "0.7.91"\n'
         (self.h.deploy / 'pyproject.toml').write_text(manifest)
