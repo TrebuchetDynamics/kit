@@ -778,15 +778,10 @@ its issue or remove its attempt files, worktrees or recovery inputs. It does not
 imply review or merge completed. Scheduling can start again with an explicit
 `start` or plain `update`; an installer refresh keeps it stopped.
 
-`status` is read-only. A diagnostic timeout or launch failure leaves `doctor.state=unavailable`
-and preserves the worker and queue evidence. Its `doctor.state=failed` retains the upstream diagnostic
-outcome; it is not itself a Kit scheduling gate. A protection-only diagnostic is
-informational; inspect other failed prerequisites separately. No protection endpoint
-read is required by the shared Python preflight. Upstream `orbi status` fetches refs through `freeze_base`
-at this pin, so use read-only `orbi doctor` plus explicit `gh`, scheduler and
-local reads. Missing evidence is `unavailable`, never an empty queue. Status
-and dry-run create no config, lock, receipt or scratch file and suppress child
-Python bytecode writes.
+`status` is read-only. Upstream `orbi status` fetches refs through `freeze_base`
+at this pin, so Kit uses `orbi doctor` plus explicit `gh`, scheduler and local reads.
+Missing evidence is `unavailable`, never an empty queue. Status and dry-run create
+no config, lock, receipt or scratch file and suppress child Python bytecode writes.
 
 For slot attribution on Linux, require an owned service's current InvocationID/MainPID,
 deployment working directory and that invocation's journal `run_start`. With the
@@ -798,6 +793,24 @@ mean **active/issue unknown**, never idle or the newest retained issue. On macOS
 owned launchd job state is observed, but retained logs cannot bind a current run:
 an active job remains issue unknown. Titles come from the existing bounded queue
 read only after identity is verified; a missing title stays unknown.
+
+### Doctor evidence
+
+Repository status and the `already-running` start receipt share one `doctor` result.
+`doctor.state` remains `ok` for exit 0 and `failed` for a nonzero exit.
+A diagnostic timeout or launch failure leaves it `unavailable` and preserves worker
+and queue evidence. Doctor is not a Kit scheduling gate.
+
+Kit accepts only the documented [final verdict and matching exit code](https://github.com/orbi-build/orbi/blob/v0.7.91/docs/operations.mdx#doctor-verdict-and-exit-code).
+With `doctor.verdict=available`, `doctor.failed` lists confirmed failures in upstream
+order and `doctor.unknown` lists unverified checks. For example, exit 0 with
+`doctor=ok unknown=merge_gate` reports `Doctor: ok; unverified: merge_gate`.
+If the final line has no verdict, `doctor.verdict=legacy` preserves the old summary
+without check details. A malformed or inconsistent verdict sets
+`doctor.verdict=unavailable` and reports `details unavailable` without printing raw output.
+Inspect the named check or the bootstrap privately, then rerun read-only status after
+correcting the cause. See [protection diagnostics](../../../docs/github-native.md#read-protection-diagnostics-safely)
+for `merge_gate`.
 
 ### Pending issues and read coverage
 

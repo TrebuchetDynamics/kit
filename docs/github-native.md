@@ -436,9 +436,11 @@ preparation and the first tick, when scheduling is authorized and other prerequi
 pass. Do not add a protection probe to the shared preflight.
 
 Authentication, repository access, deployment ownership and the other technical
-activation checks still apply. Prepare-only and dry-run never activate. Helper
-status preserves `doctor.state=failed` as a diagnostic outcome, not itself a Kit
-scheduling gate; distinguish protection diagnostics from other failed prerequisites.
+activation checks still apply. Prepare-only and dry-run never activate. Kit
+[doctor evidence](../skills/orbi/references/lifecycle.md#doctor-evidence) is diagnostic,
+not a scheduling gate. An unverified `merge_gate` can accompany `doctor.state=ok`.
+Check read access to the branch protections and rulesets. Do not infer that protection
+is absent or that the gate passed. Distinguish this from a confirmed failed check.
 Successful startup does not imply successful merge or live qualification. Ordinary
 engine behavior and the engine pin are unchanged; existing protections, required CI,
 review and merge requirements remain in force.

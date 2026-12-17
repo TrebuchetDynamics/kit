@@ -15,6 +15,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -97,7 +98,8 @@ record = {{
     "cwd": os.getcwd(),
     "env": {{key: os.environ.get(key) for key in (
         "PYTHONPATH", "UV_TOOL_DIR", "UV_TOOL_BIN_DIR",
-        "PYTHONDONTWRITEBYTECODE", "PATH", "HOME", "GIT_OPTIONAL_LOCKS")}},
+        "PYTHONDONTWRITEBYTECODE", "PATH", "HOME", "GIT_OPTIONAL_LOCKS",
+        "GIT_TERMINAL_PROMPT", "GH_PROMPT_DISABLED")}},
 }}
 with open(os.environ["FAKE_CALLS"], "a", encoding="utf-8") as handle:
     handle.write(json.dumps(record) + "\\n")
@@ -5908,6 +5910,192 @@ class RunningStatusTests(unittest.TestCase):
                 self.assertEqual(argv, ['--version'])
             else:
                 self.fail(f'unexpected tool {tool}: {argv}')
+
+    def test_doctor_verdict_pairs(self):
+        cases = (
+            ('doctor=ok', 0, 'ok', [], [], 'Doctor: ok'),
+            ('doctor=ok unknown=merge_gate', 0, 'ok', [], ['merge_gate'],
+             'Doctor: ok; unverified: merge_gate'),
+            ('doctor=attention failed=engine_source,timer', 3, 'failed',
+             ['engine_source', 'timer'], [], 'Doctor: failed; failed: engine_source, timer'),
+            # The deployment verdict can summarize different source repositories.
+            ('doctor=attention failed=merge_gate,timer unknown=merge_gate', 3, 'failed',
+             ['merge_gate', 'timer'], ['merge_gate'],
+             'Doctor: failed; failed: merge_gate, timer; unverified: merge_gate'),
+        )
+        for verdict, exit_code, state, failed, unknown, line in cases:
+            with self.subTest(verdict=verdict):
+                self.rules({'tool': 'orbi', 'argv_contains': ['doctor'], 'exit': exit_code,
+                            'stdout': f'journal: {SECRET}\n  doctor=attention failed=transport\n{verdict}\n',
+                            'stderr': f'doctor=ok\n{SECRET}\n'})
+                before = snapshot(self.h.home)
+                self.h.clear_calls()
+                for json_mode in (True, False):
+                    proc = subprocess.run([sys.executable, '-B', str(HELPER), '--public', 'status',
+                        *(['--json'] if json_mode else [])], cwd=self.h.repo, env=self.h.env,
+                        capture_output=True, text=True, timeout=30)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    self.assertEqual(proc.stderr, '')
+                    self.assertNotIn(SECRET, proc.stdout)
+                    self.assertNotIn('transport', proc.stdout)
+                    if json_mode:
+                        self.assertEqual(json.loads(proc.stdout)['doctor'], {
+                            'state': state, 'verdict': 'available', 'failed': failed, 'unknown': unknown})
+                    else:
+                        self.assertIn(line, proc.stdout.splitlines())
+                        self.assertIn(f'doctor.state={state}', proc.stdout.splitlines())
+                self.assert_read_only(before)
+
+    def test_doctor_untrusted_and_legacy(self):
+        cases = (
+            ('legacy ok', 0, 'slots: 0/1', 'ok', 'legacy'),
+            ('legacy error', 1, 'could not complete', 'failed', 'legacy'),
+            ('nonfinal', 3, 'doctor=attention failed=engine_source\nnot the verdict', 'failed', 'legacy'),
+            ('unsupported failure', 3, 'doctor=attention failed=engine_source,UNSUPPORTED', 'failed', 'unavailable'),
+            ('unsupported unknown', 0, 'doctor=ok unknown=timer', 'ok', 'unavailable'),
+            ('wrong order', 3, 'doctor=attention failed=timer,engine_source', 'failed', 'unavailable'),
+            ('duplicates', 3, 'doctor=attention failed=timer,timer', 'failed', 'unavailable'),
+            ('duplicate unknowns', 0, 'doctor=ok unknown=merge_gate,merge_gate', 'ok', 'unavailable'),
+            ('missing failures', 3, 'doctor=attention', 'failed', 'unavailable'),
+            ('inconsistent ok', 3, 'doctor=ok unknown=merge_gate', 'failed', 'unavailable'),
+            ('inconsistent attention', 0, 'doctor=attention failed=timer', 'ok', 'unavailable'),
+            ('private suffix', 0, f'doctor=ok unknown=merge_gate {SECRET}', 'ok', 'unavailable'),
+            ('timeout', 0, '', 'unavailable', 'unavailable'),
+            ('missing executable', 0, '', 'unavailable', 'unavailable'),
+        )
+        for case, exit_code, output, state, availability in cases:
+            with self.subTest(case=case):
+                self.rules({'tool': 'orbi', 'argv_contains': ['doctor'], 'exit': exit_code,
+                            'stdout': f'journal: {SECRET}\n{output}\n',
+                            'stderr': f'{SECRET}\ndoctor=attention failed=transport\n',
+                            'sleep': 60 if case == 'timeout' else 0},
+                           *self.binding(1, 42, '1234abcd'), services={1: 'active'})
+                if case == 'missing executable':
+                    self.h.bootstrap.unlink()
+                before = snapshot(self.h.home)
+                self.h.clear_calls()
+                real_run, real_popen = subprocess.run, subprocess.Popen
+                children = []
+
+                def spawn(*args, **kwargs):
+                    child = real_popen(*args, **kwargs)
+                    children.append(child)
+                    return child
+
+                def fast_timeout(argv, **kwargs):
+                    if argv[1:2] != ['doctor']:
+                        return real_run(argv, **kwargs)
+                    self.assertEqual(kwargs['timeout'], 120)
+                    ticks = iter((0, 121))
+                    with mock.patch.object(subprocess, '_time', side_effect=lambda: next(ticks, 121)), \
+                            mock.patch.object(subprocess, 'Popen', side_effect=spawn):
+                        return real_run(argv, **kwargs)
+
+                with mock.patch.object(subprocess, 'run', side_effect=(
+                        fast_timeout if case == 'timeout' else real_run)):
+                    code, doc, err = self.h.run('status', options=['--public'])
+                self.assertEqual(code, 0, err)
+                self.assertEqual(err, '')
+                expected = {'state': state, 'verdict': availability}
+                if case == 'missing executable':
+                    expected['reason'] = 'bootstrap is missing'
+                if case == 'timeout':
+                    expected['reason'] = 'command_timeout'
+                    self.assertEqual(len(children), 1)
+                    self.assertLess(children[0].returncode, 0)  # killed and reaped by subprocess.run
+                self.assertEqual(doc['doctor'], expected)
+                self.assertEqual(doc['activity']['slots'][f'{self.prefix}@1.service']['issue']['number'], 42)
+                self.assertEqual(doc['queue']['next_ready']['issue']['number'], 43)
+                for private in (SECRET, 'UNSUPPORTED', 'doctor=attention', 'could not complete'):
+                    self.assertNotIn(private, json.dumps(doc))
+                if case in ('legacy ok', 'legacy error', 'inconsistent ok'):
+                    code, text, err = self.h.run('status', options=['--public'], json_mode=False)
+                    self.assertEqual(code, 0, err)
+                    self.assertIn(f'doctor.state={state}', text.splitlines())
+                    self.assertIn('Active: #42 Issue 42', text)
+                    self.assertIn('Next ready: #43 Issue 43', text)
+                    self.assertEqual('Doctor: failed; details unavailable' in text, case == 'inconsistent ok')
+                    self.assertNotIn(SECRET, text + err)
+                self.assert_read_only(before)
+
+    def test_doctor_read_only_environment(self):
+        guard = {'GIT_OPTIONAL_LOCKS': '0', 'GIT_TERMINAL_PROMPT': '0',
+                 'GH_PROMPT_DISABLED': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
+        hostile = dict(zip(guard, ('1', '1', '0', '')))
+        self.h.env.update(hostile)
+        # Exercise optional index refresh in a real, synthetic Git repository.
+        git = shutil.which('git')
+        self.assertIsNotNone(git)
+        tracked = self.h.repo / 'tracked'
+        tracked.write_text('unchanged\n')
+        for args in (['init', '-q'], ['add', 'tracked']):
+            subprocess.run([git, '-C', str(self.h.repo), *args], env=self.h.env,
+                           check=True, capture_output=True, text=True, timeout=10)
+        stat = tracked.stat()
+        os.utime(tracked, ns=(stat.st_atime_ns, stat.st_mtime_ns - 60_000_000_000))
+        index = self.h.repo / '.git/index'
+        before_index = index.stat()
+        diagnostic = {'tool': 'orbi', 'argv_contains': ['doctor'],
+                      'exec': [git, '-C', str(self.h.repo), 'status', '--porcelain'],
+                      'stdout': 'doctor=ok unknown=merge_gate\n'}
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy):
+                if legacy:
+                    # Legacy .orbi/env may contain arbitrary overrides, not managed routing.
+                    (self.h.deploy / '.orbi/harness-bin/pi').unlink()
+                    (self.h.deploy / '.orbi/env').write_text(''.join(f'{key}={value}\n'
+                                                                   for key, value in hostile.items()))
+                self.rules(diagnostic)
+                before = snapshot(self.h.home)
+                repo_before = snapshot(self.h.repo)
+                for action in ('status', 'start'):
+                    self.h.clear_calls()
+                    code, doc, err = self.h.run(action, options=['--public'])
+                    self.assertEqual(code, 0, err)
+                    self.assertEqual(doc['deployment']['harness']['management'], 'legacy' if legacy else 'managed')
+                    self.assertEqual(doc['doctor']['unknown'], ['merge_gate'])
+                    if action == 'start':
+                        self.assertEqual(doc['status'], 'already-running')
+                        self.assertFalse(doc['activated'])
+                    else:
+                        self.assert_read_only(before)
+                    probes = [c for c in self.h.calls() if c['tool'] == 'orbi']
+                    self.assertEqual([c['argv'] for c in probes if c['argv'] != ['--version']],
+                                     [['doctor', '--config', str(self.h.deploy / 'orbi.toml')]])
+                    self.assertTrue(any(c['argv'] == ['--version'] and
+                                        c['env']['PYTHONPATH'] == str(self.h.deploy / 'src') for c in probes))
+                    for call in probes:
+                        self.assertEqual({key: call['env'][key] for key in guard}, guard)
+                    self.assertFalse([c for c in self.h.calls() if
+                                      c['tool'] == 'systemctl' and c['argv'][1] in {
+                                          'enable', 'disable', 'start', 'stop', 'cancel', 'restart', 'kill', 'daemon-reload'}])
+                    self.assertEqual(snapshot(self.h.home), before)
+                    self.assertEqual(snapshot(self.h.repo), repo_before)
+                    after_index = index.stat()
+                    self.assertEqual((after_index.st_ino, after_index.st_mtime_ns, after_index.st_ctime_ns),
+                                     (before_index.st_ino, before_index.st_mtime_ns, before_index.st_ctime_ns))
+        for work in (False, True):
+            with self.subTest(work=work):
+                self.h.clear_calls()
+                proc = subprocess.run([sys.executable, '-B', str(HELPER), '--public', 'status', 'all',
+                    '--json', *(['--work'] if work else [])], cwd=self.h.repo, env=self.h.env,
+                    capture_output=True, text=True, timeout=30)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                doc = json.loads(proc.stdout)
+                self.assertNotIn('doctor', doc)
+                self.assertEqual('work' in doc, work)
+                self.assertFalse([c for c in self.h.calls() if c['tool'] == 'orbi'])
+                calls = [c['argv'] for c in self.h.calls() if c['tool'] == 'gh']
+                self.assertEqual(calls[-1:], [['api', 'rate_limit']])
+                self.assertEqual([args for args in calls if args[:2] == ['issue', 'list']],
+                    [['issue', 'list', '--repo', repo, '--state', 'open', '--search',
+                      'label:ai-ready,ai-fix-needed', '--limit', str(helper.HOST_WORK_LIMIT), '--json', 'number']
+                     for repo in (REPO, 'other/repo-a')] if work else [])
+                self.assertEqual([args for args in calls if args[:2] != ['issue', 'list']],
+                    [*(policy_read(repo) for repo in (REPO, 'other/repo-a')), ['api', 'rate_limit']]
+                    if work else [['api', 'rate_limit']])
+                self.assertEqual(snapshot(self.h.home), before)
+                self.assertEqual(snapshot(self.h.repo), repo_before)
 
     def test_running_is_not_queue_head_text_json_and_two_slots(self):
         self.rules(*self.binding(1, 42, '1234abcd'), *self.binding(2, 44, 'abcd1234'),
