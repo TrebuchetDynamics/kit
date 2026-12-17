@@ -114,6 +114,8 @@ NATIVE_ENTRY = ('import sys; sys.path.insert(0, sys.argv.pop(1)); '
 HOST_WORK_LIMIT = 1000  # GitHub search result ceiling
 MUTATION_TIMEOUT = 600
 CHECK_TIMEOUT = 300
+DIAGNOSTIC_ENV = {'GIT_OPTIONAL_LOCKS': '0', 'GIT_TERMINAL_PROMPT': '0',
+                  'GH_PROMPT_DISABLED': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
 START_JOB_TYPES = frozenset({'start', 'restart', 'reload-or-start'})
 ACTIVE_STATES = frozenset({'active', 'activating', 'reloading'})
 DRAIN_STATES = frozenset({'active', 'activating', 'reloading', 'deactivating'})
@@ -201,8 +203,7 @@ class Context:
                          GIT_ASKPASS='/bin/false', SSH_ASKPASS_REQUIRE='never')
             stdin['stdin'] = subprocess.DEVNULL
         if native:
-            child.update(PYTHONDONTWRITEBYTECODE='1', GH_PROMPT_DISABLED='1',
-                         GH_NO_UPDATE_NOTIFIER='1', GH_NO_EXTENSION_UPDATE_NOTIFIER='1')
+            child.update(DIAGNOSTIC_ENV, GH_NO_UPDATE_NOTIFIER='1', GH_NO_EXTENSION_UPDATE_NOTIFIER='1')
         command = [str(part) for part in argv]
         try:
             if native:
@@ -1108,7 +1109,7 @@ def bootstrap_evidence(ctx, deployment):
         return 'incompatible', path
     if not path.exists():
         return 'missing', path
-    proc = ctx.run([str(path), '--version'], env=scoped_env(ctx, deployment),
+    proc = ctx.run([str(path), '--version'], env={**scoped_env(ctx, deployment), **DIAGNOSTIC_ENV},
                    allow_failure=True)
     return ('compatible' if proc.returncode == 0 else 'incompatible'), path
 
@@ -1606,6 +1607,8 @@ def orbi(ctx, deployment, *argv, timeout=CHECK_TIMEOUT, allow_failure=False, eng
     env = scoped_env(ctx, deployment)
     if engine_src is not None:
         env['PYTHONPATH'] = str(engine_src)
+    if argv[:1] == ('doctor',):
+        env.update(DIAGNOSTIC_ENV)
     return ctx.run([str(bootstrap), *argv], env=env,
                    timeout=timeout, allow_failure=allow_failure, cwd=ctx.cwd, umask=umask)
 
@@ -2101,18 +2104,39 @@ def queue_evidence(ctx, repo, target=None, *, observation=None):
     result['next_ready'] = next_ready(result)
     return result
 
+# Orbi v0.7.91 public doctor verdict: fixed order, one occurrence per list.
+DOCTOR_FAILED_CHECKS = ('engine_source', 'deploy_home', 'transport', 'unit_drift',
+                        'unmanaged_units', 'source_pool', 'model_provider', 'cli_source',
+                        'merge_gate', 'timer')
+DOCTOR_VERDICT = re.compile(
+    r'doctor=(?:ok|attention failed=([a-z_,]+))(?: unknown=(merge_gate))?')
+
+
 def doctor_evidence(ctx, deployment):
+    unavailable = {'state': 'unavailable', 'verdict': 'unavailable'}
     try:
         state, _ = bootstrap_evidence(ctx, deployment)
         if state != 'compatible':
-            return {'state': 'unavailable', 'reason': f'bootstrap is {state}'}
+            return {**unavailable, 'reason': f'bootstrap is {state}'}
         proc = orbi(ctx, deployment, 'doctor', '--config', str(deployment.config_path),
                     timeout=120, allow_failure=True)
     except ControlError as exc:
-        return {'state': 'unavailable', 'reason': exc.code}
+        return {**unavailable, 'reason': exc.code}
     except (OSError, UnicodeError) as exc:
-        return {'state': 'unavailable', 'reason': type(exc).__name__}
-    return {'state': 'ok' if proc.returncode == 0 else 'failed'}
+        return {**unavailable, 'reason': type(exc).__name__}
+    evidence = {'state': 'ok' if proc.returncode == 0 else 'failed', 'verdict': 'unavailable'}
+    # Never infer details from check lines, journal text or stderr.
+    line = proc.stdout.removesuffix('\n').rpartition('\n')[2]
+    if not line.lstrip().startswith('doctor='):
+        return {**evidence, 'verdict': 'legacy'}
+    match = DOCTOR_VERDICT.fullmatch(line)
+    if not match or proc.returncode != (3 if match[1] else 0):
+        return evidence
+    failed = match[1].split(',') if match[1] else []
+    if failed != [name for name in DOCTOR_FAILED_CHECKS if name in failed]:
+        return evidence
+    return {**evidence, 'verdict': 'available', 'failed': failed,
+            'unknown': ['merge_gate'] if match[2] else []}
 
 
 def bounded_bytes(path, limit=65536):
@@ -2211,12 +2235,15 @@ def engine_summary(ctx, target, source, *, include_bootstrap=True):
     try:
         manifest = bounded_text(target.deploy_home / 'pyproject.toml')
         project = tomllib.loads(manifest)['project']
+        # Status can execute reviewed source after this check. Verify the real
+        # pinned tree, not a local replacement, without changing version-only probes.
+        env = {**ctx.env, 'GIT_NO_REPLACE_OBJECTS': '1'} if include_bootstrap else ctx.env
         committed = ctx.run(['git', '-C', str(target.deploy_home), 'show',
-                             'HEAD:pyproject.toml'], allow_failure=True)
+                             'HEAD:pyproject.toml'], env=env, allow_failure=True)
         # git diff's default autoRefreshIndex may otherwise write stat data.
         clean = ctx.run(['git', '-C', str(target.deploy_home), 'diff', '--quiet',
                          'HEAD', '--', 'pyproject.toml', 'src/orbi'],
-                        env={**ctx.env, 'GIT_OPTIONAL_LOCKS': '0'}, allow_failure=True)
+                        env={**env, 'GIT_OPTIONAL_LOCKS': '0'}, allow_failure=True)
         if (source['state'] == 'verified' and clean.returncode == 0 and committed.returncode == 0
                 and committed.stdout == manifest and project.get('name') in {'orbi', 'orbi-cli'}
                 and isinstance(project.get('version'), str)
@@ -2231,7 +2258,8 @@ def engine_summary(ctx, target, source, *, include_bootstrap=True):
     cli = {'state': 'unavailable', 'path': str(path), 'version': None,
            'provenance': 'bootstrap --version (not deployment release proof)'}
     try:
-        proc = ctx.run([str(path), '--version'], allow_failure=True)
+        proc = ctx.run([str(path), '--version'], env={**ctx.env, **DIAGNOSTIC_ENV},
+                       allow_failure=True)
         match = re.fullmatch(r'orbi (\d+\.\d+\.\d+[a-zA-Z0-9.+-]*)\s*', proc.stdout)
         if proc.returncode == 0 and match:
             cli.update(state='unverified', version=match[1])
@@ -2332,7 +2360,6 @@ def native_observation(ctx, target, repo, command, *, issue=None):
         return result('unsupported', 'deployment engine contract is not verified and reviewed')
     if summary['bootstrap'] != 'compatible':
         return result('unavailable', 'deployment bootstrap or harness unavailable')
-    config_started = False
     try:
         env = scoped_env(ctx, target)
         bootstrap = home_dir(ctx) / '.local/bin/orbi'
@@ -2348,17 +2375,18 @@ def native_observation(ctx, target, repo, command, *, issue=None):
             return result('unavailable', 'deployment source or bootstrap Python unavailable')
         if not str(python).isprintable() or not str(src).isprintable():
             return result('invalid', 'unsafe native engine path')
-        # engine_summary verifies tracked changes. Also refuse additional modules
-        # (including ignored ones) and confirm this is the tracked source at the
-        # checkout root, not a directory inside a different checkout.
+        # engine_summary verifies tracked changes. Also refuse extra modules
+        # (including ignored ones) and index entries whose changes Git can skip.
+        # Full names keep a nested directory from posing as the checkout root.
         if {'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE'} & ctx.env.keys():
             return result('unsupported', 'Git checkout overrides prevent native engine verification')
-        files = ctx.run(['git', '-C', target.deploy_home, 'ls-files', '-z', '--full-name',
+        files = ctx.run(['git', '-C', target.deploy_home, 'ls-files', '-v', '-z', '--full-name',
                          '--stage', '--others', '--', 'src', ':(exclude,glob)src/**/__pycache__/**'],
                         native='source', allow_failure=True)
         paths = files.stdout.split('\0')[:-1]
         if (files.returncode or not files.stdout.endswith('\0')
-                or not all(re.fullmatch(r'100(?:644|755) [0-9a-f]{40} 0\tsrc/.+', path) for path in paths)
+                or not all(re.fullmatch(r'H 100(?:644|755) [0-9a-f]{40} 0\tsrc/orbi/.+', path)
+                           for path in paths)
                 or not any(path.endswith('\tsrc/orbi/cli.py') for path in paths)):
             return result('unsupported', 'deployment contains unverified engine source paths')
         argv = [python, '-IBS', '-Xpycache_prefix=/dev/null', '-c', NATIVE_ENTRY, src]
@@ -2366,15 +2394,13 @@ def native_observation(ctx, target, repo, command, *, issue=None):
                         native='--version', allow_failure=True)
         if probe.returncode or probe.stdout.strip() != f"orbi {engine['version']}":
             return result('unavailable', 'scoped engine did not confirm the deployed version')
-        config_started = True
         proc = ctx.run([*argv, 'config', '--config', config, '--repo', repo.full, '--json'],
                        env=env, cwd=target.deploy_home, native='config', allow_failure=True)
     except ControlError as exc:
         if exc.code == 'capture_limit':
             return result('invalid', 'native observation capture limit exceeded')
         if exc.code == 'command_timeout':
-            # Config was interrupted before it could attest to the policy read.
-            return result('invalid' if config_started else 'unavailable', 'native observation deadline exceeded')
+            return result('invalid', 'native observation deadline exceeded')
         return result('unavailable', 'native observation could not run')
     except UnicodeError:
         return result('invalid', 'native observation output is not UTF-8')
@@ -2395,11 +2421,17 @@ def native_observation(ctx, target, repo, command, *, issue=None):
 
 
 def check_effective_policy(target, policy, observation):
+    if (not setting_text(policy['dispatch_label']) or
+            (policy['active_milestone'] is not None and not setting_text(policy['active_milestone'])) or
+            (policy['base_branch'] is not None and not branch_value(policy['base_branch']))):
+        raise ControlError('repository_policy_invalid', 'Kit policy has an invalid effective setting',
+                           fix='fix the repository and deployment policy, then rerun status')
     data = observation['data'] or {}
     if observation['state'] == 'ok':
         settings = data['settings']
-        conflicts = [key for key in ('dispatch_label', 'active_milestone')
-                     if settings[key]['value'] != policy[key]]
+        expected = {**policy, 'base_branch': policy['base_branch'] or 'main'}
+        conflicts = [key for key in ('dispatch_label', 'active_milestone', 'base_branch')
+                     if settings[key]['value'] != expected[key]]
         if not conflicts:
             return
         observation.update(state='invalid', data=None, origin=None,
@@ -2413,16 +2445,10 @@ def check_effective_policy(target, policy, observation):
     else:
         # Independent Kit evidence may support the legacy queue, but it says
         # nothing about whether the native policy read found a file.
-        if not setting_text(policy['dispatch_label']) or (policy['active_milestone'] is not None
-                                                          and not setting_text(policy['active_milestone'])):
-            raise ControlError('repository_policy_invalid', 'Kit policy has an invalid dispatch label or milestone',
-                               fix='fix the repository and deployment policy, then rerun status')
         settings = {key: {'value': policy[key], 'source': 'kit_policy'}
-                    for key in ('dispatch_label', 'active_milestone')}
+                    for key in ('dispatch_label', 'active_milestone', 'base_branch')}
         if policy['base_branch'] is None:
             settings['base_branch'] = {'value': 'main', 'source': 'default'}
-        elif branch_value(policy['base_branch']):
-            settings['base_branch'] = {'value': policy['base_branch'], 'source': 'kit_policy'}
         if type(target.max_concurrency) is int and 1 <= target.max_concurrency <= MAX_INSTANCES:
             settings['max_concurrency'] = {'value': target.max_concurrency,
                                            'source': 'host' if 'max_concurrency' in target.data else 'default'}
@@ -4851,6 +4877,18 @@ def render(ctx, document, json_mode, *, verbose=False):
                       f"enabled={counts.get('enabled_timers', {}).get('value', 'unknown')} "
                       f"active={counts.get('active_timers', {}).get('value', 'unknown')} "
                       f"working={working if working is not None else 'unknown'}\n")
+        if doctor := document.get('doctor'):
+            verdict = doctor.get('verdict')
+            if verdict == 'available':
+                detail = [f"Doctor: {doctor['state']}"]
+                for key, label in (('failed', 'failed'), ('unknown', 'unverified')):
+                    if names := doctor[key]:
+                        detail.append(f'{label}: ' + ', '.join(names))
+                ctx.out.write('; '.join(detail) + '\n')
+            elif verdict == 'unavailable':
+                ctx.out.write(f"Doctor: {doctor['state']}; details unavailable\n")
+            # Keep the existing flattened health fields without repeating the details.
+            document = {**document, 'doctor': {key: doctor[key] for key in ('state', 'reason') if key in doctor}}
         if document.get('deployment', {}).get('last_lifecycle'):
             ctx.out.write(lifecycle_text(document['deployment']['last_lifecycle']) + '\n')
         for unit, slot in document.get('activity', {}).get('slots', {}).items():
