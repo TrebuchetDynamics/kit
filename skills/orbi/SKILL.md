@@ -118,6 +118,11 @@ number, short title and link when known.
 - **Next ready** — use `queue.next_ready`. Name the first eligible fresh issue
   and priority, or report none or unknown with the reason. Resumed work can run first.
 
+For `/orbi status --issue N`, keep both answers and relay `issue_explanation`
+from that same call: claim or resume reasons first, recorded attempts separately.
+If detail is unavailable, say why; do not infer it from labels or a prior PR.
+See [one-issue detail](references/lifecycle.md#one-issue-detail) for selectors and evidence.
+
 Then summarize scheduler health, slot counts, deployment-bound package version,
 revision, provenance and queue counts. Group idle slots and summarize the remaining
 backlog unless the user requests the list. A slot's `shared_worker_limit` applies

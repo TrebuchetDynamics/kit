@@ -268,6 +268,7 @@ test('Orbi dispatch forwards lifecycle arguments and queues in a busy session', 
   const host = await readFile(hostFile, 'utf8');
   for (const raw of [
     '', 'status', 'status all', 'status all --json', 'status all --verbose', 'status all --work --json',
+    'status --issue 47', 'status --issue 47 --repo-dir "/tmp/literal $(checkout)" --config "/tmp/config space.toml" --json',
     'help', 'setup', 'setup --dry-run', 'start --dry-run',
     'setup --prepare-only', 'setup --prepare-only --dry-run',
     'setup --resume-setup --config "/tmp/literal $(config).toml"',

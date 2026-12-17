@@ -252,6 +252,10 @@ the selected engine's reviewed config contract or the validated Kit fallback.
 Policy conflicts or failed policy reads leave readiness unknown. Use Kit's status
 rather than upstream `orbi status`, which can fetch refs even for diagnostics.
 See [queue ordering and coverage](../skills/orbi/references/lifecycle.md#pending-issues-and-read-coverage).
+Use [`/orbi status --issue N`](../skills/orbi/references/lifecycle.md#one-issue-detail)
+to add one issue's claim or resume reasons and recorded attempts without opening
+Cloud. If the deployment cannot provide detail, the ordinary summary remains;
+labels and recorded PR links are not substitutes for current delivery evidence.
 Explicit `/orbi start`, plain `/orbi update`, and `install.sh` with Orbi selected
 authorize activation. Verify unit and file ownership, the release pin and a passing
 `orbi check`. Neither a cutover record nor separate human approval is required.

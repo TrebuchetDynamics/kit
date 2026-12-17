@@ -5945,7 +5945,7 @@ class RunningStatusTests(unittest.TestCase):
                                                        PendingStatusTests.issue(42, ['ai-in-progress'])])},
             *self.h.scheduler_rules(services=services or {}, timers={1: 'active'}, enabled={1: True}))
 
-    def assert_read_only(self, before):
+    def assert_read_only(self, before, *, issue=None):
         self.assertEqual(snapshot(self.h.home), before)
         for call in self.h.calls():
             argv, tool = call['argv'], call['tool']
@@ -5959,8 +5959,11 @@ class RunningStatusTests(unittest.TestCase):
                 self.assertNotIn('--follow', argv)
             elif tool == 'orbi':
                 config = str(self.h.deploy / 'orbi.toml')
-                self.assertIn(argv, (['--version'], ['doctor', '--config', config],
-                                     ['config', '--config', config, '--repo', REPO, '--json']), call)
+                allowed = [['--version'], ['doctor', '--config', config],
+                           ['config', '--config', config, '--repo', REPO, '--json']]
+                if issue is not None:
+                    allowed.append(['explain', str(issue), '--config', config, '--repo', REPO, '--json'])
+                self.assertIn(argv, allowed, call)
             elif tool == 'git':
                 if argv[2] == 'ls-files':
                     self.assertEqual(argv, ['-C', str(self.h.deploy), 'ls-files', '-v', '-z', '--full-name',
@@ -6020,6 +6023,242 @@ class RunningStatusTests(unittest.TestCase):
 
     def scheduler_trace(self):
         return [c['argv'] for c in self.h.calls() if c['tool'] in ('systemctl', 'journalctl', 'launchctl')]
+
+    def issue_fixture(self, *, running=False):
+        # v0.7.91 public-contracts.mdx, Explain document.
+        return {'version': 3, 'repo': REPO,
+                'issue': {'number': 47, 'title': f'private /home/operator {SECRET}\n\x1b[31m',
+                          'url': f'https://github.com/{REPO}/issues/47', 'state': 'open',
+                          'labels': ['ai-in-progress' if running else 'ai-ready']},
+                'claim': None if running else {'claimable': False, 'reasons': [{'code': 'blocked_by', 'issues': [12]}]},
+                'resume': {'state': 'running', 'reasons': [{'code': 'held_by_live_runner', 'slot': 3}],
+                           'keep': {'worktree': True, 'pr_url': None, 'path': '/private/worktree'}} if running else None,
+                'attempts': [
+                    {'by': 'runner-bot', 'run_id': '1234abcd', 'started_at': '2026-11-22T06:18:00Z',
+                     'ended': 'failed', 'reason_code': 'tests_failed', 'review_rounds': None,
+                     'pr_url': f'https://github.com/{REPO}/pull/21'},
+                    {'by': 'runner-bot', 'run_id': '5678cdef', 'started_at': '2026-11-23T06:18:00Z',
+                     'ended': None, 'reason_code': None, 'review_rounds': None, 'pr_url': None},
+                ] if running else []}
+
+    def issue_rules(self, config, document, **overrides):
+        self.config_observation(native_config_document(config), extra=[{
+            'tool': 'orbi', 'argv_contains': ['explain', '47', '--config', str(config), '--repo', REPO, '--json'],
+            'if_engine_entry': True, 'if_env': {'GH_PROMPT_DISABLED': '1', 'GH_HOST': 'github.com',
+                                                'GH_REPO': f'github.com/{REPO}'},
+            'stdout': json.dumps(document) + '\n', 'stderr': SECRET, **overrides}])
+
+    def issue_status(self, config, *, platform='linux', json_mode=True):
+        self.h.clear_calls()
+        before = snapshot(self.h.home), snapshot(self.h.repo)
+        code, receipt, err = self.h.run('status', platform=platform, config=config,
+                                        options=('--public', '--issue=47'), json_mode=json_mode)
+        self.assertEqual(code, 0, err)
+        self.assertNotIn(SECRET, str(receipt) + err)
+        self.assert_read_only(before[0], issue=47)
+        self.assertEqual(snapshot(self.h.repo), before[1])
+        return receipt
+
+    def test_issue_claim_resume_history(self):
+        config = self.config_fixture()
+        for running in (False, True):
+            with self.subTest(running=running):
+                fixture = self.issue_fixture(running=running)
+                self.issue_rules(config, fixture)
+                doc = self.issue_status(config)
+                self.assertEqual(doc['issue_explanation'], {'state': 'ok', 'version': 3, 'reason': None, 'data': {
+                    'repo': REPO, 'issue': {'number': 47}, 'claim': fixture['claim'],
+                    'resume': ({**fixture['resume'], 'keep': {'worktree': True, 'pr_url': None}} if running else None),
+                    'attempts': fixture['attempts']}})
+                self.assertEqual(doc['activity']['slots'][f'{self.prefix}@1.service']['issue']['number'], 42)
+                self.assertEqual(doc['queue']['next_ready']['issue']['number'], 43)
+                text = self.issue_status(config, json_mode=False)
+                self.assertTrue(text.startswith(f'Repository: {REPO}\nActive: #42 Issue 42'))
+                self.assertIn('Next ready: #43 Issue 43', text)
+                self.assertIn('Issue #47', text)
+                for prohibited in ('/home/operator', '/private/worktree', '\x1b'):
+                    self.assertNotIn(prohibited, text + json.dumps(doc['issue_explanation']))
+                if running:
+                    slot = text.index('held_by_live_runner: slot=3')
+                    prior = text.index('run=1234abcd started=2026-11-22T06:18:00Z ended=failed')
+                    opened = text.index('run=5678cdef started=2026-11-23T06:18:00Z ended=open')
+                    self.assertLess(slot, prior)
+                    self.assertLess(prior, opened)
+                    self.assertIn('reason=tests_failed', text)
+                    self.assertEqual(text.count(f'https://github.com/{REPO}/pull/21'), 1)
+                    self.assertNotIn('ended=merged', text)
+                else:
+                    self.assertIn('claim: not claimable', text)
+                    self.assertIn('blocked_by: #12', text)
+                    self.assertIn('Recorded attempts: none', text)
+
+        fixture = self.issue_fixture(running=True)
+        prior, opened = fixture['attempts']
+        prior.update(ended='merged', reason_code=None, review_rounds=2)
+        opened.update(pr_url=f'https://github.com/{REPO}/pull/99?token={SECRET}',
+                      by='/private/worker', run_id=f'ghp_{"A" * 36}', started_at='bad\nstart')
+        fixture['resume']['keep']['pr_url'] = 'https://github.com/another/repo/pull/17'
+        self.issue_rules(config, fixture)
+        data = self.issue_status(config)['issue_explanation']['data']
+        self.assertEqual(data['attempts'], [prior, dict.fromkeys(opened)])
+        self.assertIsNone(data['resume']['keep']['pr_url'])
+        text = self.issue_status(config, json_mode=False)
+        self.assertIn('review_rounds=2', text)
+        for prohibited in ('pull/99', 'pull/17', '/private/worker', 'ghp_', 'bad\\nstart'):
+            self.assertNotIn(prohibited, text + json.dumps(data))
+
+        fixture = self.issue_fixture()
+        fixture['claim']['reasons'] = [
+            {'code': 'not_queued', 'queue': 'ai-ready', 'needs_detail': 'ai-needs-detail'},
+            {'code': 'outside_active_milestone', 'milestone': None, 'active': f'Bearer {SECRET}'},
+            {'code': 'blocked_by', 'issues': [12, 34], 'private': '/private/path'},
+        ]
+        self.issue_rules(config, fixture)
+        self.assertEqual(self.issue_status(config)['issue_explanation']['data']['claim']['reasons'], [
+            {'code': 'not_queued', 'queue': 'ai-ready', 'needs_detail': 'ai-needs-detail'},
+            {'code': 'outside_active_milestone', 'milestone': None, 'active': '[redacted]'},
+            {'code': 'blocked_by', 'issues': [12, 34]},
+        ])
+        self.assertIn('blocked_by: #12, #34', self.issue_status(config, json_mode=False))
+
+    def test_issue_rejection_and_fallback(self):
+        for args in (('--issue', '0'), ('--issue=-1',), ('--issue', '+1'), ('--issue', '1.5'),
+                     ('--issue', '４７'), ('--issue', '9' * 100), ('--issue', '47', '--issue=47'),
+                     ('all', '--issue', '47'), ('--issue', '47', '--work')):
+            self.h.clear_calls()
+            with self.subTest(args=args):
+                code, doc, err = self.h.run('status', options=('--public', *args))
+                self.assertEqual(code, 2, (doc, err))
+                self.assertIn('--issue', doc['error']['message'])
+                self.assertIn('/orbi status --issue N', doc['error']['fix'])
+                self.assertFalse(doc['error']['mutated'])
+                self.assertEqual(self.h.calls(), [])
+
+        config = self.config_fixture()
+        claim, resume = self.issue_fixture(), self.issue_fixture(running=True)
+
+        def bad_claim(**reason):
+            return {'claimable': False, 'reasons': [reason]}
+
+        for problem, fixture in (
+                ('schema', {**claim, 'version': 4}),
+                ('identity', {**claim, 'issue': {'number': 48}}),
+                ('repo', {**claim, 'repo': 'another/repo'}),
+                ('reason', {**claim, 'claim': bad_claim(code=SECRET)}),
+                ('blocker', {**claim, 'claim': bad_claim(code='blocked_by', issues=['12'])}),
+                ('slot', {**resume, 'resume': {**resume['resume'], 'reasons': [{'code': 'held_by_live_runner', 'slot': True}]}}),
+                ('both', {**claim, 'resume': resume['resume']}),
+                ('bad_state', {**resume, 'resume': {**resume['resume'], 'reasons': []}}),
+                ('oversized', claim), ('read', claim), ('legacy', claim), ('absent', claim)):
+            with self.subTest(problem=problem):
+                if problem == 'legacy':
+                    self.manifest = self.manifest.replace('0.7.91', '0.7.90')
+                    (self.h.deploy / 'pyproject.toml').write_text(self.manifest)
+                elif problem == 'absent':
+                    config.unlink()
+                extra = {'stderr': 'x' * 1048576} if problem == 'oversized' else (
+                    {'stdout': '', 'exit': 1} if problem == 'read' else {})
+                self.issue_rules(config, fixture, **extra)
+                selected = config if config.exists() else None
+                view = self.issue_status(selected)['issue_explanation']
+                self.assertEqual(view['state'], {'legacy': 'unsupported', 'absent': 'unavailable',
+                                                 'read': 'unavailable'}.get(problem, 'invalid'))
+                self.assertIsNone(view['data'])
+                self.assertTrue(view['reason'])
+                if problem in ('schema', 'absent', 'legacy'):
+                    text = self.issue_status(selected, json_mode=False)
+                    self.assertIn('Issue detail unavailable', text)
+                    self.assertIn('Active:', text)
+                    self.assertIn('Next ready: #43', text)
+                    for guessed in ('Recorded attempts:', 'held_by_live_runner', 'claim:', 'resume:'):
+                        self.assertNotIn(guessed, text)
+                calls = [c for c in self.h.calls() if c['tool'] == 'orbi' and c['argv'][0] == 'explain']
+                self.assertEqual(len(calls), int(problem not in ('legacy', 'absent')))
+
+    def test_issue_probe_reuse(self):
+        config = self.config_fixture()
+        fixture = self.issue_fixture(running=True)
+        self.issue_rules(config, fixture)
+        for platform in ('linux', 'darwin'):
+            for json_mode in (True, False):
+                with self.subTest(platform=platform, json_mode=json_mode):
+                    receipt = self.issue_status(config, platform=platform, json_mode=json_mode)
+                    if json_mode:
+                        self.assertEqual(receipt['platform'], platform)
+                        self.assertEqual(receipt['issue_explanation']['data']['attempts'], fixture['attempts'])
+                        self.assertEqual(receipt['deployment']['native_coverage']['calls'],
+                                         ['source', '--version', 'config', 'explain'])
+                    else:
+                        self.assertIn('resume: running', receipt)
+                        self.assertIn('run=1234abcd', receipt)
+                        self.assertIn('run=5678cdef', receipt)
+                    native = [c for c in self.h.calls() if c.get('engine_entry')]
+                    self.assertEqual([c['argv'][0] for c in native], ['--version', 'config', 'explain'])
+                    self.assertEqual(native[-1]['engine_entry'], str(self.h.deploy / 'src/orbi/cli.py'))
+                    self.assertEqual(native[-1]['env']['GIT_OPTIONAL_LOCKS'], '0')
+                    self.assertEqual(sum(c['tool'] == 'git' and c['argv'][2] == 'ls-files'
+                                         for c in self.h.calls()), 1)
+        self.h.clear_calls()
+        before = snapshot(self.h.home), snapshot(self.h.repo)
+        code, doc, err = self.h.run('status', options=('--public',), config=config)
+        self.assertEqual(code, 0, err)
+        self.assertNotIn('issue_explanation', doc)
+        self.assert_config_trace(config, before)
+
+    def test_issue_deadline_reaps_explain_child(self):
+        config = self.config_fixture()
+        self.issue_rules(config, self.issue_fixture(), exec=[sys.executable, '-B', '-c',
+                         'import os, signal; os.write(2, b"explain-fixture-ready"); signal.pause()'])
+        before = snapshot(self.h.home), snapshot(self.h.repo)
+        clock, explain = [0.0], []
+        spawn, read = subprocess.Popen, os.read
+        selector_ready = helper.selectors.DefaultSelector.select
+
+        def track_child(argv, *args, **kwargs):
+            proc = spawn(argv, *args, **kwargs)
+            if kwargs.get('start_new_session'):
+                if 'explain' in argv:
+                    explain.append(proc)
+                elif 'config' in argv:
+                    clock[0] = 17.0  # normal config spent part of the shared budget
+            return proc
+
+        def advance_clock(fd, size):
+            chunk = read(fd, size)
+            if b'explain-fixture-ready' in chunk:
+                clock[0] = helper.PROBE_TIMEOUT
+            return chunk
+
+        def select_with_budget(selector, timeout):
+            if explain:
+                self.assertLessEqual(timeout, 3.0)
+            return selector_ready(selector, timeout)
+
+        out, err = io.StringIO(), io.StringIO()
+        try:
+            with mock.patch.object(helper.subprocess, 'Popen', side_effect=track_child), \
+                    mock.patch.object(helper.os, 'read', side_effect=advance_clock), \
+                    mock.patch.object(helper.selectors.DefaultSelector, 'select', select_with_budget):
+                code = helper.main(['--public', 'status', '--repo-dir', str(self.h.repo), '--config', str(config),
+                                    '--issue', '47', '--json'], env=self.h.env, platform='linux',
+                                   stdout=out, stderr=err, clock=lambda: clock[0])
+            self.assertEqual(code, 0, err.getvalue())
+            doc = json.loads(out.getvalue())
+            self.assertEqual(doc['queue']['next_ready']['issue']['number'], 43)
+            view = doc['issue_explanation']
+            self.assertEqual(view['state'], 'invalid')
+            self.assertIsNone(view['data'])
+            self.assertIn('deadline exceeded', view['reason'])
+            self.assertNotIn('explain-fixture-ready', out.getvalue() + err.getvalue())
+            self.assertEqual([child.returncode for child in explain], [-signal.SIGKILL])
+            self.assert_read_only(before[0], issue=47)
+            self.assertEqual(snapshot(self.h.repo), before[1])
+        finally:
+            for child in explain:
+                if child.returncode is None:
+                    with contextlib.suppress(ProcessLookupError):
+                        os.killpg(child.pid, signal.SIGKILL)
+                    child.wait(timeout=2)
 
     def test_effective_config_sources(self):
         config = self.config_fixture()
@@ -6291,6 +6530,8 @@ class RunningStatusTests(unittest.TestCase):
         with mock.patch.object(ctx, 'run', side_effect=AssertionError('unapproved subprocess')):
             self.assertEqual(helper.native_observation(ctx, target, repo, 'status')['state'], 'unsupported')
             self.assertEqual(helper.native_observation(ctx, target, repo, 'config', issue=1)['state'], 'invalid')
+            for issue in (None, True, 0, '-x'):
+                self.assertEqual(helper.native_observation(ctx, target, repo, 'explain', issue=issue)['state'], 'invalid')
             repo.full = '-option/kit'
             target.source_repos = (repo.full,)
             self.assertEqual(helper.native_observation(ctx, target, repo, 'config')['state'], 'invalid')
@@ -10063,7 +10304,8 @@ class FlagTableTests(unittest.TestCase):
     """ACTIONS[action]['applies'] decides which flags each action accepts."""
 
     FLAGS = {'--repo-dir': ['--repo-dir', 'X'], '--config': ['--config', 'X'], '--dry-run': ['--dry-run'],
-             '--verbose': ['--verbose'], '--work': ['--work'], '--apply': ['--apply'], '--stop': ['--stop'],
+             '--verbose': ['--verbose'], '--work': ['--work'], '--issue': ['--issue', '47'],
+             '--apply': ['--apply'], '--stop': ['--stop'],
              '--wait': ['--wait'], '--wait-minutes': ['--wait-minutes', '5'], '--resume-setup': ['--resume-setup'],
              '--harness': ['--harness', 'pi'], '--pi-providers': ['--pi-providers', 'p'],
              '--pi-provider': ['--pi-provider', 'p'], '--pi-model': ['--pi-model', 'm'],
@@ -10128,6 +10370,8 @@ class PublicArgumentTests(unittest.TestCase):
                 (['setup', '--prepare-only', '--dry-run'], 'setup'),
                 (['--dry-run', 'setup', '--prepare-only'], 'setup'),
                 (['status', 'all', '--work'], 'status'),
+                (['--issue', '47', 'status', '--repo-dir', '/x', '--config', '/y'], 'status'),
+                (['--issue=47'], 'status'),
                 (['update', 'all', '--dry-run'], 'update'),
                 (['set', 'kit', 'slots', '2'], 'set'),
                 (['start', '--config', 'setup'], 'start'))
@@ -10136,6 +10380,23 @@ class PublicArgumentTests(unittest.TestCase):
                 code, doc = self.run_public(*argv)
                 self.assertEqual(doc['action'], action, doc)
                 self.assertEqual(doc['error']['code'], 'unsupported_platform', doc)
+
+    def test_issue_option_refuses_unrelated_actions_and_missing_value(self):
+        for action in ('help', 'setup', 'start', 'stop', 'update', 'version', 'prune'):
+            with self.subTest(action=action):
+                code, doc = self.run_public('--issue', '47', action)
+                self.assertEqual(code, 2, doc)
+                self.assertIn('--issue', doc['error']['message'])
+                self.assertIn('/orbi status --issue N', doc['error']['fix'])
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as raised:
+            helper.main(['--public', 'status', '--issue'], env={}, platform='linux')
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn('argument --issue: expected one argument', err.getvalue())
+        code, doc = self.run_public('help')
+        self.assertEqual(code, 0, doc)
+        self.assertEqual(doc['options']['--issue']['applies_to'], ['status'])
+        self.assertTrue(any(e['command'] == '/orbi status --issue 47 --json' for e in doc['examples']))
 
     def test_public_resume_needs_prepare_only_and_runs_helper_setup_resume(self):
         selectors = ['--config', '/x/orbi.toml', '--pi-providers', 'p.json', '--pi-provider', 'p',
