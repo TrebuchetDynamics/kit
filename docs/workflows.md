@@ -114,8 +114,12 @@ other worktrees were not inspected. Offline traces alone cannot prove live deliv
 
 Use GitHub Issues/PRs and Kit's read-only `/orbi status` for current delivery
 status. Repository status reports effective settings and their provenance as well
-as the queue and activity. Upstream `orbi doctor` is diagnostic; don't substitute
-upstream `orbi status`, which can fetch refs. The table uses Pi spelling; Claude Code prefixes `/kit:` (for
+as the queue and activity. If you need to know why issue #47 was not claimed or
+what attempts were recorded, run [`/orbi status --issue 47`](../skills/orbi/references/lifecycle.md#one-issue-detail).
+Keep the repository summary if issue detail is unavailable; check the selected
+engine and read access rather than inferring from labels. Upstream `orbi doctor`
+is diagnostic; don't substitute upstream `orbi status`, which can fetch refs.
+The table uses Pi spelling; Claude Code prefixes `/kit:` (for
 example `/kit:plan-with-me`) and Codex prefixes `$kit:`. Existing host commands
 keep their handlers; existing owners win collisions.
 

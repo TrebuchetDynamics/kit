@@ -813,6 +813,32 @@ Inspect the named check or the bootstrap privately, then rerun read-only status 
 correcting the cause. See [protection diagnostics](../../../docs/github-native.md#read-protection-diagnostics-safely)
 for `merge_gate`.
 
+### One-issue detail
+
+Run `/orbi status --issue 47` from the checkout on Linux or macOS. Use
+`--repo-dir PATH` to select a checkout, `--config PATH` to select its existing
+config, and `--json` for structured evidence. Supply one positive issue number;
+repeats, malformed numbers, `status all`, `--work` and other actions are refused
+before probing. Active and Next ready still describe the repository.
+
+The same helper adds `issue_explanation` (`state`, `version`, `data`, `reason`).
+It reads `orbi explain N --config PATH --repo OWNER/REPO --json` once from the
+verified v0.7.91 deployment, reusing the verified engine and native budget.
+On success, v3 data holds the repository and issue number, a claim or resume
+decision with typed reasons, safe resume keep evidence and recorded attempts in
+oldest-first order. Missing or suppressed attempt facts are null. A null ending
+means no ending was recorded, not that a worker is running. A recorded merge
+is historical; a PR link by itself proves neither current ownership nor merge.
+Only a valid empty history means no attempts were recorded.
+
+An absent deployment, unreviewed engine, checkout mismatch, failed read, timeout
+or invalid document keeps ordinary status and reports detail unavailable
+(`data: null`). Verify the selected deployment with `/orbi version` and check
+GitHub read access as applicable. For a checkout mismatch, confirm that the config's
+`repo_dir` identifies the selected delivery checkout; upstream defaults it to the
+config's parent directory. Kit does not infer the decision from labels or
+repair anything automatically.
+
 ### Pending issues and read coverage
 
 `deployment.effective_config` reports dispatch label, active milestone, base branch
@@ -874,10 +900,9 @@ PR rows report observed state and head; `OPEN` is not successful delivery, and
 `MERGED` alone does not prove issue acceptance or live qualification.
 
 `deployment.native_coverage` reports attempted native calls (source path check,
-scoped version and config) and their separate limits: one shared 20-second
-monotonic budget and a
-1 MiB combined stdout/stderr capture limit per command, with the streams kept
-separate. Timeout or overflow stops the child process group; Kit does not retry
+scoped version, config and opt-in explain) and their limits: one shared 20-second
+monotonic budget and a 1 MiB combined stdout/stderr capture limit per command,
+with the streams kept separate. Timeout or overflow stops the child process group; Kit does not retry
 or persist results. Native GitHub pagination is internal and opaque: these bounds
 are not API page or request counts and do not consume Kit's page/detail budget.
 To extend the native allowlist, inspect the exact released command path and verify
