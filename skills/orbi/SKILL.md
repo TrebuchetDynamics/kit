@@ -138,6 +138,8 @@ Keep configured slots, enabled/active timers, running services and verified work
 issues as separate observations. Preserve unavailable counts, scan limits, health and
 last/next tick evidence. Unavailable counts are unknown, not zero.
 For Linux inventory interpretation, see [scheduler inventory](references/lifecycle.md#interpreting-linux-scheduler-inventory).
+Relay [doctor evidence](references/lifecycle.md#doctor-evidence) separately: name failed checks,
+name unverified checks even when `doctor.state=ok`, and preserve unavailable details.
 
 Relay `orphaned_claims`: `ai-in-progress` issues that no observed running slot
 holds, each with its next action. A `/orbi now` session claim also shows up here.

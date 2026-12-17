@@ -104,6 +104,8 @@ PROBE_TIMEOUT = 20
 HOST_WORK_LIMIT = 1000  # GitHub search result ceiling
 MUTATION_TIMEOUT = 600
 CHECK_TIMEOUT = 300
+DIAGNOSTIC_ENV = {'GIT_OPTIONAL_LOCKS': '0', 'GIT_TERMINAL_PROMPT': '0',
+                  'GH_PROMPT_DISABLED': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
 START_JOB_TYPES = frozenset({'start', 'restart', 'reload-or-start'})
 ACTIVE_STATES = frozenset({'active', 'activating', 'reloading'})
 DRAIN_STATES = frozenset({'active', 'activating', 'reloading', 'deactivating'})
@@ -1042,7 +1044,7 @@ def bootstrap_evidence(ctx, deployment):
         return 'incompatible', path
     if not path.exists():
         return 'missing', path
-    proc = ctx.run([str(path), '--version'], env=scoped_env(ctx, deployment),
+    proc = ctx.run([str(path), '--version'], env={**scoped_env(ctx, deployment), **DIAGNOSTIC_ENV},
                    allow_failure=True)
     return ('compatible' if proc.returncode == 0 else 'incompatible'), path
 
@@ -1540,6 +1542,8 @@ def orbi(ctx, deployment, *argv, timeout=CHECK_TIMEOUT, allow_failure=False, eng
     env = scoped_env(ctx, deployment)
     if engine_src is not None:
         env['PYTHONPATH'] = str(engine_src)
+    if argv[:1] == ('doctor',):
+        env.update(DIAGNOSTIC_ENV)
     return ctx.run([str(bootstrap), *argv], env=env,
                    timeout=timeout, allow_failure=allow_failure, cwd=ctx.cwd, umask=umask)
 
@@ -2026,18 +2030,39 @@ def queue_evidence(ctx, repo, target=None):
     result['next_ready'] = next_ready(result)
     return result
 
+# Orbi v0.7.91 public doctor verdict: fixed order, one occurrence per list.
+DOCTOR_FAILED_CHECKS = ('engine_source', 'deploy_home', 'transport', 'unit_drift',
+                        'unmanaged_units', 'source_pool', 'model_provider', 'cli_source',
+                        'merge_gate', 'timer')
+DOCTOR_VERDICT = re.compile(
+    r'doctor=(?:ok|attention failed=([a-z_,]+))(?: unknown=(merge_gate))?')
+
+
 def doctor_evidence(ctx, deployment):
+    unavailable = {'state': 'unavailable', 'verdict': 'unavailable'}
     try:
         state, _ = bootstrap_evidence(ctx, deployment)
         if state != 'compatible':
-            return {'state': 'unavailable', 'reason': f'bootstrap is {state}'}
+            return {**unavailable, 'reason': f'bootstrap is {state}'}
         proc = orbi(ctx, deployment, 'doctor', '--config', str(deployment.config_path),
                     timeout=120, allow_failure=True)
     except ControlError as exc:
-        return {'state': 'unavailable', 'reason': exc.code}
+        return {**unavailable, 'reason': exc.code}
     except (OSError, UnicodeError) as exc:
-        return {'state': 'unavailable', 'reason': type(exc).__name__}
-    return {'state': 'ok' if proc.returncode == 0 else 'failed'}
+        return {**unavailable, 'reason': type(exc).__name__}
+    evidence = {'state': 'ok' if proc.returncode == 0 else 'failed', 'verdict': 'unavailable'}
+    # Never infer details from check lines, journal text or stderr.
+    line = proc.stdout.removesuffix('\n').rpartition('\n')[2]
+    if not line.lstrip().startswith('doctor='):
+        return {**evidence, 'verdict': 'legacy'}
+    match = DOCTOR_VERDICT.fullmatch(line)
+    if not match or proc.returncode != (3 if match[1] else 0):
+        return evidence
+    failed = match[1].split(',') if match[1] else []
+    if failed != [name for name in DOCTOR_FAILED_CHECKS if name in failed]:
+        return evidence
+    return {**evidence, 'verdict': 'available', 'failed': failed,
+            'unknown': ['merge_gate'] if match[2] else []}
 
 
 def bounded_bytes(path, limit=65536):
@@ -2156,7 +2181,8 @@ def engine_summary(ctx, target, source, *, include_bootstrap=True):
     cli = {'state': 'unavailable', 'path': str(path), 'version': None,
            'provenance': 'bootstrap --version (not deployment release proof)'}
     try:
-        proc = ctx.run([str(path), '--version'], allow_failure=True)
+        proc = ctx.run([str(path), '--version'], env={**ctx.env, **DIAGNOSTIC_ENV},
+                       allow_failure=True)
         match = re.fullmatch(r'orbi (\d+\.\d+\.\d+[a-zA-Z0-9.+-]*)\s*', proc.stdout)
         if proc.returncode == 0 and match:
             cli.update(state='unverified', version=match[1])
@@ -4566,6 +4592,18 @@ def render(ctx, document, json_mode, *, verbose=False):
                       f"enabled={counts.get('enabled_timers', {}).get('value', 'unknown')} "
                       f"active={counts.get('active_timers', {}).get('value', 'unknown')} "
                       f"working={working if working is not None else 'unknown'}\n")
+        if doctor := document.get('doctor'):
+            verdict = doctor.get('verdict')
+            if verdict == 'available':
+                detail = [f"Doctor: {doctor['state']}"]
+                for key, label in (('failed', 'failed'), ('unknown', 'unverified')):
+                    if names := doctor[key]:
+                        detail.append(f'{label}: ' + ', '.join(names))
+                ctx.out.write('; '.join(detail) + '\n')
+            elif verdict == 'unavailable':
+                ctx.out.write(f"Doctor: {doctor['state']}; details unavailable\n")
+            # Keep the existing flattened health fields without repeating the details.
+            document = {**document, 'doctor': {key: doctor[key] for key in ('state', 'reason') if key in doctor}}
         if document.get('deployment', {}).get('last_lifecycle'):
             ctx.out.write(lifecycle_text(document['deployment']['last_lifecycle']) + '\n')
         for unit, slot in document.get('activity', {}).get('slots', {}).items():
