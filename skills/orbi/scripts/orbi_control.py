@@ -2712,16 +2712,11 @@ def current_run(ctx, target, repos, unit, *, manager='user', worker=None):
             return unknown
         pid, child = journal_worker(ctx, unit, manager, binding)
         if worker is not None:
-            # Capture before explain; do not use the lock as assignment proof on its own.
-            # The reviewed wrapper already verifies its drop-ins; an unrelated
-            # override can redirect an ordinary service away from the selected config.
-            try:
-                bound = (binding.get('NeedDaemonReload') == 'no' and (child or all(
-                    benign_vendor_dropin(Path(path)) for path in shlex.split(binding.get('DropInPaths', '')))))
-            except (OSError, ValueError):
-                bound = False
-            started = slot_process_start(pid) if bound else None
+            # Capture before explain, but never assign an issue from a lock alone.
+            started = slot_process_start(pid)
             slot = host_slot_issue(HOST_PROC / pid, pid, worker['repo_dir'], unique=True)
+            if slot is None or not native_worker_config(ctx, target, binding, child):
+                started = None
             worker.update(binding=binding, pid=pid, child=child, slot=slot, started=started)
 
         def journal_conflict():
@@ -2883,6 +2878,7 @@ def local_deployment_summary(ctx, target, *, metadata_only=False):
 def repository_status_evidence(ctx, repo, target, *, issue=None, known_indices=None):
     observation = native_observation(ctx, target, repo, 'config')
     observation['origin'] = 'native' if observation['state'] == 'ok' else None
+    # A timer can fire while GitHub answers; observe the scheduler afterwards.
     queue = queue_evidence(ctx, repo, target, observation=observation)
     # The reviewed config and explain contracts currently share the same engine gate.
     supported = observation['state'] != 'unsupported'
@@ -2893,13 +2889,16 @@ def repository_status_evidence(ctx, repo, target, *, issue=None, known_indices=N
     else:
         snapshot = None
         activity = activity_darwin(ctx, target)
-    views, decisions = {}, {}
+    views, decisions, issues_checked = {}, {}, []
     explain_limit = 3
 
     def observe(number):
         if number not in views:
+            prior_calls = len(ctx.native_calls)
             view = views[number] = explain_issue(ctx, target, repo, number)
-            decisions[number] = apply_explanation(ctx, repo, activity, workers or {}, number, view)
+            if 'explain' in ctx.native_calls[prior_calls:]:
+                issues_checked.append(number)
+            decisions[number] = apply_explanation(repo, activity, workers or {}, number, view)
         return views[number]
 
     # Prefer one live lock candidate (which can fill a missing journal), then a journal candidate.
@@ -2922,28 +2921,42 @@ def repository_status_evidence(ctx, repo, target, *, issue=None, known_indices=N
         observe(number)
         candidate = rank()
     queue['next_ready'] = candidate
+    # Recheck at the end of observation: a service can restart while explain
+    # examines a successor. A lost mapping does not erase the native hold.
+    for holder in activity.get('native_holders', ()):
+        if (unit := holder['unit']) is not None and not slot_binding_still_current(ctx, target, unit, workers[unit]):
+            reason = 'conflicting or changed service, process, or slot evidence'
+            activity['slots'][unit] = unknown_assignment(activity['slots'][unit], reason)
+            holder.update(unit=None, mapping_reason=reason)
     if snapshot is not None:
         activity['working'] = working_linux(snapshot, activity['slots'])
     # Keep native decisions distinct from the journal evidence used in ranking.
     # A failed explain or a resume preview does not remove the activity assignment.
     observations = dict(decisions)
-    for number, assignment in enrich_activity(activity, queue).items():
+    held = enrich_activity(activity, queue)
+    for number, assignment in held.items():
         observations.setdefault(number, {'state': 'held', 'source': assignment['source'],
                                          'reason': assignment['reason']})
+    conflicting = {worker.get(key) for worker in (workers or {}).values() if worker.get('journal_conflict')
+                   for key in ('lock_number', 'journal_number')}
+    for group, items in queue.get('pending', {}).items():
+        for item in items:
+            number = item['number']
+            if number in observations:
+                observations[number]['github_group'] = group
+            if group == 'actionable_blocker' and (number in held or number in conflicting
+                                                  or native_reports_ownership_gap(decisions.get(number, {}))):
+                item['next_action'] = 'Inspect current ownership read-only; do not release or requeue.'
     if observations:
-        for group, items in queue.get('pending', {}).items():
-            for item in items:
-                if item['number'] in observations:
-                    observations[item['number']]['github_group'] = group
         queue['observations'] = observations
     ready = {item['number'] for item in queue.get('pending', {}).get('ready', ())}
     covered = {number for number, decision in decisions.items() if decision['state'] != 'unknown'
                and number in views and views[number]['state'] == 'ok'}
     coverage = {'complete': supported and queue['coverage']['readiness_complete']
                             and (ready | set(local) | views.keys()) <= covered
-                            and not any(slot['state'] == 'active/issue unknown' for slot in activity['slots'].values())
+                            and activity['working']['state'] == 'ok'
                             and all(holder['unit'] is not None for holder in activity.get('native_holders', ())),
-                'limit': explain_limit, 'issues_checked': list(views)}
+                'limit': explain_limit, 'issues_checked': issues_checked}
     if not coverage['complete']:
         coverage['reason'] = ('deployment engine contract unsupported; using Kit ranking' if not supported else
                               'bounded native observations do not cover all active and GitHub-ready candidates')
@@ -2953,11 +2966,45 @@ def repository_status_evidence(ctx, repo, target, *, issue=None, known_indices=N
             queue, issue_detail, activity, snapshot)
 
 
-def slot_binding_still_current(ctx, unit, worker):
+def native_worker_config(ctx, target, binding, child):
+    """Verify the loaded command and the generated service's config binding."""
+    try:
+        if binding.get('NeedDaemonReload') != 'no':
+            return False
+        # journal_worker checks the effective command and drop-ins for the
+        # reviewed cap launcher. Check the ordinary bootstrap here.
+        if not child:
+            bootstrap = str(home_dir(ctx) / '.local/bin/orbi')
+            if (fleet_exec(binding) != ((bootstrap, bootstrap),)
+                    or not all(benign_vendor_dropin(Path(path))
+                               for path in shlex.split(binding.get('DropInPaths', '')))):
+                return False
+        settings = prune_settings(bounded_bytes(binding['FragmentPath']), '[Service]',
+                                  ('Environment', 'EnvironmentFile', 'PassEnvironment', 'UnsetEnvironment'))
+        config = str(target.config_path)
+        home = str(home_dir(ctx))
+        assignments = [token.partition('=')[2].replace('%h', home) for line in settings['Environment']
+                       for token in shlex.split(line) if token.startswith('ORBI_CONFIG=')]
+        if (assignments != [config] or '' in settings['Environment']
+                or any('ORBI_CONFIG' in line for key in ('PassEnvironment', 'UnsetEnvironment')
+                       for line in settings[key])):
+            return False
+        files = settings['EnvironmentFile']
+        if not files:
+            return True
+        tokens = shlex.split(files[0].replace('%h', home))
+        return (len(files) == 1 and tokens in ([str(target.env_path)], ['-' + str(target.env_path)])
+                and persisted_env(target).get('ORBI_CONFIG', config) == config)
+    except (ControlError, OSError, ValueError):
+        return False
+
+
+def slot_binding_still_current(ctx, target, unit, worker):
     binding, pid, child = (worker[key] for key in ('binding', 'pid', 'child'))
     try:
-        return (worker['started'] is not None and service_binding(ctx, unit) == binding
+        return (service_binding(ctx, unit) == binding
                 and journal_worker(ctx, unit, 'user', binding) == (pid, child)
+                and native_worker_config(ctx, target, binding, child)
                 and host_slot_issue(HOST_PROC / pid, pid, worker['repo_dir'], unique=True) == worker['slot']
                 and slot_process_start(pid) == worker['started'])
     except (ControlError, OSError, ValueError):
@@ -2969,7 +3016,7 @@ def unknown_assignment(slot, reason):
             'next_action': 'Inspect current service and slot evidence read-only. Do not release or requeue.'}
 
 
-def apply_explanation(ctx, repo, activity, workers, number, view):
+def apply_explanation(repo, activity, workers, number, view):
     source = 'native_explain'
     if view['state'] != 'ok':
         return {'state': 'unknown', 'source': source, 'reason': view['reason']}
@@ -2991,7 +3038,7 @@ def apply_explanation(ctx, repo, activity, workers, number, view):
                 name, worker = next(iter(relevant.items()))
                 if (not worker.get('journal_conflict') and worker.get('journal_number') in (None, number)
                         and worker.get('lock_number') == number and worker['slot'].index == index
-                        and slot_binding_still_current(ctx, name, worker)):
+                        and worker['started'] is not None):
                     unit = name
             for name in relevant.keys() - {unit}:
                 activity['slots'][name] = unknown_assignment(activity['slots'][name], mapping_reason)
@@ -3021,8 +3068,14 @@ def apply_explanation(ctx, repo, activity, workers, number, view):
                 'reason': f"native resume state {resume['state']} (not a fresh claim)", 'reasons': reasons}
     if not claim['claimable']:
         return {'state': 'refused', 'source': source, 'reason': reasons[0]['code'], 'reasons': reasons}
-    if any(worker.get('lock_number') == number for worker in workers.values()):
-        return {'state': 'unknown', 'source': source, 'reason': 'fresh claim conflicts with an observed slot lock'}
+    conflict = 'fresh claim conflicts with an observed current journal or slot identity'
+    conflicts = [unit for unit, worker in workers.items()
+                 if number in (worker.get('journal_number'), worker.get('lock_number'))]
+    if conflicts:
+        for unit in conflicts:
+            activity['slots'][unit] = unknown_assignment(activity['slots'][unit], conflict)
+            workers[unit]['journal_conflict'] = True
+        return {'state': 'unknown', 'source': source, 'reason': conflict}
     return {'state': 'claimable', 'source': source, 'reason': 'fresh claimable'}
 
 
@@ -3082,6 +3135,13 @@ def host_load_evidence():
     return {'state': 'high' if load > cpus else 'ok', 'load_1m': load, 'cpus': cpus}
 
 
+def native_reports_ownership_gap(decision):
+    # A wait on another slot does not identify its holder. It could be a
+    # live lock with unreadable identity rather than a free issue.
+    return any(reason['code'] in {'other_executor_live', 'waiting_for_idle_runner'}
+               for reason in decision.get('reasons', ()))
+
+
 def orphaned_claims_evidence(activity, queue, *, native=False):
     claimed = [item for items in (queue.get('pending') or {}).values() for item in items
                if 'ai-in-progress' in item.get('labels', [])]
@@ -3099,8 +3159,10 @@ def orphaned_claims_evidence(activity, queue, *, native=False):
         if number in held:
             continue
         decision = queue.get('observations', {}).get(number, {})
-        orphan = complete and (not native or (decision.get('state') in {'refused', 'claimable', 'resume'}
-                     and not any(reason['code'] == 'other_executor_live' for reason in decision.get('reasons', ()))))
+        # Native only returns a fresh-claim decision when the issue no longer
+        # looks in delivery. That conflicts with the listed ai-in-progress.
+        orphan = complete and (not native or (decision.get('state') == 'resume'
+                                               and not native_reports_ownership_gap(decision)))
         rows.append({'number': number, 'url': item['url'], 'orphan': 'orphaned' if orphan else 'unknown',
                      'next_action': (f'Inspect the claim comment: a /orbi now session may hold it. To return it, '
                                      f'run orbi_now.py release {number} or use /unblock. Status changes no labels.'
@@ -7286,7 +7348,7 @@ class HostSlot:
     index: int
     owner: str
     identity: str
-    inode: tuple[int, int]
+    inode: tuple[int, int] | None
 
 
 def slot_process_start(pid):
@@ -7312,22 +7374,33 @@ def host_slot_issue(main, pid, repo_dir, *, unique=False):
                 return None  # a truncated descriptor scan cannot establish uniqueness
             try:
                 path = fd.readlink()
-                match = re.fullmatch(r'slot-([1-9][0-9]{0,19})', path.name)
-                if path.parent != repo_dir / '.orbi/slots' or not match:
-                    continue
+            except OSError:
+                continue  # descriptors can close during inspection
+            match = re.fullmatch(r'slot-([1-9][0-9]{0,19})', path.name)
+            if path.parent != repo_dir / '.orbi/slots' or not match:
+                continue
+            try:
+                info = fd.stat() if unique else None
                 lock = bounded_text(main / 'fdinfo' / fd.name, 4096)
-                if not re.search(rf'^lock:\s+[0-9]+: FLOCK\s+ADVISORY\s+WRITE\s+{pid}\s', lock, re.M):
+                pattern = rf'^lock:\s+[0-9]+: FLOCK\s+ADVISORY\s+WRITE\s+{pid}\s+'
+                if unique:
+                    # Compare the inode number; fdinfo's superblock device is
+                    # not necessarily the file's st_dev (e.g. Btrfs subvolumes).
+                    pattern += rf'[0-9a-f]+:[0-9a-f]+:{info.st_ino}\s'
+                if not re.search(pattern, lock, re.M):
                     continue
                 owner, _, identity = bounded_text(fd, 1024).partition('\n')
+                if unique and (owner != pid or found is not None or not os.path.samestat(info, fd.stat())
+                               or not os.path.samestat(info, path.stat())):
+                    return None
                 if owner == pid:
-                    info = fd.stat()
-                    if unique and (found is not None or not os.path.samestat(info, path.stat())):
-                        return None
-                    found = HostSlot(fd.name, int(match[1]), owner, identity.strip(), (info.st_dev, info.st_ino))
+                    inode = (info.st_dev, info.st_ino) if unique else None
+                    found = HostSlot(fd.name, int(match[1]), owner, identity.strip(), inode)
                     if not unique:
                         return found
             except (OSError, ValueError):
-                continue  # descriptors can close or become unreadable during inspection
+                if unique:
+                    return None
     except OSError:
         return None
     return found

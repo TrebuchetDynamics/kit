@@ -788,9 +788,10 @@ For Linux attribution, bind the owned service's current InvocationID and PID to
 its selected deployment. Verify either a current journal `run_start` or a scoped
 native `held_by_live_runner` from a nonclaimable claim or running resume. The
 native proof must match a PID-owned locked descriptor with the same repository,
-issue and slot index from the filename. Recheck the service binding, live process
-start time and the same descriptor, lock owner, file, identity and slot after
-explain. The scheduler unit index is not the native capacity slot index. With the
+issue and slot index from the filename. Check the loaded worker command and
+reject config overrides. Recheck the service binding, live process start time
+and the same descriptor, lock owner, file, identity and slot after explain, before
+reporting the mapping. The scheduler unit index is not the native capacity slot index. With the
 reviewed `orbi-cap` override, verify the launcher and its sole direct Orbi child;
 use that child's PID for lock and journal evidence. The `shared_worker_limit`
 spans that user's capped deployments.
@@ -800,8 +801,9 @@ PID reuse, ambiguous children and missing identity leave the worker attribution
 **active/issue unknown**. An explain response may still report a holder without a
 verified service mapping, including on macOS: launchd logs cannot bind a current
 run. Such issues are not orphaned; incomplete or conflicting evidence does not
-justify release. Neither an idle-runner wait nor a historical PR proves an
-assignment. Titles come from the bounded queue read after identity is established.
+justify release. An idle-runner wait does not identify the lock holder and
+cannot establish that a claim is orphaned. Neither that wait nor a historical PR
+proves an assignment. Titles come from the bounded queue read after identity is established.
 
 ### Doctor evidence
 
@@ -915,9 +917,10 @@ PR rows report observed state and head; `OPEN` is not successful delivery, and
 `deployment.native_coverage` reports native subprocess calls (source path check,
 scoped version, config and explain) and limits: one shared 20-second monotonic
 budget and a 1 MiB combined stdout/stderr limit per command, with separate streams.
-`native_coverage.explain` reports incomplete coverage and the issue checks: at most
-three distinct issues per repository status, with `--issue` checked first, then
-one current lock/journal candidate, then leading fresh candidates in Kit order.
+`native_coverage.explain` reports gaps and the issues for which Kit started an
+explain command: at most three distinct issues per repository status, with
+`--issue` checked first, then one current lock/journal candidate, then leading
+fresh candidates in Kit order.
 Kit stops at unresolved precedence and retains independent journal evidence even
 when a native read fails or is omitted. Timeout or overflow stops the child
 process group; Kit does not retry or persist results. Native pagination is opaque

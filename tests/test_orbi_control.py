@@ -5939,7 +5939,8 @@ class RunningStatusTests(unittest.TestCase):
         unit = f'{self.prefix}@{index}.service'
         properties = (f'ActiveState=active\nMainPID={pid}\nInvocationID={invocation}\n'
                       f'WorkingDirectory={self.h.deploy}\n'
-                      f'FragmentPath={self.h.unit_dir}/{self.prefix}@.service\nNeedDaemonReload=no\n')
+                      f'FragmentPath={self.h.unit_dir}/{self.prefix}@.service\nNeedDaemonReload=no\n'
+                      f'ExecStart={{ path={self.h.bootstrap} ; argv[]={self.h.bootstrap} ; ignore_errors=no ; }}\n')
         # Verbatim run_start field grammar from orbi-build/orbi 080590b3
         # src/orbi/pi_activity.py:format_run_scene (private fields must not leak).
         scene = (f'INFO [{run_id}] run_start run={run_id} issue={REPO}#{number} '
@@ -6079,7 +6080,7 @@ class RunningStatusTests(unittest.TestCase):
         self.assertEqual(snapshot(self.h.repo), before[1])
         return receipt
 
-    def native_worker(self, *, slot=7, number=41, owner='402'):
+    def native_worker(self, *, slot=7, number=41, owner='402', parent='1'):
         proc = self.h.root / 'proc'
         main = proc / '402'
         file = self.h.repo / f'.orbi/slots/slot-{slot}'
@@ -6089,8 +6090,10 @@ class RunningStatusTests(unittest.TestCase):
             (main / name).mkdir(parents=True, exist_ok=True)
         (main / 'fd/9').unlink(missing_ok=True)
         (main / 'fd/9').symlink_to(file)
-        (main / 'fdinfo/9').write_text('lock:\t1: FLOCK ADVISORY WRITE 402 00:00:123 0 EOF\n')
-        (main / 'stat').write_text('402 (orbi) S 1 ' + '0 ' * 17 + '12345')
+        info = file.stat()
+        (main / 'fdinfo/9').write_text(f'lock:\t1: FLOCK  ADVISORY  WRITE 402 '
+                                      f'{os.major(info.st_dev):02x}:{os.minor(info.st_dev):02x}:{info.st_ino} 0 EOF\n')
+        (main / 'stat').write_text(f'402 (orbi) S {parent} ' + '0 ' * 17 + '12345')
         return proc
 
     def native_status(self, config, proc, *, issue=None, explains=(), json_mode=True, platform='linux'):
@@ -6127,6 +6130,9 @@ class RunningStatusTests(unittest.TestCase):
         self.assertEqual(doc['queue']['ready'], ['#41 Issue 41', '#42 Issue 42', '#43 Issue 43'])
         self.assertEqual(doc['queue']['next_ready']['issue']['number'], 43)
         self.assertEqual(doc['queue']['observations']['42']['reasons'], [{'code': 'blocked_by', 'issues': [12]}])
+        queue_trace = [call['argv'][:2] for call in self.h.calls()
+                       if call['argv'][:2] == ['api', 'graphql'] or call['argv'][:1] == ['explain']]
+        self.assertEqual(queue_trace, [['api', 'graphql'], ['explain', '41'], ['explain', '42'], ['explain', '43']])
         text = self.native_status(config, proc, explains=(41, 42, 43), json_mode=False)
         self.assertIn('Active: #41 Issue 41', text)
         self.assertIn('unit 2, native slot 7', text)
@@ -6161,14 +6167,110 @@ class RunningStatusTests(unittest.TestCase):
             self.assertIn('worker mapping unknown', text)
             self.assertNotIn('release 41', text)
 
+    def test_native_holder_requires_the_worker_config(self):
+        config = self.config_fixture()
+        proc = self.native_worker()
+        issue = PendingStatusTests.issue
+        # A generated unit's EnvironmentFile can override ORBI_CONFIG even
+        # though the fragment and the lock both point at the expected checkout.
+        env_file = self.h.deploy / '.orbi/env'
+        env_file.write_text(env_file.read_text() + '\nORBI_CONFIG=/another/deployment/orbi.toml\n')
+        binding = self.binding(2, 41, '1234abcd')[0]
+        self.rules(*native_config_rules(config, native_config_document(config)),
+                   native_decision(config, 41, reasons=[{'code': 'held_by_live_runner', 'slot': 7}]),
+                   binding, services={2: 'active'}, nodes=[issue(41, ['ai-ready'])])
+        fragment = self.h.unit_dir / f'{self.prefix}@.service'
+        with fragment.open('a') as service:
+            service.write(f'EnvironmentFile=-{env_file}\n')
+        doc = self.native_status(config, proc, explains=(41,))
+        self.assertEqual(doc['activity']['slots'][f'{self.prefix}@2.service']['state'], 'active/issue unknown')
+        self.assertIsNone(doc['activity']['native_holders'][0]['unit'])
+
+    def test_native_holder_with_unique_cap_child(self):
+        if not sys.platform.startswith('linux'):
+            self.skipTest('the reviewed cap launcher uses Linux file descriptors')
+        config = self.config_fixture()
+        proc = self.native_worker(parent='401')
+        wrapper = self.h.home / '.local/libexec/orbi-cap'
+        wrapper.parent.mkdir(parents=True, exist_ok=True)
+        wrapper.write_bytes((ROOT / 'tests/fixtures/orbi-cap').read_bytes())
+        wrapper.chmod(0o700)
+        (proc / '402/cmdline').write_bytes(f'/bin/python\0{self.h.bootstrap}\0'.encode())
+        children = proc / '401/task/401/children'
+        children.parent.mkdir(parents=True)
+        fragment = self.h.unit_dir / f'{self.prefix}@.service'
+        dropin = fragment.with_suffix('.service.d') / '90-local-load-limit.conf'
+        dropin.parent.mkdir()
+        dropin.write_bytes(helper.FLEET_CAP_DROPIN)
+        dropin.chmod(0o600)
+        binding = self.binding(2, 41, '1234abcd', pid=401)[0]
+        binding['stdout'] = binding['stdout'].split('ExecStart=')[0] + (
+            f'Type=simple\nDropInPaths={dropin}\n'
+            f'ExecStart={{ path={wrapper} ; argv[]={wrapper} {self.h.bootstrap} ; ignore_errors=no ; }}\n')
+        self.rules(*native_config_rules(config, native_config_document(config)),
+                   native_decision(config, 41, reasons=[{'code': 'held_by_live_runner', 'slot': 7}]),
+                   binding, services={2: 'active'}, nodes=[PendingStatusTests.issue(41, ['ai-ready'])])
+        with fragment.open('a') as service:
+            service.write('ExecStart=%h/.local/bin/orbi\n')
+        children.write_text('402')
+        doc = self.native_status(config, proc, explains=(41,))
+        unit = f'{self.prefix}@2.service'
+        slot = doc['activity']['slots'][unit]
+        self.assertEqual((slot['issue']['number'], slot['native_slot'], slot['shared_worker_limit']), (41, 7, 16))
+        children.write_text('402 403')
+        doc = self.native_status(config, proc, explains=(41,))
+        self.assertEqual(doc['activity']['slots'][unit]['state'], 'active/issue unknown')
+        self.assertIsNone(doc['activity']['native_holders'][0]['unit'])
+
+    def test_native_claim_conflicts_with_current_journal(self):
+        config = self.config_fixture()
+        issue = PendingStatusTests.issue
+        self.rules(*native_config_rules(config, native_config_document(config)), native_decision(config, 41),
+                   *self.binding(2, 41, '1234abcd'), services={2: 'active'},
+                   nodes=[issue(41, ['ai-ready']), issue(42, ['ai-ready'])])
+        doc = self.native_status(config, self.h.root / 'proc', explains=(41,))
+        self.assertEqual(doc['activity']['slots'][f'{self.prefix}@2.service']['state'], 'active/issue unknown')
+        self.assertEqual(doc['queue']['next_ready']['blocked_at'], 41)
+        self.assertEqual(doc['queue']['next_ready']['state'], 'unknown')
+        self.assertIn('conflict', doc['queue']['observations']['41']['reason'])
+
+    def test_native_wait_or_hold_cannot_authorize_release(self):
+        config = self.config_fixture()
+        issue = PendingStatusTests.issue
+        common = [*native_config_rules(config, native_config_document(config)),
+                  {'tool': 'gh', 'argv_contains': ['issues/41/comments'], 'stdout': '[]'}]
+        for decision, expected in (
+                (native_decision(config, 41, resume='waiting',
+                                 reasons=[{'code': 'waiting_for_idle_runner', 'slot': 7}]), 'unknown'),
+                (native_decision(config, 41), 'unknown'),
+                (native_decision(config, 41, resume='not_resumable',
+                                 reasons=[{'code': 'no_local_run_state'}]), 'orphaned')):
+            with self.subTest(expected=expected, decision=decision['stdout']):
+                self.rules(*common, decision, nodes=[issue(41, ['ai-in-progress'])])
+                doc = self.native_status(config, self.h.root / 'proc', issue=41, explains=(41,))
+                row, = doc['orphaned_claims']['issues']
+                self.assertEqual(row['orphan'], expected)
+                self.assertEqual('release 41' in row['next_action'], expected == 'orphaned')
+
+        self.rules(*common, native_decision(config, 41, resume='running',
+                   reasons=[{'code': 'held_by_live_runner', 'slot': 7}]),
+                   nodes=[issue(41, ['ai-in-progress', 'ai-blocked'])])
+        doc = self.native_status(config, self.h.root / 'proc', issue=41, explains=(41,))
+        self.assertEqual(doc['orphaned_claims']['issues'], [])
+        row, = doc['queue']['pending']['actionable_blocker']
+        self.assertNotIn('/unblock', row['next_action'])
+
     def test_holder_conflicts_and_coverage(self):
         config = self.config_fixture()
         issue = PendingStatusTests.issue
-        for kind in ('slot', 'identity', 'missing_owner', 'invocation', 'pid_reuse', 'changed_lock',
-                     'unreadable', 'resume', 'exhausted', 'empty'):
+        for kind in ('slot', 'identity', 'missing_owner', 'invocation', 'late_invocation', 'pid_reuse',
+                     'changed_lock', 'wrong_inode', 'unreadable', 'resume', 'exhausted', 'empty'):
             with self.subTest(kind=kind):
                 proc = self.native_worker(slot=6 if kind == 'slot' else 7, number=40 if kind == 'identity' else 41,
                                           owner='999' if kind == 'missing_owner' else '402')
+                if kind == 'wrong_inode':
+                    fdinfo = proc / '402/fdinfo/9'
+                    fdinfo.write_text(fdinfo.read_text().rsplit(':', 1)[0] + ':0 0 EOF\n')
                 native = [*native_config_rules(config, native_config_document(config)),
                           native_decision(config, 40, reasons=[{'code': 'closed'}]),
                           native_decision(config, 41, reasons=[{'code': 'held_by_live_runner', 'slot': 7}])]
@@ -6181,13 +6283,14 @@ class RunningStatusTests(unittest.TestCase):
                 bindings = self.binding(2, 41, '1234abcd') if kind == 'identity' else self.binding(2, 41, '1234abcd')[:1]
                 nodes = [issue(41, ['ai-in-progress'])]
                 nodes += [issue(n, ['ai-ready']) for n in range(42, 45)][:
-                    {'unreadable': 2, 'resume': 2, 'exhausted': 3}.get(kind, 0)]
+                    {'unreadable': 2, 'resume': 2, 'exhausted': 3, 'late_invocation': 1}.get(kind, 0)]
                 self.rules(*native, *bindings, services={2: 'active'}, nodes=nodes)
                 binding, read = helper.service_binding, helper.bounded_text
 
                 def changed(ctx, name, *args):
                     values = binding(ctx, name, *args)
-                    if kind == 'invocation' and name == unit and 'explain' in ctx.native_calls:
+                    minimum = {'invocation': 1, 'late_invocation': 2}.get(kind)
+                    if minimum and name == unit and ctx.native_calls.count('explain') >= minimum:
                         values['InvocationID'] = 'a' * 32
                     return values
 
@@ -6203,10 +6306,11 @@ class RunningStatusTests(unittest.TestCase):
 
                 with mock.patch.object(helper, 'service_binding', side_effect=changed), \
                         mock.patch.object(helper, 'bounded_text', side_effect=reused):
-                    probed = {'identity': (41, 40), 'unreadable': (41, 42),
+                    probed = {'identity': (41, 40), 'unreadable': (41, 42), 'late_invocation': (41, 42),
                               'resume': (41, 42, 43), 'exhausted': (41, 42, 43)}.get(kind, (41,))
                     doc = self.native_status(config, proc, issue=41, explains=probed)
-                if kind in ('slot', 'identity', 'missing_owner', 'invocation', 'pid_reuse', 'changed_lock'):
+                if kind in ('slot', 'identity', 'missing_owner', 'invocation', 'late_invocation',
+                            'pid_reuse', 'changed_lock', 'wrong_inode'):
                     self.assertEqual(doc['activity']['slots'][unit]['state'], 'active/issue unknown')
                     self.assertIsNone(doc['activity']['native_holders'][0]['unit'])
                     self.assertNotIn('release 41', str(doc['orphaned_claims']))
@@ -6453,6 +6557,7 @@ class RunningStatusTests(unittest.TestCase):
             self.assertIn('deadline exceeded', doc['queue']['next_ready']['reason'])
             self.assertEqual(doc['activity']['slots'][f'{self.prefix}@1.service']['issue']['number'], 42)
             self.assertEqual(doc['deployment']['native_coverage']['calls'], ['source', '--version', 'config', 'explain'])
+            self.assertEqual(doc['deployment']['native_coverage']['explain']['issues_checked'], [47])
             view = doc['issue_explanation']
             self.assertEqual(view['state'], 'invalid')
             self.assertIsNone(view['data'])
@@ -6497,7 +6602,9 @@ class RunningStatusTests(unittest.TestCase):
                     self.assertEqual(doc['deployment']['native_coverage'], {
                         'calls': ['source', '--version', 'config', *(['explain'] * len(checks))],
                         'timeout_seconds': 20, 'capture_limit_bytes': 1048576,
-                        'explain': {'complete': True, 'limit': 3, 'issues_checked': checks}})
+                        'explain': {'complete': platform == 'linux', 'limit': 3, 'issues_checked': checks,
+                                    **({} if platform == 'linux' else {'reason':
+                                        'bounded native observations do not cover all active and GitHub-ready candidates'})}})
                     self.assertEqual(doc['queue']['next_ready']['issue']['number'], 43)
                     self.assertEqual(doc['queue']['pending']['outside_milestone'][0]['number'], 44)
                     self.assertEqual(err, '')
