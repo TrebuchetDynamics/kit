@@ -220,7 +220,6 @@ must not be assumed to control task-worktree placement.
 
 ```sh
 orbi check --config /path/to/orbi.toml
-orbi status --config /path/to/orbi.toml
 orbi doctor --config /path/to/orbi.toml
 ```
 
@@ -247,8 +246,12 @@ deployment is unconfigured; unverifiable metadata is unknown, never the global C
 Bare invocation reads status; `--repo-dir` selects the
 canonical repository and `--config` selects its existing native configuration.
 Repository status leads with verified **Active** assignments and the **Next ready**
-fresh issue candidate. Resumed work can take precedence. See
-[queue ordering and coverage](../skills/orbi/references/lifecycle.md#pending-issues-and-read-coverage).
+fresh issue candidate. Resumed work can take precedence. It also reports the
+dispatch label, active milestone, base branch and capacity with their sources from
+the selected engine's reviewed config contract or the validated Kit fallback.
+Policy conflicts or failed policy reads leave readiness unknown. Use Kit's status
+rather than upstream `orbi status`, which can fetch refs even for diagnostics.
+See [queue ordering and coverage](../skills/orbi/references/lifecycle.md#pending-issues-and-read-coverage).
 Explicit `/orbi start`, plain `/orbi update`, and `install.sh` with Orbi selected
 authorize activation. Verify unit and file ownership, the release pin and a passing
 `orbi check`. Neither a cutover record nor separate human approval is required.
@@ -409,7 +412,7 @@ the user's Pi catalog and auth file are not modified.
 - **Inference through the configured path.** One real model response is required
   through the same provider/model and per-run agent directory a delivery uses.
   With an explicit Orbi selection, run one bounded test issue and inspect
-  `orbi status --follow` plus the run journal's `provider_config_loaded` line. A
+  Kit's `/orbi status` plus the run journal's `provider_config_loaded` line. A
   bare `pi --print` is not proof of that path: it uses Pi's own agent directory
   and never reads `pi_providers`. A successful call proves the provider, model and
   credential path work; it does not qualify issue-to-merge delivery.
@@ -582,12 +585,12 @@ The upstream CLI remains available for diagnostics:
 
 ```sh
 orbi check  --config /path/to/orbi.toml   # configuration and provider checks
-orbi status --config /path/to/orbi.toml   # current delivery state
 orbi doctor --config /path/to/orbi.toml   # read-only diagnostics
 ```
 
-Upstream `orbi setup` and `orbi install-units` can activate timers. Prefer the
-Kit lifecycle skill with `setup --prepare-only` for non-activating preparation.
+For delivery state use Kit's `/orbi status`; upstream `orbi status` can fetch
+refs. Upstream `orbi setup` and `orbi install-units` can activate timers. Prefer
+Kit's `setup --prepare-only` for non-activating preparation.
 Deployments use a separate checkout. Installing the CLI alone does not start
 workers or qualify delivery.
 

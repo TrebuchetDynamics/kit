@@ -5,9 +5,9 @@
 [--config PATH] [--dry-run] [--wait] [--wait-minutes MINUTES] [--apply] [--json] [--verbose] [--work]`
 `python3 -B orbi_control.py set DEPLOYMENT {slots N | model PROVIDER/MODEL [THINKING]} [--json]`
 
-- `status` (the default) is read-only: local reads, read-only `orbi doctor`
-  and explicit `gh`/`systemctl` reads. It never fetches, installs, locks or
-  creates a receipt.
+- `status` (the default) is read-only: local reads, reviewed `orbi config`,
+  `orbi doctor` and explicit `gh`/`systemctl` reads. It never fetches, installs,
+  locks or creates a receipt.
 - `version` reads one deployment identity and engine release/revision without bootstrap, scheduler or network probes.
 - `status all` inventories accessible local managers/configs without repo binding,
   provider/env/session reads or scheduler actions; partial coverage is explicit.
@@ -55,8 +55,10 @@ import json
 import os
 import plistlib
 import re
+import selectors
 import shutil
 import shlex
+import signal
 import subprocess
 import sys
 import stat
@@ -101,6 +103,14 @@ SUBSCRIPTION_PROVIDERS = {
 MAX_INSTANCES = 5
 NODE_FLOOR = (22, 19)
 PROBE_TIMEOUT = 20
+NATIVE_CAPTURE_LIMIT = 1024 * 1024
+# A version string alone doesn't certify that a fork has the reviewed behavior.
+# Review the exact release's command path and schema before adding it here.
+NATIVE_CONTRACTS = {'config': {('0.7.91', '554369e13a96a7f80d655fea4afbcdf8d6eacc22'): 1}}
+# The released console entry point is orbi.cli:main. Invoke it from the verified
+# source with site and ambient imports disabled, not through the shared script.
+NATIVE_ENTRY = ('import sys; sys.path.insert(0, sys.argv.pop(1)); '
+                'from orbi.cli import main; raise SystemExit(main())')
 HOST_WORK_LIMIT = 1000  # GitHub search result ceiling
 MUTATION_TIMEOUT = 600
 CHECK_TIMEOUT = 300
@@ -166,7 +176,8 @@ class Deployment:
 
 
 class Context:
-    def __init__(self, *, env=None, platform=None, cwd=None, stdout=None, stderr=None, noninteractive=False):
+    def __init__(self, *, env=None, platform=None, cwd=None, stdout=None, stderr=None,
+                 noninteractive=False, clock=None):
         self.env = dict(os.environ if env is None else env)
         self.platform = normalize_platform(platform or sys.platform)
         self.cwd = Path(cwd or os.getcwd())
@@ -174,24 +185,33 @@ class Context:
         self.err = stderr if stderr is not None else sys.stderr
         self.noninteractive = noninteractive
         self.lifecycle_home = None
+        self.clock = time.monotonic if clock is None else clock
+        self.native_deadline = None
+        self.native_calls = []
+        self.status_metadata = {}
 
     def which(self, name):
         return shutil.which(name, path=self.env.get('PATH'))
 
     def run(self, argv, *, env=None, timeout=PROBE_TIMEOUT, allow_failure=False,
-            cwd=None, umask=-1):
+            cwd=None, umask=-1, native=None):
         child = dict(self.env if env is None else env)
         child.setdefault('PYTHONDONTWRITEBYTECODE', '1')
         stdin = {}
-        if self.noninteractive:
+        if self.noninteractive or native:
             child.update(GIT_TERMINAL_PROMPT='0', GIT_OPTIONAL_LOCKS='0',
                          GIT_ASKPASS='/bin/false', SSH_ASKPASS_REQUIRE='never')
             stdin['stdin'] = subprocess.DEVNULL
+        if native:
+            child.update(DIAGNOSTIC_ENV, GH_NO_UPDATE_NOTIFIER='1', GH_NO_EXTENSION_UPDATE_NOTIFIER='1')
         command = [str(part) for part in argv]
         try:
-            proc = subprocess.run(command, env=child, capture_output=True,
-                                  text=True, timeout=timeout,
-                                  cwd=str(cwd) if cwd else None, umask=umask, **stdin)
+            if native:
+                proc = self.run_native(command, child, cwd, native)
+            else:
+                proc = subprocess.run(command, env=child, capture_output=True,
+                                      text=True, timeout=timeout,
+                                      cwd=str(cwd) if cwd else None, umask=umask, **stdin)
         except FileNotFoundError as exc:
             raise ControlError(
                 'prerequisite_missing',
@@ -210,6 +230,51 @@ class Context:
                 f"'{Path(command[0]).name} {action}' failed with exit {proc.returncode}".strip(),
                 fix='inspect the command output manually')
         return proc
+
+    def run_native(self, command, env, cwd, label):
+        if self.native_deadline is None:
+            self.native_deadline = self.clock() + PROBE_TIMEOUT
+
+        def remaining():
+            left = self.native_deadline - self.clock()
+            if left <= 0:
+                raise ControlError('command_timeout', 'native observation deadline exceeded')
+            return left
+
+        remaining()
+        self.native_calls.append(label)
+        with subprocess.Popen(command, env=env, cwd=cwd, start_new_session=True,
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE) as child:
+            streams = {child.stdout: bytearray(), child.stderr: bytearray()}
+            total = 0
+            try:
+                with selectors.DefaultSelector() as selector:
+                    for stream in streams:
+                        selector.register(stream, selectors.EVENT_READ)
+                    while selector.get_map():
+                        events = selector.select(remaining())
+                        if not events:
+                            raise ControlError('command_timeout', 'native observation deadline exceeded')
+                        for key, _ in events:
+                            chunk = os.read(key.fd, min(65536, NATIVE_CAPTURE_LIMIT - total + 1))
+                            if not chunk:
+                                selector.unregister(key.fileobj)
+                                continue
+                            total += len(chunk)
+                            if total > NATIVE_CAPTURE_LIMIT:
+                                raise ControlError('capture_limit', 'native observation capture limit exceeded')
+                            streams[key.fileobj].extend(chunk)
+                child.wait(timeout=remaining())
+                remaining()
+            except BaseException:
+                # Even if the leader exited, a descendant may be holding either pipe.
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(child.pid, signal.SIGKILL)
+                raise  # Popen's context manager closes both pipes and reaps the leader.
+        return subprocess.CompletedProcess(command, child.returncode,
+                                           streams[child.stdout].decode('utf-8'),
+                                           streams[child.stderr])
 
 
 def normalize_platform(value):
@@ -1792,9 +1857,16 @@ def read_repository_policy(ctx, repo, relative):
 
 
 def repository_policy(ctx, repo, target=None):
+    host = target.data if target else None
+    if host and isinstance(entries := host.get('repositories'), list):
+        # The registry supplies the host fallback for this repository's branch.
+        # The repository policy file still wins, and the shared resolver owns
+        # validation of the file and the registry's policy path.
+        entry = next((row for row in entries if isinstance(row, dict) and row.get('github') == repo), {})
+        if 'base_branch' in entry:
+            host = {**host, 'base_branch': entry['base_branch']}
     try:
-        return orbi_policy.resolve(repo, lambda path: read_repository_policy(ctx, repo, path),
-                                   target.data if target else None)
+        return orbi_policy.resolve(repo, lambda path: read_repository_policy(ctx, repo, path), host)
     except ValueError as exc:
         raise ControlError('repository_policy_invalid', f'{repo}: invalid TOML or policy: {exc}',
                            fix='fix the repository policy and rerun status') from exc
@@ -1868,11 +1940,13 @@ def next_ready(queue, held=()):
     return {'state': 'none'}
 
 
-def queue_evidence(ctx, repo, target=None):
+def queue_evidence(ctx, repo, target=None, *, observation=None):
     milestone = None
     policy_failure = None
     try:
         policy = repository_policy(ctx, repo.full, target)
+        if observation is not None:
+            check_effective_policy(target, policy, observation)
         dispatch_label, milestone = policy['dispatch_label'], policy['active_milestone']
     except ControlError as exc:
         policy_failure, dispatch_label = exc, None
@@ -2161,12 +2235,15 @@ def engine_summary(ctx, target, source, *, include_bootstrap=True):
     try:
         manifest = bounded_text(target.deploy_home / 'pyproject.toml')
         project = tomllib.loads(manifest)['project']
+        # Status can execute reviewed source after this check. Verify the real
+        # pinned tree, not a local replacement, without changing version-only probes.
+        env = {**ctx.env, 'GIT_NO_REPLACE_OBJECTS': '1'} if include_bootstrap else ctx.env
         committed = ctx.run(['git', '-C', str(target.deploy_home), 'show',
-                             'HEAD:pyproject.toml'], allow_failure=True)
+                             'HEAD:pyproject.toml'], env=env, allow_failure=True)
         # git diff's default autoRefreshIndex may otherwise write stat data.
         clean = ctx.run(['git', '-C', str(target.deploy_home), 'diff', '--quiet',
                          'HEAD', '--', 'pyproject.toml', 'src/orbi'],
-                        env={**ctx.env, 'GIT_OPTIONAL_LOCKS': '0'}, allow_failure=True)
+                        env={**env, 'GIT_OPTIONAL_LOCKS': '0'}, allow_failure=True)
         if (source['state'] == 'verified' and clean.returncode == 0 and committed.returncode == 0
                 and committed.stdout == manifest and project.get('name') in {'orbi', 'orbi-cli'}
                 and isinstance(project.get('version'), str)
@@ -2192,6 +2269,192 @@ def engine_summary(ctx, target, source, *, include_bootstrap=True):
                          'match' if cli['version'] == result['version'] else 'mismatch')
     result['bootstrap_cli'] = cli
     return result
+
+
+def unique_json_object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError('duplicate JSON keys')
+    return obj
+
+
+def reject_json_constant(_value):
+    raise ValueError('non-JSON constant')
+
+
+def setting_text(value):
+    return isinstance(value, str) and 0 < len(value) <= 255 and value.isprintable() and bool(value.strip())
+
+
+def branch_value(value):
+    # Check a literal branch name, without introducing another Git subprocess.
+    return (setting_text(value) and not value.startswith(('-', '/')) and not value.endswith('.')
+            and value != '@' and '..' not in value and '@{' not in value
+            and not any(c in value for c in ' ~^:?*[\\')
+            and all(part and not part.startswith('.') and not part.endswith('.lock') for part in value.split('/')))
+
+
+def config_observation(proc, target, repo, version):
+    document = json.loads(proc.stdout, object_pairs_hook=unique_json_object, parse_constant=reject_json_constant)
+    if type(document['version']) is not int or document['version'] != version:
+        raise ValueError('unexpected config schema')
+    rows = document['repositories']
+    if document['config'] != str(target.config_path) or not isinstance(rows, list) or len(rows) != 1:
+        raise ValueError('wrong config scope')
+    row = rows[0]
+    if row['repo'] != repo.full:
+        raise ValueError('wrong repo scope')
+    policy = row['policy']
+    policy_state = policy['state']
+    if proc.returncode != {'file': 0, 'absent': 0, 'invalid': 3, 'read_failed': 1}[policy_state]:
+        raise ValueError('config exit does not match policy state')
+    sha, reason = policy['sha'], policy['reason']
+    if policy_state == 'file':
+        if not isinstance(sha, str) or not re.fullmatch(r'[0-9a-f]{40}', sha):
+            raise ValueError('malformed policy identity')
+    elif sha is not None:
+        raise ValueError('unexpected policy identity')
+    failed = policy_state in ('invalid', 'read_failed')
+    if failed:
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError('missing policy failure reason')
+    elif reason is not None:
+        raise ValueError('unexpected policy failure reason')
+    settings = {}
+    for key, default, valid in (
+            ('dispatch_label', orbi_policy.DEFAULT_QUEUE,
+             lambda value: setting_text(value) and value.strip().casefold() not in orbi_policy.RESERVED),
+            ('active_milestone', None, lambda value: value is None or setting_text(value)),
+            ('base_branch', 'main', branch_value),
+            ('max_concurrency', 1, lambda value: type(value) is int and 1 <= value <= MAX_INSTANCES)):
+        entry = row['keys'][key]
+        value, source = entry['value'], entry['source']
+        if (source not in ('default', 'host', 'repository') or not valid(value)
+                or (source == 'default' and value != default)
+                or (source == 'host' and key == 'dispatch_label')
+                or (source == 'repository' and (policy_state != 'file' or key == 'max_concurrency'))
+                or (key == 'active_milestone' and value is None and source != 'default')):
+            raise ValueError('malformed effective setting')
+        settings[key] = {'value': value, 'source': source}
+    # Upstream prints settings even on failure. Those defaults are not evidence.
+    return {'policy_state': policy_state} if failed else {'policy_state': policy_state, 'settings': settings}
+
+
+def native_observation(ctx, target, repo, command, *, issue=None):
+    """Observe one reviewed deployment contract; never pass through command output."""
+    def result(state, reason=None, *, version=None, data=None):
+        return {'state': state, 'version': version, 'data': data, 'reason': reason}
+
+    if command != 'config':
+        return result('unsupported', 'native command is not reviewed')
+    config = str(target.config_path)
+    if (issue is not None or target.source_repos != (repo.full,)
+            or not target.config_path.is_absolute() or not config.isprintable()
+            or not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_.-]{1,100}', repo.full)
+            or repo.full.rsplit('/', 1)[-1] in ('.', '..')):
+        return result('invalid', 'unsafe native observation scope')
+    summary = local_deployment_summary(ctx, target)
+    engine = summary['engine']
+    version = NATIVE_CONTRACTS[command].get((engine['version'], engine['revision']))
+    if engine['state'] != 'verified' or version is None:
+        return result('unsupported', 'deployment engine contract is not verified and reviewed')
+    if summary['bootstrap'] != 'compatible':
+        return result('unavailable', 'deployment bootstrap or harness unavailable')
+    try:
+        env = scoped_env(ctx, target)
+        bootstrap = home_dir(ctx) / '.local/bin/orbi'
+        if not bootstrap.is_absolute() or not str(bootstrap).isprintable():
+            return result('invalid', 'unsafe native bootstrap path')
+        # uv's user-local entry points resolve into the tool environment's bin
+        # directory. Reuse its Python runtime, but not its script or site imports:
+        # a same-version CLI outside this checkout is not release proof.
+        python = bootstrap.resolve(strict=True).with_name('python')
+        src = checked_path(target.deploy_home / 'src', 'engine source')
+        entry = checked_path(src / 'orbi/cli.py', 'engine entry point')
+        if not python.is_file() or not os.access(python, os.X_OK) or not entry.is_file():
+            return result('unavailable', 'deployment source or bootstrap Python unavailable')
+        if not str(python).isprintable() or not str(src).isprintable():
+            return result('invalid', 'unsafe native engine path')
+        # engine_summary verifies tracked changes. Also refuse extra modules
+        # (including ignored ones) and index entries whose changes Git can skip.
+        # Full names keep a nested directory from posing as the checkout root.
+        if {'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE'} & ctx.env.keys():
+            return result('unsupported', 'Git checkout overrides prevent native engine verification')
+        files = ctx.run(['git', '-C', target.deploy_home, 'ls-files', '-v', '-z', '--full-name',
+                         '--stage', '--others', '--', 'src', ':(exclude,glob)src/**/__pycache__/**'],
+                        native='source', allow_failure=True)
+        paths = files.stdout.split('\0')[:-1]
+        if (files.returncode or not files.stdout.endswith('\0')
+                or not all(re.fullmatch(r'H 100(?:644|755) [0-9a-f]{40} 0\tsrc/orbi/.+', path)
+                           for path in paths)
+                or not any(path.endswith('\tsrc/orbi/cli.py') for path in paths)):
+            return result('unsupported', 'deployment contains unverified engine source paths')
+        argv = [python, '-IBS', '-Xpycache_prefix=/dev/null', '-c', NATIVE_ENTRY, src]
+        probe = ctx.run([*argv, '--version'], env=env, cwd=target.deploy_home,
+                        native='--version', allow_failure=True)
+        if probe.returncode or probe.stdout.strip() != f"orbi {engine['version']}":
+            return result('unavailable', 'scoped engine did not confirm the deployed version')
+        proc = ctx.run([*argv, 'config', '--config', config, '--repo', repo.full, '--json'],
+                       env=env, cwd=target.deploy_home, native='config', allow_failure=True)
+    except ControlError as exc:
+        if exc.code == 'capture_limit':
+            return result('invalid', 'native observation capture limit exceeded')
+        if exc.code == 'command_timeout':
+            return result('invalid', 'native observation deadline exceeded')
+        return result('unavailable', 'native observation could not run')
+    except UnicodeError:
+        return result('invalid', 'native observation output is not UTF-8')
+    except (OSError, ValueError):
+        return result('unavailable', 'native observation could not run')
+    if proc.returncode not in (0, 3) and not proc.stdout:
+        return result('unavailable', 'native config command failed without a document')
+    try:
+        data = config_observation(proc, target, repo, version)
+    except (ValueError, TypeError, KeyError, RecursionError):
+        return result('invalid', 'native config document failed schema or scope validation')
+    state = data['policy_state']
+    if state == 'invalid':
+        return result('invalid', 'native repository policy is invalid', version=version, data=data)
+    if state == 'read_failed':
+        return result('unavailable', 'native repository policy could not be read', version=version, data=data)
+    return result('ok', version=version, data=data)
+
+
+def check_effective_policy(target, policy, observation):
+    if (not setting_text(policy['dispatch_label']) or
+            (policy['active_milestone'] is not None and not setting_text(policy['active_milestone'])) or
+            (policy['base_branch'] is not None and not branch_value(policy['base_branch']))):
+        raise ControlError('repository_policy_invalid', 'Kit policy has an invalid effective setting',
+                           fix='fix the repository and deployment policy, then rerun status')
+    data = observation['data'] or {}
+    if observation['state'] == 'ok':
+        settings = data['settings']
+        expected = {**policy, 'base_branch': policy['base_branch'] or 'main'}
+        conflicts = [key for key in ('dispatch_label', 'active_milestone', 'base_branch')
+                     if settings[key]['value'] != expected[key]]
+        if not conflicts:
+            return
+        observation.update(state='invalid', data=None, origin=None,
+                           reason='native and Kit policy disagree on ' + ', '.join(conflicts))
+        fix = 'reconcile the repository and deployment policy, then rerun status'
+    elif data.get('policy_state') == 'read_failed':
+        fix = 'check gh auth status, repository access and connectivity, then rerun status'
+    elif observation['state'] == 'invalid':
+        fix = ('fix the repository policy and rerun status' if data.get('policy_state') == 'invalid'
+               else 'inspect the deployed config and engine contract, then rerun status')
+    else:
+        # Independent Kit evidence may support the legacy queue, but it says
+        # nothing about whether the native policy read found a file.
+        settings = {key: {'value': policy[key], 'source': 'kit_policy'}
+                    for key in ('dispatch_label', 'active_milestone', 'base_branch')}
+        if policy['base_branch'] is None:
+            settings['base_branch'] = {'value': 'main', 'source': 'default'}
+        if type(target.max_concurrency) is int and 1 <= target.max_concurrency <= MAX_INSTANCES:
+            settings['max_concurrency'] = {'value': target.max_concurrency,
+                                           'source': 'host' if 'max_concurrency' in target.data else 'default'}
+        observation.update(origin='kit_policy', data={'settings': settings})
+        return
+    raise ControlError('native_config_incomplete', observation['reason'], fix=fix)
 
 
 def service_binding(ctx, unit, manager='user'):
@@ -2361,6 +2624,8 @@ def activity_linux(ctx, target, repo, snapshot):
 
 def local_deployment_summary(ctx, target, *, metadata_only=False):
     """Reusable local metadata; no queue, GitHub, doctor or repo-specific probes."""
+    if not metadata_only and target.config_path in ctx.status_metadata:
+        return ctx.status_metadata[target.config_path]
     try:
         source = source_evidence(ctx, target)
     except (ControlError, OSError, UnicodeError):
@@ -2378,12 +2643,23 @@ def local_deployment_summary(ctx, target, *, metadata_only=False):
     if (provider_id := target.data.get('pi_provider')) and (model := target.data.get('pi_model')):
         provider.update(provider=provider_id, model=model,
                         metered=provider_metered(ctx, target, provider_id, model) is not False)
-    return {'config': str(target.config_path), 'deploy_home': str(target.deploy_home),
-            'unit_name': target.unit_name, 'pin': target.pin, 'source': source['state'],
-            'bootstrap': bootstrap,
-            'provider': provider, 'slots': target.max_concurrency,
-            'harness': harness, 'engine': engine_summary(ctx, target, source),
-            'last_lifecycle': last_lifecycle(target)}
+    summary = {'config': str(target.config_path), 'deploy_home': str(target.deploy_home),
+               'unit_name': target.unit_name, 'pin': target.pin, 'source': source['state'],
+               'bootstrap': bootstrap,
+               'provider': provider, 'slots': target.max_concurrency,
+               'harness': harness, 'engine': engine_summary(ctx, target, source),
+               'last_lifecycle': last_lifecycle(target)}
+    ctx.status_metadata[target.config_path] = summary
+    return summary
+
+
+def repository_status_evidence(ctx, repo, target):
+    observation = native_observation(ctx, target, repo, 'config')
+    observation['origin'] = 'native' if observation['state'] == 'ok' else None
+    queue = queue_evidence(ctx, repo, target, observation=observation)
+    return {**local_deployment_summary(ctx, target), 'effective_config': observation,
+            'native_coverage': {'calls': list(ctx.native_calls), 'timeout_seconds': PROBE_TIMEOUT,
+                                'capture_limit_bytes': NATIVE_CAPTURE_LIMIT}}, queue
 
 
 def enrich_activity(activity, queue):
@@ -2456,7 +2732,6 @@ def orphaned_claims_evidence(activity, queue):
 
 def status_linux(ctx, repo, explicit_config):
     target = select_target(ctx, repo, explicit_config)
-    queue = queue_evidence(ctx, repo, target)
     if target is None:
         return {'action': 'status', 'platform': 'linux', 'repo': repo.full,
                 'repo_dir': str(repo.path),
@@ -2464,13 +2739,13 @@ def status_linux(ctx, repo, explicit_config):
                 'scheduler': {'state': 'unavailable',
                               'reason': 'no deployment config owns this repository',
                               'timers': {}, 'services': {}},
-                'queue': queue, 'doctor': {'state': 'skipped'}}
+                'queue': queue_evidence(ctx, repo), 'doctor': {'state': 'skipped'}}
     validate_target(target, repo)
-    return deployed_linux_status(ctx, repo, target, queue)
+    return deployed_linux_status(ctx, repo, target)
 
 
-def deployed_linux_status(ctx, repo, target, queue, *, known_indices=None):
-    summary = local_deployment_summary(ctx, target)
+def deployed_linux_status(ctx, repo, target, *, known_indices=None):
+    summary, queue = repository_status_evidence(ctx, repo, target)
     snapshot = safe_scheduler_snapshot(ctx, target, known_indices=known_indices)
     activity = activity_linux(ctx, target, repo, snapshot)
     enrich_activity(activity, queue)
@@ -2539,7 +2814,6 @@ def activity_darwin(ctx, target):
 
 def status_darwin(ctx, repo, explicit_config):
     target = select_target(ctx, repo, explicit_config)
-    queue = queue_evidence(ctx, repo, target)
     if target is None:
         return {'action': 'status', 'platform': 'darwin', 'repo': repo.full,
                 'repo_dir': str(repo.path),
@@ -2547,9 +2821,9 @@ def status_darwin(ctx, repo, explicit_config):
                 'scheduler': {'state': 'launchd', 'labels': [],
                               'active': 'unavailable',
                               'reason': 'no deployment config owns this repository'},
-                'queue': queue, 'doctor': {'state': 'skipped'}}
+                'queue': queue_evidence(ctx, repo), 'doctor': {'state': 'skipped'}}
     validate_target(target, repo)
-    summary = local_deployment_summary(ctx, target)
+    summary, queue = repository_status_evidence(ctx, repo, target)
     harness = summary['harness']
     return {
         'action': 'status', 'platform': 'darwin', 'repo': repo.full,
@@ -3116,8 +3390,7 @@ def start_receipt(ctx, repo, target, state, report, *, known_indices=None, **fie
                'dry_run': False, 'repo': repo.full, 'deployment': report, **fields}
     if state != 'already-running':
         return receipt
-    status = deployed_linux_status(ctx, repo, target, queue_evidence(ctx, repo, target),
-                                   known_indices=known_indices)
+    status = deployed_linux_status(ctx, repo, target, known_indices=known_indices)
     return {**status, **receipt, 'deployment': {**report, **status['deployment']}}
 
 
@@ -4584,6 +4857,18 @@ def render(ctx, document, json_mode, *, verbose=False):
         cli = engine.get('bootstrap_cli', {})
         ctx.out.write(f"Bootstrap CLI: {cli.get('version') or 'unknown'} "
                       f"({cli.get('state', 'unavailable')}; {cli.get('comparison', 'unknown')})\n")
+        if effective := deployment.get('effective_config'):
+            settings = (effective['data'] or {}).get('settings', {})
+            values = '; '.join(f"{key}={entry['value'] if entry['value'] is not None else '-'} ({entry['source']})"
+                               for key, entry in settings.items())
+            provenance = (f"native config v{effective['version']}" if effective['origin'] == 'native'
+                          else f"Kit fallback; {effective['state']}" if effective['origin'] == 'kit_policy'
+                          else effective['state'])
+            if effective['reason']:
+                provenance += ': ' + effective['reason']
+            ctx.out.write(f"Effective config ({provenance})" + (f": {values}" if values else '') + '\n')
+            # The compact line owns these settings; do not print them again below.
+            document = {**document, 'deployment': {k: v for k, v in deployment.items() if k != 'effective_config'}}
         inventory = document.get('scheduler', {}).get('inventory', {})
         counts = inventory.get('counts', {})
         working = document.get('activity', {}).get('working', {}).get('value')
@@ -7812,7 +8097,7 @@ def public_argv(argv):
     return rest
 
 
-def main(argv=None, *, env=None, platform=None, cwd=None, stdout=None, stderr=None):
+def main(argv=None, *, env=None, platform=None, cwd=None, stdout=None, stderr=None, clock=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if '--public' in argv:
         argv.remove('--public')
@@ -7826,7 +8111,7 @@ def main(argv=None, *, env=None, platform=None, cwd=None, stdout=None, stderr=No
     args = parse_args(argv)
     # Help binds nothing, including the caller's environment and working directory.
     ctx = Context(env={} if args.action == 'help' else env, platform=platform,
-                  cwd='.' if args.action == 'help' else cwd, stdout=stdout, stderr=stderr)
+                  cwd='.' if args.action == 'help' else cwd, stdout=stdout, stderr=stderr, clock=clock)
     if sys.version_info < MIN_PYTHON:
         exc = ControlError(
             'python_unsupported',
