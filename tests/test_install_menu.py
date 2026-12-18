@@ -2363,6 +2363,46 @@ Path.iterdir = iterdir
             self.assertEqual(path.stat().st_mode & 0o777, 0o644)
             self.assertEqual(path.read_bytes(), content)
 
+    def local_orbi_timer(self, filename='orbi-paused@1.timer', *, extra_trigger=False):
+        receipt, (service, template) = self.writable_orbi_templates()
+        service.chmod(0o644)
+        template.chmod(0o644)
+        timer = template.with_name(filename)
+        timer.write_text(template.read_text().replace('[Timer]', '[Timer]\nOnCalendar=*-*-* *:00/2')
+                         .replace('@1.service', '@%i.service'))
+        timer.chmod(0o664)
+        state = self.home / 'fleet.json'
+        states = json.loads(state.read_text())
+        unit = states['--user']['orbi-paused@1.timer']
+        unit['FragmentPath'] = str(timer)
+        if extra_trigger:
+            unit['Triggers'] += ' other.service'
+        state.write_text(json.dumps(states))
+        return receipt, timer
+
+    def test_orbi_fleet_repairs_only_the_bound_timer_instance_and_preserves_schedule(self):
+        receipt, timer = self.local_orbi_timer()
+        contents = timer.read_bytes()
+        for expected in ([str(timer)], []):
+            receipt.unlink(missing_ok=True)
+            result = self.install('--only', 'orbi', env={'KIT_INSTALL_REPORT': str(receipt)}, umask=0o002)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            fleet = next(row['orbi_fleet'] for row in map(json.loads, receipt.read_text().splitlines())
+                         if row['item'] == 'orbi')
+            self.assertEqual(fleet.get('repaired_unit_fragments', []), expected)
+            self.assertEqual(timer.stat().st_mode & 0o777, 0o644)
+            self.assertEqual(timer.read_bytes(), contents)
+
+    def test_orbi_fleet_holds_writable_timer_instance_with_ambiguous_binding(self):
+        for options in ({'filename': 'orbi-paused@2.timer'}, {'extra_trigger': True}):
+            with self.subTest(**options):
+                receipt, timer = self.local_orbi_timer(**options)
+                result = self.install('--only', 'orbi', env={'KIT_INSTALL_REPORT': str(receipt)})
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f'{timer}: mode 664 is group-writable', result.stdout)
+                self.assertEqual(timer.stat().st_mode & 0o777, 0o664)
+                self.assertEqual(self.calls('orbi'), [])
+
     def test_orbi_fleet_preserves_the_permission_repair_receipt_on_a_later_hold(self):
         receipt, (service, timer) = self.writable_orbi_templates()
         # A chmod would also change the mode of the file outside the unit directory.
