@@ -34,7 +34,22 @@ if args[:2] == ['issue', 'list']:
         rows = [dict(item, comments=[]) for item in rows]
     print(json.dumps(rows[:int(args[args.index('--limit') + 1])]))
 elif args[:2] == ['issue', 'view']:
-    print(json.dumps(issue(args[2])))
+    item = issue(args[2])
+    item.setdefault('assignees', [])
+    if state.get('view_changes'):
+        change = state['view_changes'].pop(0)
+        if change == 'fail':
+            save()
+            sys.exit('issue read failed')
+        if change == 'incomplete':
+            del item['assignees']
+        if change == 'replace':
+            item['comments'].append(dict(item['comments'][-1], id='new-claim'))
+        if change == 'edit':
+            item['comments'][-1]['body'] += ' changed'
+        if change == 'pause':
+            item['labels'].append({'name': 'ai-paused'})
+    print(json.dumps(item))
 elif args[:2] == ['issue', 'edit']:
     item = issue(args[2])
     names = [l['name'] for l in item['labels']]
@@ -47,8 +62,9 @@ elif args[:2] == ['issue', 'edit']:
     if state.get('race_on_edit'):
         item['comments'].append({'body': '<!-- orbi:comment=started -->', 'createdAt': state['race_on_edit']})
 elif args[:2] == ['issue', 'comment']:
-    issue(args[2])['comments'].append({'body': args[args.index('--body') + 1],
-                                       'createdAt': '2026-11-29T00:00:00Z'})
+    comments = issue(args[2])['comments']
+    comments.append({'id': f'{args[2]}-{len(comments)}', 'body': args[args.index('--body') + 1],
+                     'createdAt': '2026-11-29T00:00:00Z'})
 elif args[0] == 'api' and '/contents/' in args[-1]:
     path = args[-1].split('/contents/', 1)[1]
     if state.get('policy_error'):
@@ -94,6 +110,15 @@ elif args[:3] == ['worktree', 'list', '--porcelain']:
         print(f'worktree {path}\nHEAD {"b" * 40}\nbranch refs/heads/{branch}\n')
 elif args[0] == 'push':
     state['pushed'] = state.get('pushed', []) + [args[-1]]
+    if state.get('during_push'):
+        item = next(i for i in state['issues'] if i['number'] == 14)
+        if state['during_push'] == 'pause':
+            item['labels'].append({'name': 'ai-paused'})
+        elif state['during_push'] == 'replace':
+            item['comments'].append(dict(item['comments'][-1], id='new-claim'))
+        elif state['during_push'] == 'fail':
+            state['view_changes'] = ['fail']
+        state['after_push'] = item
     json.dump(state, open(os.environ['FAKE_STATE'], 'w'))
 elif args[:2] == ['ls-remote', '--heads']:
     if args[3] in state['branches']:
@@ -701,6 +726,63 @@ class OrbiNowRepairTests(OrbiNowHarness):
         code, doc = self.run_helper('claim-pr', '--named', '21')  # the user named it
         self.assertEqual((code, doc['status']), (0, 'claimed'), doc)
 
+    def repair_fixture(self):
+        self.assertEqual(self.run_helper('claim-pr', '24')[1]['status'], 'claimed')
+        note = Path(self.tmp.name) / 'repair.md'
+        note.write_text('Repaired.')
+        state = self.state()
+        state['calls'] = []
+        return state, ('publish-pr', '14', '--body-file', str(note))
+
+    def test_repair_refuses_stale_claims_before_writing(self):
+        original, publish = self.repair_fixture()
+        for command in (publish, ('release-pr', '14')):
+            for change in ('ai-blocked', 'ai-in-progress', 'ai-human-review', 'ai-awaiting-merge',
+                           'assigned', 'missing-id', 'pr-released', 'pr-handed-off', 'withdrawn',
+                           'started', 'pause', 'replace', 'edit', 'fail', 'incomplete', 'missing-prior'):
+                with self.subTest(command=command[0], change=change):
+                    self.write(original)
+                    state = self.state()
+                    row = next(i for i in state['issues'] if i['number'] == 14)
+                    if change in ('ai-blocked', 'ai-in-progress'):
+                        row['labels'].remove({'name': change})
+                    elif change.startswith('ai-'):
+                        row['labels'].append({'name': change})
+                    elif change == 'assigned':
+                        row['assignees'] = [{'login': 'owner'}]
+                    elif change == 'missing-prior':
+                        claim = row['comments'][-1]
+                        claim['body'] = claim['body'].replace('prior-labels=ai-blocked', 'prior-labels=')
+                    elif change == 'missing-id':
+                        del row['comments'][-1]['id']
+                    elif change in ('pr-released', 'pr-handed-off', 'withdrawn'):
+                        row['comments'].append({'body': f'<!-- kit:orbi-now {change} -->'})
+                    elif change == 'started':
+                        row['comments'].append({'body': '<!-- orbi:comment=started -->'})
+                    else:
+                        state['view_changes'] = [None, change]  # drift after initial read
+                    self.write(state)
+                    code, doc = self.run_helper(*command)
+                    self.assertEqual((code, doc['status']), (2, 'refused'), doc)
+                    self.assertNotIn('pushed', self.state())
+                    self.assertEqual(self.writes(), [])
+
+    def test_successful_push_with_lost_claim_reports_incomplete_handback(self):
+        state, publish = self.repair_fixture()
+        for change in ('pause', 'replace', 'fail'):
+            with self.subTest(change=change):
+                self.write(dict(state, during_push=change))
+                code, doc = self.run_helper(*publish)
+                after = self.state()
+                self.assertEqual(after['pushed'], [f'HEAD:refs/heads/{BRANCH.format(14)}'])
+                self.assertEqual(self.writes(), [])
+                self.assertEqual(next(i for i in after['issues'] if i['number'] == 14), after['after_push'])
+                self.assertEqual((code, doc['status']), (2, 'refused'))
+                self.assertIn('push succeeded', doc['error'])
+                self.assertIn('handback', doc['error'])
+                self.assertIn('/pull/24', doc['fix'])
+                self.assertIn('claim', doc['fix'])
+
     def test_publish_pr_fast_forwards_the_pr_branch_and_hands_it_back_for_review(self):
         self.run_helper('claim-pr', '24')
         note = Path(self.tmp.name) / 'note.md'
@@ -730,6 +812,7 @@ class OrbiNowRepairTests(OrbiNowHarness):
             code, doc = self.run_helper('release-pr', str(number))
             self.assertEqual((code, doc['status']), (0, 'released'), doc)
             self.assertEqual(self.labels(number), labels)
+            self.assertNotIn('pushed', self.state())
 
     def test_issue_and_pr_claims_are_not_interchangeable(self):
         self.run_helper('claim-pr', '24')
