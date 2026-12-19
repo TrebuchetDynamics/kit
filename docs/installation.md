@@ -406,6 +406,10 @@ the installing user with mode `0700` and the reviewed contents. The exact
 same CPU quota. Kit preserves these limits and rechecks the launcher and
 unit files during refresh. Other overrides still hold the fleet.
 
+`/orbi start`, `stop` and `update` on one deployment accept the same override on
+its worker. They apply the same launcher, override and command checks before they
+stop it. Any other override is refused as `unit_conflict`.
+
 The deployment file and engine execution owner must match the installing account;
 Kit does not switch users or invoke sudo. During inventory, Kit removes group and
 other write permissions from the installing account's Orbi service and timer
