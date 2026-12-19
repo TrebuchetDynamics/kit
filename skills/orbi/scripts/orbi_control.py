@@ -4273,6 +4273,18 @@ def benign_vendor_dropin(path):
     return True
 
 
+def reviewed_cap_override(ctx, unit, values, dropins):
+    """True only for the exact orbi-cap override that the installer also preserves."""
+    account = FleetManager('user', ('--user',), os.getuid(), home_dir(ctx))
+    try:
+        override, = [path for path in map(Path, dropins) if not benign_vendor_dropin(path)
+                     and not fleet_cap_quota(account, unit, path)]
+        fleet_worker_cap(ctx, account, unit, values, override)
+    except (ControlError, OSError, ValueError):
+        return False
+    return True
+
+
 def require_quiesce_unit(ctx, target, unit):
     """Verify the loaded target and refuse stop transactions with unowned effects."""
     side_effects = ('DropInPaths', 'ConsistsOf', 'BoundBy', 'RequiredBy', 'RequisiteOf',
@@ -4283,7 +4295,7 @@ def require_quiesce_unit(ctx, target, unit):
     props = ('Id', 'LoadState', 'FragmentPath', *side_effects)
     props += ('Triggers',) if timer else ('WorkingDirectory', 'Environment', 'EnvironmentFiles',
                                           'UnsetEnvironment', 'ExecStart', 'ExecStop', 'ExecStopPost',
-                                          'KillMode')
+                                          'KillMode', 'Type')
     proc = ctx.run(['systemctl', '--user', 'show', '--all', *('-p' + p for p in props), unit],
                    allow_failure=True)
     values = {}
@@ -4292,7 +4304,8 @@ def require_quiesce_unit(ctx, target, unit):
         if sep:
             values[key] = values[key] + '\n' + value if key in values else value
     # systemctl omits empty arrays of structs even with show --all.
-    optional = {'EnvironmentFiles', 'ExecStop', 'ExecStopPost'}
+    # Type is read only to verify the reviewed cap override.
+    optional = {'EnvironmentFiles', 'ExecStop', 'ExecStopPost', 'Type'}
     if proc.returncode or set(props) - values.keys() - optional:
         raise ControlError('scheduler_unavailable', f'cannot verify loaded unit evidence for {unit}',
                            fix='restore readable systemd user-session evidence')
@@ -4304,7 +4317,10 @@ def require_quiesce_unit(ctx, target, unit):
         dropins = shlex.split(values['DropInPaths'])
     except ValueError:
         raise conflict from None
-    if all(benign_vendor_dropin(path) for path in dropins):
+    benign = all(benign_vendor_dropin(path) for path in dropins)
+    # The capped launcher keeps the same config, checkout and stop scope as the plain worker.
+    capped = not timer and not benign and reviewed_cap_override(ctx, unit, values, dropins)
+    if benign or capped:
         values['DropInPaths'] = ''
     if (values['Id'] != unit or values['LoadState'] != 'loaded'
             or any(values[p] for p in side_effects)
@@ -4331,7 +4347,7 @@ def require_quiesce_unit(ctx, target, unit):
     bootstrap = str(home_dir(ctx) / '.local/bin/orbi')
     if (configs != [str(target.config_path)]
             or values['WorkingDirectory'] != str(target.deploy_home)
-            or fleet_exec(values) != ((bootstrap, bootstrap),)
+            or (not capped and fleet_exec(values) != ((bootstrap, bootstrap),))
             or any(entry.partition('=')[0] == 'ORBI_CONFIG' for entry in unset)
             or (env_file and (not re.fullmatch(re.escape(str(target.env_path)) +
                                                r' \(ignore_errors=(?:yes|no)\)', env_file)
