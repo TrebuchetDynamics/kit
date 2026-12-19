@@ -1833,7 +1833,8 @@ QUEUE_QUERY = '''query($owner:String!, $name:String!, $cursor:String) {
 def github_read(ctx, argv):
     """Read JSON without leaking child output (including GraphQL error text)."""
     try:
-        proc = ctx.run(['gh', *argv], allow_failure=True)
+        # Repository identity and native explain are both bound to github.com.
+        proc = ctx.run(['gh', *argv], env={**ctx.env, 'GH_HOST': 'github.com'}, allow_failure=True)
         value = json.loads(proc.stdout)
         # gh exits nonzero for GraphQL errors even when data is partially usable.
         # Let the queue validator retain valid rows and disclose the errors.
@@ -1850,7 +1851,8 @@ def read_repository_policy(ctx, repo, relative):
     fix = 'check gh auth status, repository access, GitHub API limits and connectivity'
     try:
         proc = ctx.run(['gh', 'api', '-H', 'Accept: application/vnd.github.raw+json',
-                        f'repos/{repo}/contents/{relative}'], allow_failure=True)
+                        f'repos/{repo}/contents/{relative}'],
+                       env={**ctx.env, 'GH_HOST': 'github.com'}, allow_failure=True)
     except ControlError as exc:
         raise ControlError('repository_policy_unavailable', f'cannot read {path}: {exc.message}',
                            fix=exc.fix) from exc
@@ -2776,9 +2778,13 @@ def current_run(ctx, target, repos, unit, *, manager='user', worker=None):
             # Capture before explain, but never assign an issue from a lock alone.
             started = slot_process_start(pid)
             slot = host_slot_issue(HOST_PROC / pid, pid, worker['repo_dir'], unique=True)
-            if slot is None or not native_worker_config(ctx, target, binding, child):
-                started = None
-            worker.update(binding=binding, pid=pid, child=child, slot=slot, started=started)
+            # A stale unit or override invalidates journal attribution too.
+            # Retain lock evidence so conflicting workers remain ambiguous.
+            verified = native_worker_config(ctx, target, binding, child)
+            worker.update(binding=binding, pid=pid, child=child, slot=slot,
+                          started=started if slot is not None and verified else None)
+            if not verified:
+                return unknown
 
         def journal_conflict():
             if worker is not None:

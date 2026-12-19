@@ -6161,6 +6161,18 @@ class RunningStatusTests(unittest.TestCase):
             if call['tool'] == 'orbi':
                 self.assertEqual(call['argv'], ['--version'])
 
+    def test_focused_workers_refuse_stale_or_overridden_service(self):
+        for change in ('NeedDaemonReload=yes', 'NeedDaemonReload=no\nDropInPaths=/other/override.conf'):
+            with self.subTest(change=change):
+                binding = self.binding(1, 42, '1234abcd')
+                binding[0]['stdout'] = binding[0]['stdout'].replace('NeedDaemonReload=no', change)
+                self.rules(*binding, services={1: 'active'})
+                data = self.focused('workers')['data']
+                slot = data['slots'][self.prefix + '@1.service']
+                self.assertEqual(slot['state'], 'active/issue unknown')
+                self.assertNotIn('issue', slot)
+                self.assertIsNone(data['working']['value'])
+
     def test_focused_workers_and_events(self):
         binding = self.binding(1, 42, '1234abcd')
         entry = json.loads(binding[1]['stdout'])
@@ -7728,6 +7740,7 @@ class PendingStatusTests(unittest.TestCase):
                     self.assert_reads_only()
 
     def test_pending_cross_checks_supported_config_with_independent_policy_read(self):
+        self.h.env['GH_HOST'] = 'other.invalid'
         fake_native_engine(self.h, self.h.repo)
         config = self.h.repo / 'orbi.toml'
         config.write_text(f'source_repos = ["{REPO}"]\nengine_source_track = "sha:{CONFIG_PIN}"\n'
@@ -7741,6 +7754,7 @@ class PendingStatusTests(unittest.TestCase):
             with self.subTest(ready=ready):
                 self.h.clear_calls()
                 self.rules([self.issue(1, ['go']), self.issue(2, ['ai-ready'])],
+                           {'tool': 'gh', 'argv_contains': [], 'if_env': {'GH_HOST': 'other.invalid'}, 'exit': 1},
                            {'tool': 'git', 'argv_contains': ['show', 'HEAD:pyproject.toml'], 'stdout': manifest},
                            {'tool': 'gh', 'argv_contains': policy_read(REPO), **read},
                            *native_config_rules(config, document), native_decision(config, 1))
