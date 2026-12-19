@@ -169,12 +169,18 @@ at a time and keep a list of PRs this run released, for `pick-pr --skip`.
    an owner decision, release it (step 5).
 4. **Publish.** Commit, write a short repair note (cause, change, each check with
    its result) to a file, then run `publish-pr N --body-file FILE` from the
-   worktree. It pushes only a fast-forward of the PR head, with hooks on, then
-   replaces `ai-in-progress` and `ai-blocked` with `ai-fix-needed` and posts the
-   note. Orbi's review loop then reviews and merges the PR. Done when its status
-   is `handed_off`.
-5. **Release.** To stop without a repair, run `release-pr N`: it puts the
-   issue's earlier labels back. Add P to the skip list.
+   worktree. The helper verifies the same claim comment ID and body, both
+   claim labels and continued eligibility before the fast-forward push with
+   hooks on and again before editing labels. On success it replaces
+   `ai-in-progress` and `ai-blocked` with `ai-fix-needed` and posts the note.
+   Orbi reviews and merges the PR. Done when the helper returns `handed_off`.
+5. **Release.** To stop without a repair, run `release-pr N`. It rechecks
+   ownership before restoring the claim's earlier labels. Add P to the skip list.
+
+Each command checks for changes since its first read. If a check fails, stop
+and reconcile the PR head, issue labels and latest claim. A successful push
+can leave handback incomplete. Preserve the pushed commits and any new hold.
+Do not repeat the push or override labels by hand.
 
 After step 4 or 5, go back to step 1 unless the run was `now fix #P` or reached
 `--max`. When the repair pass is empty, run `pick` once more; the loop stops when
@@ -201,16 +207,42 @@ and say why the loop stopped: no ready issue, unblock work or stalled PR left,
 `--max` reached, or the user stopped it. A handoff is not a delivery. An issue
 is done when Orbi merges its PR; `/orbi status` shows the pickup.
 
-After Orbi merges a handed-off PR, remove that issue's worktree and its local
-`orbi-now-N` branch (`git worktree remove PATH`, then `git branch -D orbi-now-N`);
-a squash or rebase merge leaves the branch looking unmerged, so check the PR's
-merged state, not the branch. Never merge `orbi-now-N` into the base yourself.
+Clean up only this session's inactive worktree after verifying the merged PR.
+If any check fails, changes or is uncertain, keep both the worktree and branch.
+Report the path and reason.
+
+1. Verify the handoff PR is merged. Match its repository to `origin`, its
+   issue and head branch to the handoff, and its target base to the claim.
+   Read the merged PR's head SHA, not the merge commit.
+2. From the canonical checkout, use `git worktree list --porcelain` to confirm
+   the registered path belongs to this session and matches the worktree it
+   created for this issue. Verify the checkout there is on `orbi-now-N` in
+   the same repository. Stop if locked, in use by an active session or runner,
+   or needed for recovery. Check for open files and unfinished Git operations.
+3. Require the local tip to equal the PR head SHA. Fetch the verified base
+   with `timeout 60 git fetch origin "refs/heads/<base>"`. Require
+   `git merge-base --is-ancestor TIP BASE` to exit zero for the local tip
+   and fetched base commit IDs. Keep extra commits and unproven squash or
+   rebase merges. Never merge the session branch into the base yourself.
+4. At the worktree root, require `git ls-files -v` to succeed with only `H`
+   tags: `assume-unchanged` and `skip-worktree` can hide tracked edits
+   from status. Require empty output and success from
+   `git status --porcelain --ignored --untracked-files=all --ignore-submodules=none`.
+   Tracked edits, untracked files and ignored files all prevent removal.
+5. Recheck these conditions immediately before cleanup. From the canonical
+   checkout run `git worktree remove "PATH"` with the verified path. Only
+   after success, verify the branch still points to the integrated tip and
+   is unused before running `git branch -d orbi-now-N`. On doubt or failure,
+   keep the branch and report why. Never force either operation.
 
 If the session stops between claim and handoff, the issue stays
 `ai-in-progress` with the claim comment. Run `release N`, or replace
-`ai-in-progress` with `ai-ready` by hand, to give it back to Orbi. A PR claim
-left open keeps `ai-in-progress` and `ai-blocked`: run `release-pr N`, or put
-back the labels its claim comment names.
+`ai-in-progress` with `ai-ready` by hand, to give it back to Orbi.
+
+For an interrupted PR repair, check the remote head, claim and labels first.
+Only run `release-pr N` if no repair was pushed and this session still owns
+the claim with both `ai-in-progress` and `ai-blocked`. On drift or uncertainty,
+leave labels untouched and report what needs reconciliation.
 
 ## Boundaries
 

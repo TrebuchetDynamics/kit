@@ -373,7 +373,7 @@ def claim(repo, args):
 
 def require_session_claim(repo, issue, marker=CLAIM_MARKER):
     """The issue's newest `/orbi now` claim is a `marker` claim and Orbi has not
-    started the issue since. Returns that claim comment's body."""
+    started the issue since. Returns that claim comment."""
     labels = labels_of(issue)
     if issue.get('state') != 'OPEN':
         raise NowError(f"#{issue['number']}: issue is not open")
@@ -388,10 +388,17 @@ def require_session_claim(repo, issue, marker=CLAIM_MARKER):
         raise NowError(f"#{issue['number']}: no `/orbi now` {kind} on this issue; Orbi may own it",
                        'leave the labels alone')
     # A withdrawal or an Orbi start after the newest session claim means Orbi owns it now.
-    if any(WITHDRAWN_MARKER in body or ORBI_STARTED in body for body in bodies[claims[-1] + 1:]):
+    later = bodies[claims[-1] + 1:]
+    if any(WITHDRAWN_MARKER in body or ORBI_STARTED in body for body in later):
         raise NowError(f"#{issue['number']}: Orbi started this issue after the `/orbi now` claim; Orbi owns it",
                        'leave the labels alone and pick another issue')
-    return bodies[claims[-1]]
+    if marker == PR_CLAIM_MARKER:
+        ended = (PR_RELEASE_MARKER, PR_HANDOFF_MARKER, RELEASE_MARKER, HANDOFF_MARKER)
+        if any(token in body for body in later for token in ended):
+            raise NowError(f"#{issue['number']}: the repair claim already ended", 'leave the labels alone')
+        if waiting_on_red_base(later):
+            raise NowError(f"#{issue['number']}: Orbi is waiting on a red base", 'leave the labels alone')
+    return issue['comments'][claims[-1]]
 
 
 def give_back(repo, number, marker, text):
@@ -560,6 +567,11 @@ def failed_checks(pr):
             if (check.get('conclusion') or check.get('state') or '').upper() in FAILED_CHECK]
 
 
+def waiting_on_red_base(bodies):
+    latest = next((body for body in reversed(bodies) if 'orbi:' in body), '')
+    return bool(BASE_RED_WAITING.search(latest))
+
+
 def repair_reason(issue, pr, now, named=False):
     """(why the session may repair `pr`, '') or ('', why it may not)."""
     if issue.get('state') != 'OPEN':
@@ -576,8 +588,8 @@ def repair_reason(issue, pr, now, named=False):
         return '', 'PR is a draft'
     if recent_orbi_start(issue, now):
         return '', 'an Orbi worker started it in the last 30 minutes'
-    orbi_notes = [c.get('body') or '' for c in issue.get('comments') or [] if 'orbi:' in (c.get('body') or '')]
-    if states[0] == BLOCKED and orbi_notes and BASE_RED_WAITING.search(orbi_notes[-1]):
+    bodies = [c.get('body') or '' for c in issue.get('comments') or []]
+    if states[0] == BLOCKED and waiting_on_red_base(bodies):
         return '', 'blocked on a red base that Orbi re-checks itself; fix the base first'
     failing, conflict = failed_checks(pr), pr.get('mergeable') == 'CONFLICTING'
     if states[0] == PR_OPENED and not (failing or conflict or named):
@@ -659,9 +671,9 @@ def claim_pr(repo, args):
          f"{PR_CLAIM_MARKER}\n<!-- kit:orbi-now prior-labels={','.join(prior)} -->\n"
          f"An interactive session took PR {pr['url']} with `/orbi now` to repair it ({reason}). "
          f"`{BLOCKED}` keeps Orbi's scans off the PR while the session works on `{pr['headRefName']}`; "
-         f"the session then hands the PR back with `{FIX_NEEDED}` for Orbi's review and merge. If this "
-         f"session stops first, remove `{IN_PROGRESS}` and `{BLOCKED}` and put back "
-         + ', '.join(f'`{label}`' for label in prior) + '.'])
+         f"the session then hands the PR back with `{FIX_NEEDED}` for Orbi's review and merge. "
+         f"If interrupted, check the PR head, labels and claim. Run `release-pr {number}` only if no repair "
+         "was pushed and this session still owns the claim. On drift or uncertainty, leave labels untouched."])
     after = read_issue(repo, number)
     if started := recent_orbi_start(after, now - timedelta(seconds=1)):
         run(['gh', 'issue', 'comment', str(number), '--repo', repo, '--body',
@@ -684,12 +696,36 @@ def claim_pr(repo, args):
                            f'repair, commit, then publish-pr {number}'}
 
 
-def give_back_pr(repo, number, add, marker, text):
+def repair_claim(repo, number, expected=None):
+    """Pin the claim within one command. Two successive claims can have identical text."""
+    try:
+        issue = read_issue(repo, number)
+        if any(not isinstance(c.get('body'), str) for c in issue['comments']):
+            raise NowError(f'#{number}: incomplete issue comments', 'inspect the issue and claim')
+        comment = require_session_claim(repo, issue, PR_CLAIM_MARKER)
+        labels = labels_of(issue)
+    except (json.JSONDecodeError, KeyError, AttributeError, TypeError) as exc:
+        raise NowError(f'#{number}: invalid issue readback', 'inspect the issue and claim') from exc
+    if (issue.get('assignees') != [] or BLOCKED not in labels
+            or labels & (NOT_REPAIRABLE - {IN_PROGRESS})):
+        raise NowError(f'#{number}: repair ownership changed', 'leave the labels alone')
+    identity = (comment.get('id'), comment['body'])
+    if not identity[0] or (expected is not None and identity != expected):
+        raise NowError(f'#{number}: cannot confirm the same PR claim', 'leave the labels alone')
+    found = PRIOR_LABELS.search(comment['body'])
+    prior = found[1].split(',') if found else []
+    if not prior or not set(prior) <= set(REPAIRABLE):
+        raise NowError(f'#{number}: cannot verify prior repair labels', 'inspect the claim before recovery')
+    return identity, prior
+
+
+def give_back_pr(repo, number, claim, add, marker, text):
     edit = ['gh', 'issue', 'edit', str(number), '--repo', repo, '--remove-label', IN_PROGRESS]
     for label in add:
         edit += ['--add-label', label]
     if BLOCKED not in add:
         edit += ['--remove-label', BLOCKED]
+    repair_claim(repo, number, claim)
     run(edit)
     run(['gh', 'issue', 'comment', str(number), '--repo', repo, '--body', f'{marker}\n{text}'])
     labels = labels_of(read_issue(repo, number))
@@ -699,8 +735,7 @@ def give_back_pr(repo, number, add, marker, text):
 
 
 def publish_pr(repo, args):
-    issue = read_issue(repo, args.number)
-    require_session_claim(repo, issue, PR_CLAIM_MARKER)
+    claim, _ = repair_claim(repo, args.number)
     branch = delivery_branch(repo, args.number)
     prs = open_prs(repo, branch)
     if len(prs) != 1:
@@ -725,21 +760,24 @@ def publish_pr(repo, args):
     if ahead in ('', '0'):
         raise NowError(f'orbi-now-{args.number} has no commits beyond origin/{branch}',
                        'commit the repair, then retry publish-pr')
+    repair_claim(repo, args.number, claim)
     # Hooks stay on, and no force: a remote that moved refuses the push.
     run(['git', 'push', 'origin', f'HEAD:refs/heads/{branch}'], timeout=900)
-    give_back_pr(repo, args.number, [FIX_NEEDED], PR_HANDOFF_MARKER,
-                 f"The `/orbi now` session pushed a repair to {prs[0]['url']} and hands the PR back: "
-                 f"Orbi's review loop reviews and merges it under the normal gates.\n\n{note}")
+    try:
+        give_back_pr(repo, args.number, claim, [FIX_NEEDED], PR_HANDOFF_MARKER,
+                     f"The `/orbi now` session pushed a repair to {prs[0]['url']} and hands the PR back: "
+                     f"Orbi's review loop reviews and merges it under the normal gates.\n\n{note}")
+    except NowError as exc:
+        raise NowError(f'#{args.number}: push succeeded but handback is unconfirmed. {exc.message}',
+                       f"inspect {prs[0]['url']}, the issue labels and claim before recovery. "
+                       "Do not repeat the push or override holds.") from exc
     return {'status': 'handed_off', 'repo': repo, 'issue': args.number, 'pr': prs[0]['url'], 'branch': branch,
             'next_action': 'Orbi resumes the PR on its next tick; use `/orbi status` to see pickup'}
 
 
 def release_pr(repo, args):
-    issue = read_issue(repo, args.number)
-    claim_body = require_session_claim(repo, issue, PR_CLAIM_MARKER)
-    found = PRIOR_LABELS.search(claim_body)
-    prior = [label for label in (found[1] if found else '').split(',') if label in REPAIRABLE] or [FIX_NEEDED]
-    give_back_pr(repo, args.number, prior, PR_RELEASE_MARKER,
+    claim, prior = repair_claim(repo, args.number)
+    give_back_pr(repo, args.number, claim, prior, PR_RELEASE_MARKER,
                  'Released by the `/orbi now` session without a repair; the PR is back in its earlier state: '
                  + ', '.join(f'`{label}`' for label in prior) + '.')
     return {'status': 'released', 'repo': repo, 'issue': args.number, 'labels': prior}
