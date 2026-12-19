@@ -14,11 +14,12 @@
 
 There is no keep-on-install mode: `install` and `update` run the same items and
 refresh them, and differ only in the report wording. Both first bring this checkout
-up to date (`git pull --ff-only` of its upstream) and then run the on-disk installer.
+up to date by fetching its upstream and merging only by fast-forward. If an ignored
+file would be overwritten, the installer stops. Otherwise it runs the on-disk installer.
 Local staged, unstaged and non-ignored untracked changes are stashed first and kept
 for manual recovery; the stash ID and restore command are always printed, even in
 quiet mode. A live interactive writer record blocks stashing and installation.
-A missing upstream or status/stash/pull failure also aborts before installing or
+A missing upstream or status/stash/fetch/merge failure also aborts before installing or
 restarting services. Unpacked non-Git releases remain supported. --no-pull or
 KIT_INSTALL_NO_PULL bypasses stashing and pulling; --help, --list and --dry-run do neither.
 
@@ -2823,6 +2824,11 @@ def pull_checkout(root, write=print, run=subprocess.run, before_change=None):
         raise RuntimeError('this checkout has no usable upstream branch (detached or local-only); '
                            'switch to a tracking branch or configure its upstream before retrying')
     read('rev-parse', '--verify', '@{u}^{commit}')
+    tracking = read('for-each-ref', '--format=%(upstream:remotename)%09%(upstream:remoteref)',
+                    read('symbolic-ref', 'HEAD'))
+    remote, _, ref = tracking.partition('\t')
+    if not remote or not ref:
+        raise RuntimeError('cannot identify the upstream remote and ref; check the tracking branch')
     before = read('rev-parse', '--verify', 'HEAD')
     stashed = False
     dirty = read('status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none')
@@ -2863,8 +2869,13 @@ def pull_checkout(root, write=print, run=subprocess.run, before_change=None):
         if read('status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none'):
             raise RuntimeError('checkout is still dirty after git stash; inspect git status before retrying; '
                                'the printed stash is kept for manual recovery')
-    # Disable configured autostash: it would restore/drop edits behind our back.
-    read('pull', '--ff-only', '--no-autostash', '--quiet')
+    # Request the exact ref so a deleted upstream cannot leave us using a stale tracking tip.
+    read('fetch', '--quiet', '--', remote, ref)
+    target = read('rev-parse', '--verify', 'FETCH_HEAD^{commit}')
+    if target != read('rev-parse', '--verify', '@{u}^{commit}'):
+        raise RuntimeError('FETCH_HEAD does not match the tracking branch; check the upstream and retry')
+    # Only merge supports protecting ignored files on older Git. Keep autostash disabled.
+    read('merge', '--ff-only', '--no-autostash', '--no-overwrite-ignore', '--quiet', target)
     after = read('rev-parse', '--verify', 'HEAD')
     if after != before:
         write(f'Updated this checkout {before[:8]}..{after[:8]} ({upstream.stdout.strip()}); installing the new version.')
