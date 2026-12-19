@@ -714,6 +714,8 @@ class OrbiNowRepairTests(OrbiNowHarness):
         comment = next(i for i in self.state()['issues'] if i['number'] == 13)['comments'][-1]['body']
         self.assertIn('<!-- kit:orbi-now pr-claimed -->', comment)
         self.assertIn('prior-labels=ai-fix-needed', comment)
+        self.assertIn('release-pr 13', comment)
+        self.assertIn('leave labels untouched', comment)
 
     def test_claim_pr_refuses_held_green_or_foreign_prs_without_writes(self):
         for pr, text in (('21', 'nothing is red'), ('25', 'ai-awaiting-merge'), ('26', 'red base'),
@@ -739,7 +741,8 @@ class OrbiNowRepairTests(OrbiNowHarness):
         for command in (publish, ('release-pr', '14')):
             for change in ('ai-blocked', 'ai-in-progress', 'ai-human-review', 'ai-awaiting-merge',
                            'assigned', 'missing-id', 'pr-released', 'pr-handed-off', 'withdrawn',
-                           'started', 'pause', 'replace', 'edit', 'fail', 'incomplete', 'missing-prior'):
+                           'started', 'red-base', 'closed', 'missing-body', 'pause', 'replace', 'edit',
+                           'fail', 'incomplete', 'missing-prior'):
                 with self.subTest(command=command[0], change=change):
                     self.write(original)
                     state = self.state()
@@ -759,6 +762,13 @@ class OrbiNowRepairTests(OrbiNowHarness):
                         row['comments'].append({'body': f'<!-- kit:orbi-now {change} -->'})
                     elif change == 'started':
                         row['comments'].append({'body': '<!-- orbi:comment=started -->'})
+                    elif change == 'red-base':
+                        blocked = next(i for i in state['issues'] if i['number'] == 16)
+                        row['comments'].extend(blocked['comments'])
+                    elif change == 'closed':
+                        row['state'] = 'CLOSED'
+                    elif change == 'missing-body':
+                        row['comments'].append({'id': 'unreadable'})
                     else:
                         state['view_changes'] = [None, change]  # drift after initial read
                     self.write(state)

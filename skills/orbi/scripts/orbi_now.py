@@ -388,13 +388,16 @@ def require_session_claim(repo, issue, marker=CLAIM_MARKER):
         raise NowError(f"#{issue['number']}: no `/orbi now` {kind} on this issue; Orbi may own it",
                        'leave the labels alone')
     # A withdrawal or an Orbi start after the newest session claim means Orbi owns it now.
-    if any(WITHDRAWN_MARKER in body or ORBI_STARTED in body for body in bodies[claims[-1] + 1:]):
+    later = bodies[claims[-1] + 1:]
+    if any(WITHDRAWN_MARKER in body or ORBI_STARTED in body for body in later):
         raise NowError(f"#{issue['number']}: Orbi started this issue after the `/orbi now` claim; Orbi owns it",
                        'leave the labels alone and pick another issue')
     if marker == PR_CLAIM_MARKER:
         ended = (PR_RELEASE_MARKER, PR_HANDOFF_MARKER, RELEASE_MARKER, HANDOFF_MARKER)
-        if any(token in body for body in bodies[claims[-1] + 1:] for token in ended):
+        if any(token in body for body in later for token in ended):
             raise NowError(f"#{issue['number']}: the repair claim already ended", 'leave the labels alone')
+        if waiting_on_red_base(later):
+            raise NowError(f"#{issue['number']}: Orbi is waiting on a red base", 'leave the labels alone')
     return issue['comments'][claims[-1]]
 
 
@@ -564,6 +567,11 @@ def failed_checks(pr):
             if (check.get('conclusion') or check.get('state') or '').upper() in FAILED_CHECK]
 
 
+def waiting_on_red_base(bodies):
+    latest = next((body for body in reversed(bodies) if 'orbi:' in body), '')
+    return bool(BASE_RED_WAITING.search(latest))
+
+
 def repair_reason(issue, pr, now, named=False):
     """(why the session may repair `pr`, '') or ('', why it may not)."""
     if issue.get('state') != 'OPEN':
@@ -580,8 +588,8 @@ def repair_reason(issue, pr, now, named=False):
         return '', 'PR is a draft'
     if recent_orbi_start(issue, now):
         return '', 'an Orbi worker started it in the last 30 minutes'
-    orbi_notes = [c.get('body') or '' for c in issue.get('comments') or [] if 'orbi:' in (c.get('body') or '')]
-    if states[0] == BLOCKED and orbi_notes and BASE_RED_WAITING.search(orbi_notes[-1]):
+    bodies = [c.get('body') or '' for c in issue.get('comments') or []]
+    if states[0] == BLOCKED and waiting_on_red_base(bodies):
         return '', 'blocked on a red base that Orbi re-checks itself; fix the base first'
     failing, conflict = failed_checks(pr), pr.get('mergeable') == 'CONFLICTING'
     if states[0] == PR_OPENED and not (failing or conflict or named):
@@ -663,9 +671,9 @@ def claim_pr(repo, args):
          f"{PR_CLAIM_MARKER}\n<!-- kit:orbi-now prior-labels={','.join(prior)} -->\n"
          f"An interactive session took PR {pr['url']} with `/orbi now` to repair it ({reason}). "
          f"`{BLOCKED}` keeps Orbi's scans off the PR while the session works on `{pr['headRefName']}`; "
-         f"the session then hands the PR back with `{FIX_NEEDED}` for Orbi's review and merge. If this "
-         f"session stops first, remove `{IN_PROGRESS}` and `{BLOCKED}` and put back "
-         + ', '.join(f'`{label}`' for label in prior) + '.'])
+         f"the session then hands the PR back with `{FIX_NEEDED}` for Orbi's review and merge. "
+         f"If interrupted, check the PR head, labels and claim. Run `release-pr {number}` only if no repair "
+         "was pushed and this session still owns the claim. On drift or uncertainty, leave labels untouched."])
     after = read_issue(repo, number)
     if started := recent_orbi_start(after, now - timedelta(seconds=1)):
         run(['gh', 'issue', 'comment', str(number), '--repo', repo, '--body',
@@ -692,6 +700,8 @@ def repair_claim(repo, number, expected=None):
     """Pin the claim within one command. Two successive claims can have identical text."""
     try:
         issue = read_issue(repo, number)
+        if any(not isinstance(c.get('body'), str) for c in issue['comments']):
+            raise NowError(f'#{number}: incomplete issue comments', 'inspect the issue and claim')
         comment = require_session_claim(repo, issue, PR_CLAIM_MARKER)
         labels = labels_of(issue)
     except (json.JSONDecodeError, KeyError, AttributeError, TypeError) as exc:
