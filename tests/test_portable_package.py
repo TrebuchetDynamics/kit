@@ -199,7 +199,7 @@ class PortablePackageTests(unittest.TestCase):
             reference = (installed / 'skills/orbi/references/lifecycle.md').read_text()
             self.assertIn('<this-skill>/scripts/orbi_control.py', canonical)
             self.assertIn('Linux is the only mutation platform', canonical)
-            self.assertIn('macOS supports status, version and help; setup/start/update/stop are refused before side effects.',
+            self.assertIn('macOS supports read-only actions except Linux journal events. Lifecycle changes are refused before side effects.',
                           reference)
             checkout = foreign / 'target repo'
             checkout.mkdir()
@@ -221,7 +221,7 @@ class PortablePackageTests(unittest.TestCase):
                                    cwd=foreign, capture_output=True, text=True,
                                    timeout=60, env=sandbox)
             self.assertEqual(usage.returncode, 0, usage.stderr)
-            self.assertIn('[status|version|setup|start|update|stop|prune|help]', usage.stdout)
+            self.assertIn('[status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|help]', usage.stdout)
             before = sorted(path.relative_to(checkout) for path in checkout.rglob('*'))
             status = subprocess.run(
                 [sys.executable, '-B', str(helper), 'status',
@@ -242,6 +242,21 @@ class PortablePackageTests(unittest.TestCase):
                              before, 'status wrote into the target repository')
             self.assertEqual(list(home.rglob('.orbi*')), [], 'status staged a deployment')
             self.assertEqual(list(state.rglob('*')), [], 'status installed a deployment')
+
+            # Focused reads in the archive must never bootstrap a missing target.
+            for command in (['explain', '47'], ['history', '47'], ['config'], ['health'],
+                            ['workers'], ['events'], ['insights', '--dry-run']):
+                result = subprocess.run(
+                    [sys.executable, '-B', str(helper), '--public', *command,
+                     '--repo-dir', str(checkout), '--json'],
+                    cwd=foreign, capture_output=True, text=True, timeout=30, env=sandbox)
+                unsupported = command == ['events'] and sys.platform != 'linux'
+                self.assertEqual(result.returncode, 2 if unsupported else 1, result.stdout + result.stderr)
+                error = json.loads(result.stdout)['error']
+                self.assertEqual(error['code'], 'unsupported_platform' if unsupported else 'not_prepared')
+                self.assertFalse(error['mutated'])
+            self.assertEqual(sorted(path.relative_to(checkout) for path in checkout.rglob('*')), before)
+            self.assertEqual(list(state.rglob('*')), [])
 
             # The new engine-only action also works from the actual portable archive.
             version = subprocess.run(

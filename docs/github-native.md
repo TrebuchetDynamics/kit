@@ -232,7 +232,7 @@ Do not serve one repository from multiple deployments or machines.
 
 ### Kit lifecycle skill
 
-Use [`/orbi [status|version|setup|start|update|stop|prune|now|help]`](../skills/orbi/SKILL.md)
+Use [`/orbi [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|now|help]`](../skills/orbi/SKILL.md)
 to inspect or manage deployments. `/orbi status all [--work] [--verbose|--json]`
 summarizes observable local deployments and GitHub API budget from any directory,
 without repo/config selectors. GitHub access is not required for the local inventory;
@@ -243,6 +243,9 @@ For `prune` previews and explicit `--apply`, see [stale templates](../skills/orb
 `/orbi version [--json]` identifies the selected deployment engine release/revision
 and verification evidence without full status, bootstrap or network probes. Missing
 deployment is unconfigured; unverifiable metadata is unknown, never the global CLI.
+[Focused reads](../skills/orbi/references/lifecycle.md#focused-reads) cover
+`explain N`, `history N`, `config`, `health`, `workers`, Linux `events` and
+cache-only `insights --dry-run` for one deployment.
 Bare invocation reads status; `--repo-dir` selects the
 canonical repository and `--config` selects its existing native configuration.
 Repository status leads with verified **Active** assignments and the **Next ready**
@@ -275,7 +278,7 @@ passes. Failed sync or check starts nothing and reports a bound recovery command
 Partial, foreign or missing explicit configs require deliberate recovery, never
 silent resume. To quiesce, disable owned timers, cancel verified queued starts
 and stop owned workers through systemd. Missing evidence is unavailable, not stopped.
-Linux supports lifecycle changes; macOS supports read-only status/version. `help`
+Linux supports lifecycle changes; macOS supports read-only actions except Linux journal events. `help`
 prints the action reference read-only and needs no repository.
 
 On Linux, status names the state it observed: `absent` when no deployment owns
@@ -547,13 +550,17 @@ refresh and activation of verified local Linux deployments. Use `--skip orbi` to
 leave them untouched, including when paused. Activation requires verified unit and
 file ownership, a validated release pin and a passing `orbi check`.
 
-Use `/orbi [status|version|setup|start|update|stop|prune|now|help]` in Pi, `/kit:orbi` in Claude
+Use `/orbi [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|now|help]` in Pi, `/kit:orbi` in Claude
 Code, or `$kit:orbi` in Codex. The [Orbi skill](../skills/orbi/SKILL.md) provides:
 
 | Action | Effect and boundary |
 | --- | --- |
 | Bare skill invocation or `status` | Read-only status for the repository, including worktree disk use and its last recorded Kit lifecycle action; missing evidence is unavailable, not an empty queue. |
 | `version` | Read-only selected deployment engine release/revision and verification evidence, without full status or global CLI probes. |
+| `explain N` or `history N` | Inspect a single issue’s claim or resume decision, or list its recorded attempts. |
+| `config` or `health` | Read effective settings and sources, or inspect prerequisites and the doctor verdict. |
+| `workers` or `events` | Show current local slots or recent repository events in the Linux journal. |
+| `insights --dry-run` | Count cached judgments. Never fetch or invoke a model. |
 | `help` | Read-only action reference, without a repository or deployment. |
 | `setup` | Start by default: map to `start`, preparing and validating if absent. |
 | `setup model VERSION VARIANT` | [Change the current Codex deployment's model](../skills/orbi/references/actions.md#change-slots-or-model) through `set`. Preserve scheduling and import missing verified model metadata from Pi when eligible. |
@@ -564,7 +571,7 @@ Code, or `$kit:orbi` in Codex. The [Orbi skill](../skills/orbi/SKILL.md) provide
 | `prune` | On Linux, preview verified finished Orbi task worktrees and stale unloaded user unit templates. Use `prune --apply` to remove candidates. See [prune safety checks](../skills/orbi/references/lifecycle.md#prune). |
 | `now [#N]` | This session claims the issue Orbi would take next (or issue N), implements it on Orbi's delivery branch and opens its PR, then hands the PR to Orbi for independent review and merge. `now --dry-run` shows the issue only. See [session delivery](../skills/orbi/references/now.md). |
 
-Linux supports lifecycle changes. macOS supports status, version and help only.
+Linux supports lifecycle changes. macOS supports read-only actions except Linux journal events.
 Never run bare `orbi` to inspect: it runs a Runner tick, not status.
 
 Update the release and start scheduling in one command (no separate stop or start):

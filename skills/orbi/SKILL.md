@@ -38,7 +38,7 @@ Keep the host LLM: interpret the request once, with the conversation's scope,
 restrictions and authorization. No separate model routes, validates, polls or
 paraphrases a routine command; extra reasoning needs a concrete unmet need.
 
-1. **Resolve intent.** `/orbi [status|version|setup|start|update|stop|prune|help]`
+1. **Resolve intent.** `/orbi [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|help]`
    and `/orbi set DEPLOYMENT ...` use
    `python3 -B <this-skill>/scripts/orbi_control.py --public <arguments>` on **every host**,
    with public arguments unchanged. Apart from `setup model`, `--public` maps `setup` to helper
@@ -81,7 +81,7 @@ paraphrases a routine command; extra reasoning needs a concrete unmet need.
    for mutating receipts, unless a format is named. Copy no credentials.
    No routine pre-status, help lookup, preview-then-apply, polling or post-validation
    call. Missing prerequisites are repair inputs, not authority to install/login.
-   Linux is the only mutation platform; macOS supports status/version/help.
+   Linux is the only mutation platform. macOS supports read-only actions except journal events.
 4. **Relay receipt.** Return the helper's safe result directly; a mandatory
    tool-result turn relays only observed facts. Lead with target and outcome, then a
    next action only when needed. Relay `error.fix` and any exact `repair_command`;
@@ -102,6 +102,17 @@ paraphrases a routine command; extra reasoning needs a concrete unmet need.
    `first_tick_evidence`; never retry the timer or configure later slots. Never expose
    credentials, environment values or raw child stderr. No blind retry, implicit
    repair, or timer/worker changes outside the helper; a timeout is not retryable.
+
+## Focused reads
+
+For one configured repository, pass the requested command through the same
+helper. Use `explain N` for claim or resume reasons, `history N` for attempts,
+`config` for effective settings and sources, or `health` for prerequisites
+and doctor findings. Use `workers` for current slots and `events` for recent
+Linux journal history. A past event does not establish current ownership.
+`insights --dry-run` counts cached judgments only. Never substitute native
+Insights, which can fetch, run a model and write even in preview.
+Preserve unavailable evidence. See [coverage and limits](references/lifecycle.md#focused-reads).
 
 ## Status
 

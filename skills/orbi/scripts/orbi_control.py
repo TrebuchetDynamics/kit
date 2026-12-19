@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Orbi repository lifecycle controls, read-only host inventory and local user template maintenance.
 
-`python3 -B orbi_control.py [status|version|setup|start|update|stop|prune|help] [all] [--repo-dir PATH]
+`python3 -B orbi_control.py [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|help] [all | N] [--repo-dir PATH]
 [--config PATH] [--issue N] [--dry-run] [--wait] [--wait-minutes MINUTES] [--apply] [--json] [--verbose] [--work]`
 `python3 -B orbi_control.py set DEPLOYMENT {slots N | model PROVIDER/MODEL [THINKING]} [--json]`
 
@@ -33,7 +33,7 @@
   `--apply` removes verified candidates and reloads the user manager only if it
   removed templates. Configs are never deleted.
 
-Linux owns the mutations; macOS also supports status/version; help works on every platform.
+Linux owns the mutations; macOS supports read-only actions except events; help works on every platform.
 All subprocesses use an argv list (no shell). Secrets are never printed: the
 helper never copies credentials and never echoes environment values or child
 stderr. Minimum compatible Python: 3.11 (stdlib only, `tomllib` included).
@@ -106,8 +106,16 @@ PROBE_TIMEOUT = 20
 NATIVE_CAPTURE_LIMIT = 1024 * 1024
 # A version string alone doesn't certify that a fork has the reviewed behavior.
 # Review the exact release's command path and schema before adding it here.
-NATIVE_RELEASE = ('0.7.91', '554369e13a96a7f80d655fea4afbcdf8d6eacc22')
-NATIVE_CONTRACTS = {'config': {NATIVE_RELEASE: 1}, 'explain': {NATIVE_RELEASE: 3}}
+NATIVE_RELEASES = (
+    ('0.7.91', '554369e13a96a7f80d655fea4afbcdf8d6eacc22'),
+    ('0.7.92', '0373896dba8fff5e5ae781023e3adf9f30e9ecfd'),
+    ('0.7.93', '69e9cfe84fe52429e25ea5ddb1d02b4646dc4a09'),
+)
+NATIVE_CONTRACTS = {name: dict.fromkeys(NATIVE_RELEASES, schema) for name, schema in (
+    ('config', 1), ('explain', 3), ('check', 'text'), ('doctor', 'text'))}
+# Editable installs generate these non-module files alongside the source package.
+NATIVE_PACKAGING_FILES = frozenset('? src/orbi_cli.egg-info/' + name for name in (
+    'PKG-INFO', 'SOURCES.txt', 'dependency_links.txt', 'entry_points.txt', 'top_level.txt'))
 # The released console entry point is orbi.cli:main. Invoke it from the verified
 # source with site and ambient imports disabled, not through the shared script.
 NATIVE_ENTRY = ('import sys; sys.path.insert(0, sys.argv.pop(1)); '
@@ -1825,7 +1833,8 @@ QUEUE_QUERY = '''query($owner:String!, $name:String!, $cursor:String) {
 def github_read(ctx, argv):
     """Read JSON without leaking child output (including GraphQL error text)."""
     try:
-        proc = ctx.run(['gh', *argv], allow_failure=True)
+        # Repository identity and native explain are both bound to github.com.
+        proc = ctx.run(['gh', *argv], env={**ctx.env, 'GH_HOST': 'github.com'}, allow_failure=True)
         value = json.loads(proc.stdout)
         # gh exits nonzero for GraphQL errors even when data is partially usable.
         # Let the queue validator retain valid rows and disclose the errors.
@@ -1842,7 +1851,8 @@ def read_repository_policy(ctx, repo, relative):
     fix = 'check gh auth status, repository access, GitHub API limits and connectivity'
     try:
         proc = ctx.run(['gh', 'api', '-H', 'Accept: application/vnd.github.raw+json',
-                        f'repos/{repo}/contents/{relative}'], allow_failure=True)
+                        f'repos/{repo}/contents/{relative}'],
+                       env={**ctx.env, 'GH_HOST': 'github.com'}, allow_failure=True)
     except ControlError as exc:
         raise ControlError('repository_policy_unavailable', f'cannot read {path}: {exc.message}',
                            fix=exc.fix) from exc
@@ -2137,6 +2147,10 @@ def doctor_evidence(ctx, deployment):
         return {**unavailable, 'reason': exc.code}
     except (OSError, UnicodeError) as exc:
         return {**unavailable, 'reason': type(exc).__name__}
+    return doctor_verdict(proc)
+
+
+def doctor_verdict(proc):
     evidence = {'state': 'ok' if proc.returncode == 0 else 'failed', 'verdict': 'unavailable'}
     # Never infer details from check lines, journal text or stderr.
     line = proc.stdout.removesuffix('\n').rpartition('\n')[2]
@@ -2307,7 +2321,7 @@ def branch_value(value):
             and all(part and not part.startswith('.') and not part.endswith('.lock') for part in value.split('/')))
 
 
-def config_observation(proc, target, repo, version):
+def config_observation(proc, target, repo, version, *, extended=False):
     document = json.loads(proc.stdout, object_pairs_hook=unique_json_object, parse_constant=reject_json_constant)
     if type(document['version']) is not int or document['version'] != version:
         raise ValueError('unexpected config schema')
@@ -2349,6 +2363,27 @@ def config_observation(proc, target, repo, version):
                 or (key == 'active_milestone' and value is None and source != 'default')):
             raise ValueError('malformed effective setting')
         settings[key] = {'value': value, 'source': source}
+    if extended and not failed:
+        for name, entry in settings.items():
+            value = entry['value']
+            if isinstance(value, str):
+                entry['value'] = display_policy_name(value, branch=name == 'base_branch')
+        flags = ('keep_failed_worktrees', 'human_review_gate', 'auto_next_milestone', 'steering_enabled')
+        ids = ('pi_provider', 'pi_model', 'pi_thinking', 'review_pi_provider', 'review_pi_model', 'review_pi_thinking')
+        for key in (*flags, *ids):
+            if key not in row['keys']:
+                continue
+            item = row['keys'][key]
+            value, source = item['value'], item['source']
+            if source not in ('default', 'host', 'repository') or (source == 'repository' and policy_state != 'file'):
+                raise ValueError('malformed setting source')
+            if key in flags:
+                if type(value) is not bool:
+                    raise ValueError('malformed flag')
+            elif (not explain_match(value, r'[a-zA-Z0-9][a-zA-Z0-9._:+/-]{0,127}')
+                  or '//' in value or ':/' in value or '..' in value or EXPLAIN_SECRET.search(value)):
+                continue
+            settings[key] = {'value': value, 'source': source}
     # Upstream prints settings even on failure. Those defaults are not evidence.
     return {'policy_state': policy_state} if failed else {'policy_state': policy_state, 'settings': settings}
 
@@ -2412,6 +2447,14 @@ def explain_pr(value, repo):
     return f'https://github.com/{repo.full}/pull/{match[1]}' if match else None
 
 
+def display_policy_name(value, *, branch=False):
+    punctuation = ' ._-()' + ('/' if branch else '')
+    if (not 0 < len(value) <= 120 or not value.strip() or EXPLAIN_SECRET.search(value)
+            or not all(c.isalnum() or c in punctuation for c in value)):
+        return '[redacted]'
+    return value
+
+
 def explain_reason(row, *, resume):
     code = row['code']
     keys = EXPLAIN_RESUME_REASONS[code][1] if resume else EXPLAIN_CLAIM_FACTS[code]
@@ -2436,10 +2479,8 @@ def explain_reason(row, *, resume):
             valid = isinstance(value, str) or (code == 'outside_active_milestone' and key == 'milestone' and value is None)
             # Policy/label names can be arbitrary text. Only relay short, plain
             # names, never path/URL/assignment punctuation or credential forms.
-            if isinstance(value, str) and (not 0 < len(value) <= 120 or not value.strip()
-                    or EXPLAIN_SECRET.search(value)
-                    or not all(c.isalnum() or c in ' ._-()' for c in value)):
-                value = '[redacted]'
+            if isinstance(value, str):
+                value = display_policy_name(value)
         if not valid:
             raise ValueError('malformed explain reason fact')
         reason[key] = value
@@ -2494,7 +2535,7 @@ def explain_observation(proc, repo, number, version):
             'attempts': [explain_attempt(row, repo) for row in document['attempts']]}
 
 
-def native_observation(ctx, target, repo, command, *, issue=None):
+def native_observation(ctx, target, repo, command, *, issue=None, extended=False):
     """Observe one reviewed deployment contract; never pass through command output."""
     def result(state, reason=None, *, version=None, data=None):
         return {'state': state, 'version': version, 'data': data, 'reason': reason}
@@ -2508,9 +2549,9 @@ def native_observation(ctx, target, repo, command, *, issue=None):
             or not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_.-]{1,100}', repo.full)
             or repo.full.rsplit('/', 1)[-1] in ('.', '..')):
         return result('invalid', 'unsafe native observation scope')
-    if command == 'explain':
-        # Explain uses repo_dir for slots and recovery, not just --repo for
-        # GitHub. v0.7.91 defaults repo_dir to the config's parent and
+    if command in ('explain', 'doctor', 'check'):
+        # These commands inspect the checkout and deployment. Upstream
+        # defaults repo_dir to the config's parent and
         # deploy_home to repo_dir. Refuse paths that native may expand
         # differently from Kit's literal deployment selection.
         native_repo = target.repo_dir or target.config_path.parent
@@ -2518,16 +2559,21 @@ def native_observation(ctx, target, repo, command, *, issue=None):
         if (native_repo != repo.path or native_home != target.deploy_home
                 or any(re.search(r'^~|\$(?:\w|\{)', target.data.get(key, ''))
                        for key in ('repo_dir', 'deploy_home'))):
-            return result('invalid', 'native explain paths do not match the selected repository and deployment')
+            return result('invalid', f'native {command} paths do not match the selected repository and deployment')
     summary = local_deployment_summary(ctx, target)
     engine = summary['engine']
     version = NATIVE_CONTRACTS[command].get((engine['version'], engine['revision']))
     if engine['state'] != 'verified' or version is None:
         return result('unsupported', 'deployment engine contract is not verified and reviewed')
+    # Upstream check executes pi_executable --version. Only the selected pi
+    # launcher is covered by the deployment harness verification.
+    if command == 'check' and (target.data.get('pi_executable', 'pi') != 'pi'
+                               or summary['harness']['state'] != 'verified'):
+        return result('unavailable', 'prerequisite probe needs a verified pi launcher')
     if summary['bootstrap'] != 'compatible':
         return result('unavailable', 'deployment bootstrap or harness unavailable')
     try:
-        # Config and issue detail in one status call share a verified entry and deadline.
+        # All probes for one request share the verified entry point and deadline.
         key = (target.config_path, target.deploy_home, engine['version'], engine['revision'])
         if key not in ctx.native_entries:
             env = scoped_env(ctx, target)
@@ -2552,7 +2598,7 @@ def native_observation(ctx, target, repo, command, *, issue=None):
             files = ctx.run(['git', '-C', target.deploy_home, 'ls-files', '-v', '-z', '--full-name',
                              '--stage', '--others', '--', 'src', ':(exclude,glob)src/**/__pycache__/**'],
                             native='source', allow_failure=True)
-            paths = files.stdout.split('\0')[:-1]
+            paths = [p for p in files.stdout.split('\0')[:-1] if p not in NATIVE_PACKAGING_FILES]
             if (files.returncode or not files.stdout.endswith('\0')
                     or not all(re.fullmatch(r'H 100(?:644|755) [0-9a-f]{40} 0\tsrc/orbi/.+', path)
                                for path in paths)
@@ -2565,12 +2611,11 @@ def native_observation(ctx, target, repo, command, *, issue=None):
                 return result('unavailable', 'scoped engine did not confirm the deployed version')
             ctx.native_entries[key] = argv, env
         argv, env = ctx.native_entries[key]
-        selector = []
-        if command == 'explain':
-            selector = [str(issue)]
-            # Explain's branch PR lookups can use the checkout instead of --repo.
-            env = {**env, 'GH_HOST': 'github.com', 'GH_REPO': f'github.com/{repo.full}'}
-        proc = ctx.run([*argv, command, *selector, '--config', config, '--repo', repo.full, '--json'],
+        selector = [str(issue)] if command == 'explain' else []
+        # Native policy and PR reads can inherit a different host or checkout.
+        env = {**env, 'GH_HOST': 'github.com', 'GH_REPO': f'github.com/{repo.full}'}
+        scope = [] if version == 'text' else ['--repo', repo.full, '--json']
+        proc = ctx.run([*argv, command, *selector, '--config', config, *scope],
                        env=env, cwd=target.deploy_home, native=command, allow_failure=True)
     except ControlError as exc:
         if exc.code == 'capture_limit':
@@ -2582,6 +2627,24 @@ def native_observation(ctx, target, repo, command, *, issue=None):
         return result('invalid', 'native observation output is not UTF-8')
     except (OSError, ValueError):
         return result('unavailable', 'native observation could not run')
+    if proc.returncode and not proc.stdout and re.search(
+            rb'\b(?:GraphQL|gh): (?:API |secondary )?rate limit (?:already )?exceeded\b', proc.stderr, re.I):
+        return result('unavailable', 'GitHub API rate limit exceeded')
+    if command == 'doctor':
+        evidence = doctor_verdict(proc)
+        if evidence['verdict'] != 'available':
+            return result('unavailable', 'missing or inconsistent doctor verdict')
+        return evidence
+    if command == 'check':
+        if proc.returncode:
+            known = {'python', 'platform', 'commands', 'gh', 'gh_auth', 'pi', 'config', 'systemd_session', 'launchd_session',
+                     'repo_access', 'transport', 'model_provider'}
+            failures = CHECK_FAILED.findall(proc.stdout + '\n' + proc.stderr.decode('utf-8', 'replace'))
+            failed = sorted(known.intersection(failures))
+            return {'state': 'failed', 'failed': failed} if failed else result('unavailable', 'check did not complete')
+        if re.fullmatch(r'prerequisites=ok checks=[1-9][0-9]{0,3}', proc.stdout.removesuffix('\n').rpartition('\n')[2]):
+            return {'state': 'ok'}
+        return result('invalid', 'missing final prerequisites verdict')
     if command == 'explain':
         if proc.returncode and not proc.stdout:
             return result('unavailable', 'native explain read failed')
@@ -2595,7 +2658,7 @@ def native_observation(ctx, target, repo, command, *, issue=None):
     if proc.returncode not in (0, 3) and not proc.stdout:
         return result('unavailable', 'native config command failed without a document')
     try:
-        data = config_observation(proc, target, repo, version)
+        data = config_observation(proc, target, repo, version, extended=extended)
     except (ValueError, TypeError, KeyError, RecursionError):
         return result('invalid', 'native config document failed schema or scope validation')
     state = data['policy_state']
@@ -2715,9 +2778,13 @@ def current_run(ctx, target, repos, unit, *, manager='user', worker=None):
             # Capture before explain, but never assign an issue from a lock alone.
             started = slot_process_start(pid)
             slot = host_slot_issue(HOST_PROC / pid, pid, worker['repo_dir'], unique=True)
-            if slot is None or not native_worker_config(ctx, target, binding, child):
-                started = None
-            worker.update(binding=binding, pid=pid, child=child, slot=slot, started=started)
+            # A stale unit or override invalidates journal attribution too.
+            # Retain lock evidence so conflicting workers remain ambiguous.
+            verified = native_worker_config(ctx, target, binding, child)
+            worker.update(binding=binding, pid=pid, child=child, slot=slot,
+                          started=started if slot is not None and verified else None)
+            if not verified:
+                return unknown
 
         def journal_conflict():
             if worker is not None:
@@ -2772,6 +2839,8 @@ def current_run(ctx, target, repos, unit, *, manager='user', worker=None):
                 continue
             if match[2] in {'run_end', 'run_failed'}:
                 ended = True
+            if match[2] == 'heartbeat':
+                details['heartbeat'] = heartbeat_fields(fields)
             for key, pattern in (('phase', r'[a-z_]{1,40}'),
                                  ('last_activity', r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z')):
                 value = fields.get(key, '')
@@ -3269,7 +3338,7 @@ def status_darwin(ctx, repo, target, *, issue=None):
         'activity': activity,
         'scheduler': {'state': 'launchd', 'labels': plist_labels(ctx, target),
                       'active': 'unavailable',
-                      'reason': 'macOS is status-only; active state needs launchctl'},
+                      'reason': 'macOS is read-only; active state needs launchctl'},
         'queue': queue,
         'doctor': (doctor_evidence(ctx, target) if (harness['state'] == 'verified' or harness['management'] == 'legacy' and harness['state'] == 'unknown')
                    else {'state': 'skipped', 'reason': 'harness unavailable/drifted'}),
@@ -5234,11 +5303,15 @@ def render_issue_explanation(ctx, view):
         keep = data['resume']['keep']
         worktree = 'present' if keep['worktree'] else 'absent'
         ctx.out.write(f"  keep: worktree={worktree} pr={keep['pr_url'] or '-'}\n")
-    if not data['attempts']:
+    render_attempts(ctx, data['attempts'])
+
+
+def render_attempts(ctx, attempts):
+    if not attempts:
         ctx.out.write('  Recorded attempts: none\n')
         return
     ctx.out.write('  Recorded attempts (oldest first; PR links are not ownership or merge proof):\n')
-    for row in data['attempts']:
+    for row in attempts:
         line = (f"    by={row['by'] or '-'} run={row['run_id'] or '-'} "
                 f"started={row['started_at'] or '-'} ended={row['ended'] or 'open'}")
         for key, label in (('reason_code', 'reason'), ('pr_url', 'pr'), ('review_rounds', 'review_rounds')):
@@ -5251,6 +5324,8 @@ def render(ctx, document, json_mode, *, verbose=False):
     if json_mode:
         ctx.out.write(json.dumps(document, indent=2) + '\n')
         return
+    if document.get('action') in READ_ACTIONS:
+        return render_read(ctx, document)
     if document.get('action') == 'prune':
         if not document['candidates']:
             ctx.out.write('No verified stale user unit templates.\n')
@@ -8155,6 +8230,228 @@ def command_status_all(ctx, *, work):
     return document
 
 
+READ_ACTIONS = {
+    'explain': ('explain N', 'Show claim or resume reasons and attempts for one issue.'),
+    'config': ('config', 'Show effective non-secret settings and their sources.'),
+    'health': ('health', 'Check deployment prerequisites, doctor verdict and host load without repairs.'),
+    'workers': ('workers', 'Inspect configured local worker slots without reading the queue.'),
+    'history': ('history N', 'List recorded attempts for one issue, oldest first.'),
+    'events': ('events', 'Read recent repository-scoped lifecycle events from the Linux user journal.'),
+    'insights': ('insights --dry-run', 'Count cached delivery judgments without fetching, judging or writing.'),
+}
+
+
+def cached_insights(target, repo):
+    path = target.deploy_home / '.orbi/insights' / (repo.full.replace('/', '-') + '.json')
+    deliveries = dict.fromkeys(('judged', 'failed', 'unclear'), 0)
+    categories = dict.fromkeys(('spec_gap', 'delivery_defect', 'evolution', 'unclear'), 0)
+    try:
+        raw = bounded_text(checked_path(path, 'insights cache'), limit=NATIVE_CAPTURE_LIMIT)
+        cache = json.loads(raw, object_pairs_hook=unique_json_object, parse_constant=reject_json_constant)
+        if type(cache['version']) is not int or cache['version'] != 1 or not isinstance(cache['deliveries'], dict):
+            raise ValueError
+        for pr, row in cache['deliveries'].items():
+            if (not re.fullmatch(r'[1-9][0-9]{0,18}', pr) or not positive_issue(int(pr))
+                    or not isinstance(row['verdicts'], list)):
+                raise ValueError
+            deliveries[row['status']] += 1
+            for verdict in row['verdicts']:
+                category = verdict['category']
+                categories['evolution' if category == 'requirement_change' else category] += 1
+    except OSError:
+        return {'state': 'unavailable', 'reason': 'no readable local Insights cache'}
+    except (ControlError, ValueError, TypeError, KeyError, RecursionError):
+        return {'state': 'invalid', 'reason': 'unsafe or invalid Insights v1 cache'}
+    return {'state': 'ok', 'data': {'source': 'local cache', 'deliveries': deliveries, 'categories': categories}}
+
+
+def configured_services(ctx, target):
+    """Bound only the configured service instances. Timer state cannot identify a worker."""
+    services = {}
+    for index in range(1, min(target.max_concurrency, MAX_INSTANCES) + 1):
+        unit = f'{target.prefix}@{index}.service'
+        if not re.fullmatch(r'orbi[-a-zA-Z0-9_.]*@[0-9]+\.service', unit):
+            raise ControlError('invalid_unit_name', 'unrecognized service name', fix='verify unit_name')
+        owned, state = False, 'unavailable'
+        try:
+            probe = systemctl_show(ctx, unit, 'FragmentPath')
+            path = probe.stdout.strip()
+            if (not probe.returncode and path and Path(path).is_absolute()
+                    and len(re.findall(r'\bORBI_CONFIG=', bounded_text(checked_path(path, 'service')))) == 1
+                    and fragment_kind(path, unit) in ('instance', 'template')
+                    and installed_config(path, home_dir(ctx)) == target.config_path):
+                owned = True
+                observed = systemctl_state(ctx, unit)
+                if observed in DRAIN_STATES | INACTIVE_STATES:
+                    state = observed
+        except (ControlError, OSError, ValueError):
+            pass
+        services[unit] = {'owned': owned, 'installed': owned, 'state': state}
+    return services
+
+
+EVENT_PATTERN = r'^(INFO|WARNING|ERROR) \[([0-9a-f]{8})\] (picked|run_start|heartbeat|run_failed|run_end) '
+DURATION = r'[0-9]{1,8}(?:h[0-9]{1,2}m|m|(?:\.[0-9])?s)'
+
+
+def heartbeat_fields(fields):
+    return {key: fields[key] for key, pattern in (
+        ('elapsed', DURATION), ('idle', DURATION), ('state', 'model_wait(_slow)?'))
+        if re.fullmatch(pattern, fields.get(key, ''))}
+
+
+def journal_event(line, units, repo):
+    row = json.loads(line, object_pairs_hook=unique_json_object)
+    unit, message = row['_SYSTEMD_USER_UNIT'], row['MESSAGE']
+    if unit not in units or not isinstance(message, str) or len(message) > 8192:
+        return None
+    match = re.fullmatch(EVENT_PATTERN + '(.*)', message)
+    if not match:
+        return None
+    fields = unique_json_object([token.split('=', 1) for token in shlex.split(match[4]) if '=' in token])
+    kind, run = match[3], match[2]
+    if kind == 'picked':
+        name, number = fields['repo'], fields['issue']
+    else:
+        name, _, number = fields['issue'].rpartition('#')
+        if fields.get('run', run if kind == 'heartbeat' else None) != run:
+            return None
+    if (name.casefold() != repo.full.casefold() or not re.fullmatch(r'[1-9][0-9]{0,18}', number)
+            or not positive_issue(int(number))):
+        return None
+    event = {'event': kind, 'unit': unit, 'issue': int(number),
+             'tick_id' if kind == 'picked' else 'run_id': run}
+    stamp = row.get('__REALTIME_TIMESTAMP')
+    if isinstance(stamp, str) and re.fullmatch('[0-9]{1,17}', stamp):
+        event['timestamp_us'] = int(stamp)
+    if kind == 'heartbeat':
+        event.update(heartbeat_fields(fields))
+    elif kind == 'run_end':
+        if re.fullmatch('pr_opened|issue_closed|ops_delivered|ticket_only', fields.get('result', '')):
+            event['result'] = fields['result']
+        if re.fullmatch(DURATION, fields.get('elapsed', '')):
+            event['elapsed'] = fields['elapsed']
+    return event
+
+
+def recent_events(ctx, services, repo, configured):
+    units = [unit for unit, item in services.items() if item['owned']]
+    if not units:
+        return {'state': 'unavailable', 'reason': 'no verified local service bindings'}
+    options = [part for unit in units for part in ('-u', unit)]
+    try:
+        proc = ctx.run(['journalctl', '--user', *options, '--grep=' + EVENT_PATTERN, '-n', '50',
+                        '--no-pager', '-o', 'json', '--output-fields=MESSAGE,_SYSTEMD_USER_UNIT'],
+                       allow_failure=True, native='journal')
+    except (ControlError, OSError, ValueError):
+        return {'state': 'unavailable', 'reason': 'journal read failed or exceeded its limit'}
+    if proc.returncode:
+        return {'state': 'unavailable', 'reason': 'no readable matching journal evidence'}
+    events = []
+    lines = proc.stdout.splitlines()[:50]
+    for line in lines:
+        try:
+            event = journal_event(line, units, repo)
+        except (KeyError, TypeError, ValueError, RecursionError):
+            continue
+        if event:
+            events.append(event)
+    return {'state': 'ok', 'data': {'events': events, 'skipped': len(lines) - len(events),
+                                    'units_read': len(units), 'configured': configured}}
+
+
+def command_read(ctx, args):
+    repo = repo_identity(ctx, args.repo_dir or ctx.cwd)
+    target = select_target(ctx, repo, args.config, require=True)
+    validate_target(target, repo)
+    action = args.action
+    if action in ('explain', 'history'):
+        view = explain_issue(ctx, target, repo, args.number)
+        if action == 'history' and view['state'] == 'ok':
+            view['data'] = {key: view['data'][key] for key in ('issue', 'attempts')}
+    elif action == 'config':
+        view = native_observation(ctx, target, repo, 'config', extended=True)
+    elif action == 'health':
+        local = local_deployment_summary(ctx, target)
+        checks = native_observation(ctx, target, repo, 'check')
+        doctor = native_observation(ctx, target, repo, 'doctor')
+        load = host_load_evidence()
+        state = 'ok'
+        if 'failed' in (checks['state'], doctor['state']) or load['state'] == 'high':
+            state = 'attention'
+        elif checks['state'] != 'ok' or doctor['state'] != 'ok' or doctor.get('unknown'):
+            state = 'unknown'
+        view = {'state': state, 'data': {
+            'engine': local['engine']['state'], 'version': local['engine']['version'],
+            'bootstrap': local['bootstrap'], 'harness': local['harness']['state'],
+            'prerequisites': checks, 'doctor': doctor, 'host_load': load}}
+    elif action == 'insights':
+        view = cached_insights(target, repo)
+    elif action == 'events':
+        view = recent_events(ctx, configured_services(ctx, target), repo, target.max_concurrency)
+    else:
+        if ctx.platform == 'linux':
+            snapshot = {'state': 'ok', 'services': configured_services(ctx, target),
+                        'inventory': {'configured_slots_covered': target.max_concurrency <= MAX_INSTANCES}}
+            activity = activity_linux(ctx, target, repo, snapshot, workers={})
+        else:
+            activity = activity_darwin(ctx, target)
+        view = {'state': 'ok', 'data': {'slots': activity['slots'], 'working': activity['working'],
+                                       'configured': target.max_concurrency}}
+    return {'action': action, 'repo': repo.full, 'platform': ctx.platform, **view}
+
+
+def render_read(ctx, view):
+    action = view['action']
+    ctx.out.write(f"{view['repo']} {action}\n")
+    if view['state'] != 'ok' and action != 'health':
+        ctx.out.write(f"  {view['state']} — {view['reason']}\n")
+        return
+    data = view['data']
+    if action == 'explain':
+        render_issue_explanation(ctx, view)
+    elif action == 'history':
+        ctx.out.write(f"Issue #{data['issue']['number']}\n")
+        render_attempts(ctx, data['attempts'])
+    elif action == 'config':
+        ctx.out.write(f"  Repository policy {data['policy_state']}\n")
+        for key, entry in data['settings'].items():
+            ctx.out.write(f"  {key}={entry['value']} ({entry['source']})\n")
+    elif action == 'health':
+        ctx.out.write(f"  {view['state']} — Engine {data['version'] or 'unknown'} ({data['engine']})  "
+                      f"bootstrap={data['bootstrap']}  harness={data['harness']}\n")
+        for key in ('prerequisites', 'doctor', 'host_load'):
+            item = data[key]
+            details = [item['state']]
+            if item.get('failed'):
+                details.append(', '.join(item['failed']))
+            if item.get('unknown'):
+                details.append('unverified ' + ', '.join(item['unknown']))
+            if item.get('reason'):
+                details.append(item['reason'])
+            if 'load_1m' in item:
+                details.append(f"1m load {item['load_1m']} across {item['cpus']} CPUs")
+            ctx.out.write(f"  {key} " + ' — '.join(details) + '\n')
+    elif action == 'workers':
+        ctx.out.write(f"  Configured slots {data['configured']}\n")
+        for unit, slot in data['slots'].items():
+            detail = ' '.join(f'{k}={slot[k]}' for k in ('health', 'run_id', 'phase', 'last_activity') if k in slot)
+            if slot.get('heartbeat'):
+                detail += '  last heartbeat ' + ' '.join(f'{k}={v}' for k, v in slot['heartbeat'].items())
+            issue = f" #{slot['issue']['number']}" if 'issue' in slot else ''
+            ctx.out.write(f"  {unit} {slot['state']}{issue} {detail}\n")
+    elif action == 'events':
+        ctx.out.write(f"  Read {data['units_read']}/{data['configured']} services, skipped {data['skipped']} records\n")
+        for event in data['events']:
+            stamp = event.get('timestamp_us')
+            when = datetime.fromtimestamp(stamp // 1000000, timezone.utc).isoformat() if stamp else 'time unknown'
+            facts = ' '.join(f'{k}={v}' for k, v in event.items() if k not in ('timestamp_us', 'event', 'issue'))
+            ctx.out.write(f"  {when} {event['event']} #{event['issue']} {facts}\n")
+    elif action == 'insights':
+        for group in ('deliveries', 'categories'):
+            ctx.out.write(f'  cached {group} ' + ' '.join(f'{k}={v}' for k, v in data[group].items()) + '\n')
+
+
 def command_status(ctx, args):
     if args.scope == 'all':
         return command_status_all(ctx, work=args.work)
@@ -8188,7 +8485,7 @@ def command_version(ctx, args):
 
 def action_usage():
     prefix = 'python3 -B orbi_control.py '
-    return (prefix + '[' + '|'.join(name for name in ACTIONS if name != 'set') + '] [all] '
+    return (prefix + '[' + '|'.join(name for name in ACTIONS if name != 'set') + '] [all | N] '
             '[--repo-dir PATH] [--config PATH] [--issue N] [--dry-run] [--json] [--verbose] [--work] '
             '[--pi-providers PATH --pi-provider ID --pi-model ID [--pi-thinking LEVEL] [--allow-metered]] '
             '[--resume-setup] [--harness {pi-bolt,pi}] [--stop] [--wait] [--wait-minutes MINUTES] [--apply]\n'
@@ -8200,7 +8497,7 @@ def command_help(ctx, args):
         '--harness': 'new setup or absent start: pi-bolt (new default) or pi; existing start rejects selectors; no migration',
         '--repo-dir': 'canonical repository checkout (default: current directory)',
         '--config': 'explicit native Orbi config; update binds its repo_dir if --repo-dir is omitted',
-        '--dry-run': 'preview without locking, writing, installing or activating',
+        '--dry-run': 'preview without locking, writing, installing or activating. Required for cached insights.',
         '--json': 'print one JSON document',
         '--verbose': 'status all only: print per-unit rows and full coverage details in text',
         '--work': 'status all only: count open issues with the repository queue label (default ai-ready) or ai-fix-needed per repo and suggest where to cut idle capacity',
@@ -8280,6 +8577,8 @@ def command_help(ctx, args):
              'outcome': 'Read-only host overview: distinct deployments/services, installed and loaded evidence, partial coverage; no queue or doctor fan-out.'},
             {'command': '/orbi version --json',
              'outcome': 'Identify one deployment engine read-only; no bootstrap, scheduler or network probes.'},
+            *({'command': '/orbi ' + syntax.replace(' N', ' 47') + ' --json', 'outcome': effect}
+              for syntax, effect in READ_ACTIONS.values()),
             {'command': '/orbi status --json', 'outcome': 'Inspect only; bare /orbi is equivalent.'},
             {'command': '/orbi status --issue 47 --json',
              'outcome': 'Keep the repository summary and add the verified deployment’s explanation and recorded attempts for issue #47, when available.'},
@@ -8351,7 +8650,7 @@ def command_help(ctx, args):
                           'status or the error scheduler evidence. Offer authorized stop only when '
                           'deliberately re-preparing or pausing; do not stop workers to pass a preview. '
                           'Existing valid start skips preparation.',
-            'platform': 'unsupported_platform: use Linux for authorized mutations; macOS supports status/version/help; '
+            'platform': 'unsupported_platform: use Linux for authorized mutations; macOS supports read-only actions except events; '
                         'other platforms support help only.',
             'update': 'update_busy/source_dirty/sync_engine_source_failed: inspect concurrent work, preserve tracked '
                       'checkout changes, and inspect the failed fetch or channel privately. Update never '
@@ -8375,7 +8674,7 @@ def command_help(ctx, args):
         'boundaries': [
             'Direct Python helper syntax (not public skill syntax): ' + action_usage(),
             'Minimum Python 3.11; the Python floor guard also applies to help.',
-            'Linux supports mutations; macOS supports status, version and help; other platforms '
+            'Linux supports mutations; macOS supports read-only actions except events; other platforms '
             'support help only.',
             'Help needs no repository or deployment and reads no deployment, config, '
             'environment values or scheduler; it runs no subprocess and performs no writes.',
@@ -8441,6 +8740,12 @@ ACTIONS = {
         'when': 'Run to identify the selected deployment without scheduler, queue, authentication or network reads. '
                 'Absent is unconfigured; unverifiable release metadata is unknown, never the global CLI version.',
     },
+    **{name: {
+        'handler': command_read, 'effect': effect, 'mutates': 'none',
+        'platforms': ['linux'] if name == 'events' else ['linux', 'darwin'],
+        'applies': ['--repo-dir', '--config', '--json'] + (['--dry-run'] if name == 'insights' else []),
+        'when': f'Use /orbi {syntax} to inspect one configured repository.',
+    } for name, (syntax, effect) in READ_ACTIONS.items()},
     'setup': {
         'handler': command_setup,
         'effect': 'Stage pinned source/config and provider metadata; validate without activation.',
@@ -8583,6 +8888,12 @@ def unsupported_flag(action, flag):
     return ControlError(code, message, fix=fix, exit_code=2)
 
 
+def issue_number(values, selector, fix):
+    if len(values) != 1 or not re.fullmatch(r'[0-9]{1,19}', values[0]) or not positive_issue(int(values[0])):
+        raise ControlError('invalid_issue_selection', f'{selector} requires one positive integer', fix=fix, exit_code=2)
+    return int(values[0])
+
+
 def parse_args(argv):
     parser = argparse.ArgumentParser(
         prog='orbi_control.py', allow_abbrev=False,
@@ -8593,11 +8904,11 @@ def parse_args(argv):
                     '\nOrbi lifecycle controls:\n'
                     + '\n'.join(f"{name} [{entry['mutates']}]: {entry['effect']}"
                                 for name, entry in ACTIONS.items())
-                    + ' Default: status. Linux mutates; macOS also supports status/version; '
+                    + ' Default: status. Linux mutates; macOS supports read-only actions except events; '
                     'help works everywhere; minimum Python 3.11.')
     parser.add_argument('action', nargs='?', default='status',
                         metavar='[' + '|'.join(ACTIONS) + ']')
-    parser.add_argument('operands', nargs='*', help='status all, update all, or set deployment and values')
+    parser.add_argument('operands', nargs='*', help='issue number for explain/history, all for status/update, or set deployment and values')
     parser.add_argument('--repo-dir', default=None,
                         help='canonical repository checkout (default: current directory)')
     parser.add_argument('--config', default=None,
@@ -8631,7 +8942,7 @@ def parse_args(argv):
                         help='confirm an explicit metered provider selection for model set or new setup/start')
     args = parser.parse_intermixed_args(argv)
     args.scope = None
-    if args.action != 'set' and args.operands:
+    if args.action not in ('set', 'history', 'explain') and args.operands:
         if args.operands != ['all']:
             parser.error('expected literal all for host inventory; see help')
         args.scope = 'all'
@@ -8724,11 +9035,12 @@ def main(argv=None, *, env=None, platform=None, cwd=None, stdout=None, stderr=No
             if args.action != 'status' or args.scope is not None or args.work:
                 raise ControlError('invalid_issue_selection', '--issue requires repository status without all or --work',
                                    fix=fix, exit_code=2)
-            if (len(args.issue) != 1 or not re.fullmatch(r'[0-9]{1,19}', args.issue[0])
-                    or not positive_issue(int(args.issue[0]))):
-                raise ControlError('invalid_issue_selection', '--issue requires one positive integer',
-                                   fix=fix, exit_code=2)
-            args.issue = int(args.issue[0])
+            args.issue = issue_number(args.issue, '--issue', fix)
+        if args.action in ('explain', 'history'):
+            args.number = issue_number(args.operands, args.action, f'use /orbi {args.action} N')
+        if args.action == 'insights' and not args.dry_run:
+            raise ControlError('invalid_insights_selection', 'insights requires --dry-run',
+                               fix='use /orbi insights --dry-run for cached counts', exit_code=2)
         fleet_update = args.action == 'update' and args.scope == 'all'
         host_status = args.action == 'status' and args.scope == 'all'
         if args.scope is not None and (not (fleet_update or host_status) or any(
@@ -8791,14 +9103,14 @@ def main(argv=None, *, env=None, platform=None, cwd=None, stdout=None, stderr=No
             if ctx.platform == 'darwin':
                 raise ControlError(
                     'unsupported_platform',
-                    'macOS supports status/version only; setup/start/update/set/stop/prune is refused before any '
-                    'side effect',
-                    fix='run `/orbi status` on macOS; use Linux for authorized lifecycle mutations',
+                    'macOS supports status and other read-only actions except journal events. '
+                    'This action requires Linux.',
+                    fix='use /orbi status on macOS or run the requested action on Linux',
                     exit_code=2)
             raise ControlError(
                 'unsupported_platform',
                 f'platform {ctx.platform} is unsupported; Linux mutates and macOS is '
-                'read-only (status/version)',
+                'read-only (events require Linux)',
                 fix='run status on a supported host', exit_code=2)
         document = entry['handler'](ctx, args)
         record_lifecycle(ctx, ctx.lifecycle_home, args, document.get('status'))

@@ -6058,6 +6058,199 @@ class RunningStatusTests(unittest.TestCase):
         config.write_text(config.read_text().replace(f'sha:{PIN}', f'sha:{CONFIG_PIN}'))
         return config
 
+    def focused(self, action, *options, json_mode=True):
+        before = snapshot(self.h.home), snapshot(self.h.repo)
+        code, result, err = self.h.run(action, options=('--public', *options), json_mode=json_mode)
+        self.assertEqual(code, 0, (result, err))
+        self.assertEqual((snapshot(self.h.home), snapshot(self.h.repo)), before)
+        for private in (SECRET, '/private', 'session_file'):
+            self.assertNotIn(private, str(result) + err)
+        if json_mode:
+            self.assertEqual(result['action'], action)
+            self.assertEqual(result['repo'], REPO)
+        return result
+
+    def test_focused_config_explain_history(self):
+        config = self.config_fixture()
+        self.issue_rules(config, self.issue_fixture(running=True))
+        self.assertEqual(self.focused('config')['data']['settings']['dispatch_label']['value'], 'ai-ready')
+        self.assertEqual(self.focused('explain', '47')['data']['resume']['state'], 'running')
+        history = self.focused('history', '47')['data']
+        self.assertEqual(set(history), {'issue', 'attempts'})
+        self.assertEqual([row['run_id'] for row in history['attempts']], ['1234abcd', '5678cdef'])
+        self.assertIn('tests_failed', self.focused('history', '47', json_mode=False))
+        self.issue_rules(config, self.issue_fixture())
+        self.assertEqual(self.focused('history', '47')['data']['attempts'], [])
+        self.issue_rules(config, dict(self.issue_fixture(), version=4))
+        self.assertEqual(self.focused('history', '47')['state'], 'invalid')
+        self.assertFalse(any(c['tool'] in ('gh', 'journalctl', 'systemctl') for c in self.h.calls()))
+
+    def test_focused_health(self):
+        config = self.config_fixture()
+        self.rules(*native_config_rules(config, native_config_document(config)),
+                   {'tool': 'orbi', 'argv_exact': ['check', '--config', str(config)],
+                    'if_engine_entry': True, 'stdout': SECRET + '\nprerequisites=ok checks=7\n'},
+                   {'tool': 'orbi', 'argv_exact': ['doctor', '--config', str(config)],
+                    'stdout': SECRET + '\ndoctor=attention failed=timer\n', 'exit': 3})
+        report = self.focused('health')
+        self.assertEqual(report['state'], 'attention')
+        data = report['data']
+        self.assertEqual(data['prerequisites']['state'], 'ok')
+        self.assertEqual(data['doctor']['failed'], ['timer'])
+        self.assertIn('timer', self.focused('health', json_mode=False))
+        self.assertFalse(any('status' in c['argv'] for c in self.h.calls()))
+
+    def test_focused_config_private_values(self):
+        config = self.config_fixture()
+        self.h.env.update(GH_HOST='foreign.invalid', GH_REPO='other/repo')
+        document = native_config_document(config, milestone='github_pat_' + SECRET)
+        settings = document['repositories'][0]['keys']
+        settings['pi_provider'] = {'value': 'openai-codex', 'source': 'host'}
+        settings['pi_model'] = {'value': 'https://private/' + SECRET, 'source': 'host'}
+        rules = native_config_rules(config, document)
+        rules[-1]['if_env'].update(GH_HOST='github.com', GH_REPO=f'github.com/{REPO}')
+        self.rules(*rules)
+        data = self.focused('config')['data']['settings']
+        self.assertEqual(data['active_milestone']['value'], '[redacted]')
+        self.assertEqual(data['pi_provider']['value'], 'openai-codex')
+        self.assertNotIn('pi_model', data)
+
+    def test_focused_health_guards(self):
+        config = self.config_fixture()
+        self.rules(*native_config_rules(config, native_config_document(config)),
+                   {'tool': 'orbi', 'argv_exact': ['check', '--config', str(config)],
+                    'if_engine_entry': True, 'exit': 1,
+                    'stderr': 'check_failed check=systemd_session reason=' + SECRET},
+                   {'tool': 'orbi', 'argv_exact': ['doctor', '--config', str(config)],
+                    'if_engine_entry': True, 'stdout': 'doctor=ok unknown=' + SECRET})
+        data = self.focused('health')['data']
+        self.assertEqual(data['prerequisites']['failed'], ['systemd_session'])
+        self.assertEqual(data['doctor']['state'], 'unavailable')
+        self.h.clear_calls()
+        with config.open('a') as handle:
+            handle.write('\npi_executable = "custom"\n')
+        data = self.focused('health')['data']
+        self.assertEqual(data['prerequisites']['state'], 'unavailable')
+        self.assertFalse(any('check' in c['argv'] for c in self.h.calls()))
+
+    def test_focused_rate_limit_is_not_a_permission_verdict(self):
+        config = self.config_fixture()
+        limited = {'exit': 1, 'stderr': 'GraphQL: API rate limit already exceeded for user ID 1234. ' + SECRET}
+        self.rules(*native_config_rules(config, native_config_document(config)),
+                   {'tool': 'orbi', 'argv_contains': ['check'], **limited,
+                    'stderr': 'check_failed check=repo_access reason=' + limited['stderr']},
+                   {'tool': 'orbi', 'argv_contains': ['doctor'], **limited},
+                   {'tool': 'orbi', 'argv_contains': ['explain'], **limited})
+        health = self.focused('health')['data']
+        for view in (health['prerequisites'], health['doctor'], self.focused('explain', '47')):
+            self.assertEqual(view['state'], 'unavailable')
+            self.assertIn('rate limit', view['reason'])
+            self.assertNotIn('1234', view['reason'])
+
+    def test_focused_unsupported_engine(self):
+        self.config_fixture(version='0.7.99')
+        self.rules()
+        for cmd in [('explain', '42'), ('history', '42'), ('config',)]:
+            self.assertEqual(self.focused(*cmd)['state'], 'unsupported')
+        with mock.patch.object(helper, 'host_load_evidence', return_value={'state': 'ok'}):
+            report = self.focused('health')
+        self.assertEqual(report['state'], 'unknown')
+        for probe in ('prerequisites', 'doctor'):
+            self.assertEqual(report['data'][probe]['state'], 'unsupported')
+        for call in self.h.calls():
+            if call['tool'] == 'orbi':
+                self.assertEqual(call['argv'], ['--version'])
+
+    def test_focused_workers_refuse_stale_or_overridden_service(self):
+        for change in ('NeedDaemonReload=yes', 'NeedDaemonReload=no\nDropInPaths=/other/override.conf'):
+            with self.subTest(change=change):
+                binding = self.binding(1, 42, '1234abcd')
+                binding[0]['stdout'] = binding[0]['stdout'].replace('NeedDaemonReload=no', change)
+                self.rules(*binding, services={1: 'active'})
+                data = self.focused('workers')['data']
+                slot = data['slots'][self.prefix + '@1.service']
+                self.assertEqual(slot['state'], 'active/issue unknown')
+                self.assertNotIn('issue', slot)
+                self.assertIsNone(data['working']['value'])
+
+    def test_focused_workers_and_events(self):
+        binding = self.binding(1, 42, '1234abcd')
+        entry = json.loads(binding[1]['stdout'])
+        entry['MESSAGE'] = f'INFO [1234abcd] heartbeat issue={REPO}#42 idle=12s state=model_wait elapsed=2m'
+        binding[1]['stdout'] += json.dumps(entry) + '\n'
+        self.rules(*binding, services={1: 'active'})
+        unit = self.prefix + '@1.service'
+        slots = self.focused('workers')['data']['slots']
+        self.assertEqual(slots[unit]['issue']['number'], 42)
+        self.assertEqual(slots[unit]['heartbeat']['idle'], '12s')
+
+        def entry(message, source=unit):
+            return json.dumps({'_SYSTEMD_USER_UNIT': source, '__REALTIME_TIMESTAMP': '1234567890123456',
+                               'MESSAGE': 'INFO [1234abcd] ' + message}) + '\n'
+        lines = (entry(f'run_start run=1234abcd issue={REPO}#42 action={SECRET}')
+                 + entry('run_end issue=other/repo#8')
+                 + entry(f'heartbeat issue={REPO}#42 idle=12s state=model_wait elapsed=2m')
+                 + entry(f'run_start issue={REPO}#42 issue={REPO}#99')
+                 + entry(f'picked repo={REPO} issue=42', 'other.service'))
+        self.rules({'tool': 'journalctl', 'argv_contains': [unit, '-n', '50'], 'stdout': lines})
+        events = self.focused('events')['data']['events']
+        self.assertEqual([e['event'] for e in events], ['run_start', 'heartbeat'])
+        self.assertEqual(events[1]['idle'], '12s')
+        self.assertEqual(events[1]['timestamp_us'], 1234567890123456)
+        self.assertIn('heartbeat', self.focused('events', json_mode=False))
+        self.assertFalse(any(c['tool'] in ('gh', 'orbi') for c in self.h.calls()))
+        self.h.clear_calls()
+        self.rules({'tool': 'systemctl', 'argv_contains': [unit, 'FragmentPath'], 'stdout': ''})
+        self.assertEqual(self.focused('events')['state'], 'unavailable')
+        self.assertFalse(any(c['tool'] == 'journalctl' for c in self.h.calls()))
+
+    def test_focused_insights_cache_only(self):
+        self.rules()
+        self.assertEqual(self.focused('insights', '--dry-run')['state'], 'unavailable')
+        path = self.h.deploy / '.orbi/insights/example-kit.json'
+        path.parent.mkdir()
+        path.write_text(json.dumps({'version': 1, 'deliveries': {
+            '73': {'status': 'judged', 'failures': 0, 'verdicts': [{'category': 'spec_gap', 'reason': SECRET}]},
+            '9': {'status': 'failed', 'failures': 1, 'verdicts': []}}}))
+        data = self.focused('insights', '--dry-run')['data']
+        self.assertEqual(data['categories']['spec_gap'], 1)
+        self.assertEqual(data['deliveries']['failed'], 1)
+        self.assertIn('cached', self.focused('insights', '--dry-run', json_mode=False))
+        path.write_text('{"version":1,"version":2,"deliveries":{}}')
+        self.assertEqual(self.focused('insights', '--dry-run')['state'], 'invalid')
+        path.unlink()
+        path.symlink_to(self.h.deploy / '.orbi/env')
+        self.assertEqual(self.focused('insights', '--dry-run')['state'], 'invalid')
+        self.assertFalse(any(c['tool'] != 'git' for c in self.h.calls()))
+
+    def test_focused_refusals_before_probes(self):
+        for action, *options in [('history', '0'), ('explain',), ('explain', '1', '2'),
+                                 ('config', '--apply'), ('insights',), ('events', '--issue', '2'),
+                                 ('health', '--dry-run'), ('workers', '--wait')]:
+            code, result, err = self.h.run(action, options=('--public', *options))
+            self.assertEqual(code, 2, (action, result, err))
+            self.assertFalse(result['error']['mutated'])
+        self.assertEqual(self.h.run('events', platform='darwin')[0], 2)
+        self.assertEqual(self.h.calls(), [])
+
+    def test_reviewed_release_status_contracts(self):
+        config = self.config_fixture()
+        for version, pin in [('0.7.92', '0373896dba8fff5e5ae781023e3adf9f30e9ecfd'),
+                             ('0.7.93', '69e9cfe84fe52429e25ea5ddb1d02b4646dc4a09')]:
+            with self.subTest(version=version):
+                self.h.deploy_head = pin
+                self.manifest = f'[project]\nname = "orbi-cli"\nversion = "{version}"\n'
+                (self.h.deploy / 'pyproject.toml').write_text(self.manifest)
+                config.write_text(re.sub(r'sha:[0-9a-f]{40}', 'sha:' + pin, config.read_text()))
+                commands = native_config_rules(config, native_config_document(config), scoped_version=version)
+                commands[0]['stdout'] += '? src/orbi_cli.egg-info/PKG-INFO\0? src/orbi_cli.egg-info/entry_points.txt\0'
+                self.rules(*commands,
+                           *(native_decision(config, n) for n in (42, 43, 47)))
+                result = self.issue_status(config)
+                self.assertEqual(result['deployment']['effective_config']['origin'], 'native')
+                self.assertEqual(result['issue_explanation']['version'], 3)
+                self.assertTrue(result['issue_explanation']['data']['claim']['claimable'])
+
     def assert_config_trace(self, config, before, *, calls=1, previous_scheduler=None):
         self.assert_read_only(before[0], explains=(42, 43, 44))
         self.assertEqual(snapshot(self.h.repo), before[1])
@@ -6662,7 +6855,7 @@ class RunningStatusTests(unittest.TestCase):
         scheduler = None
         original = config.read_text()
         unsupported = ('old', 'newer', 'fork', 'missing', 'modified', 'unverified', 'untracked_source',
-                       'assume_unchanged', 'skip_worktree')
+                       'assume_unchanged', 'skip_worktree', 'egg_module')
         for kind in (*unsupported, 'bootstrap_missing', 'bootstrap_mismatch', 'unavailable', 'invalid', 'read_failed'):
             with self.subTest(kind=kind):
                 self.h.clear_calls()
@@ -6687,9 +6880,11 @@ class RunningStatusTests(unittest.TestCase):
                            'stdout': 'orbi 0.7.99\n'}] if kind == 'bootstrap_mismatch' else
                          [{'tool': 'orbi', 'argv_exact': ['config', '--config', str(config), '--repo', REPO, '--json'],
                            'stderr': SECRET, 'exit': 1}] if kind == 'unavailable' else [])
-                if kind in ('untracked_source', 'assume_unchanged', 'skip_worktree'):
-                    flag = {'untracked_source': 'H', 'assume_unchanged': 'h', 'skip_worktree': 'S'}[kind]
+                if kind in ('untracked_source', 'assume_unchanged', 'skip_worktree', 'egg_module'):
+                    flag = {'assume_unchanged': 'h', 'skip_worktree': 'S'}.get(kind, 'H')
                     untracked = '? src/orbi/untracked.py\0' if kind == 'untracked_source' else ''
+                    if kind == 'egg_module':
+                        untracked = '? src/orbi_cli.egg-info/extra.py\0'
                     extra = [{'tool': 'git', 'argv_contains': ['ls-files', '--stage', '--others'],
                               'stdout': f'{untracked}{flag} 100644 {CONFIG_PIN} 0\tsrc/orbi/cli.py\0'}]
                 self.config_observation(document, extra=extra,
@@ -7545,6 +7740,7 @@ class PendingStatusTests(unittest.TestCase):
                     self.assert_reads_only()
 
     def test_pending_cross_checks_supported_config_with_independent_policy_read(self):
+        self.h.env['GH_HOST'] = 'other.invalid'
         fake_native_engine(self.h, self.h.repo)
         config = self.h.repo / 'orbi.toml'
         config.write_text(f'source_repos = ["{REPO}"]\nengine_source_track = "sha:{CONFIG_PIN}"\n'
@@ -7558,6 +7754,7 @@ class PendingStatusTests(unittest.TestCase):
             with self.subTest(ready=ready):
                 self.h.clear_calls()
                 self.rules([self.issue(1, ['go']), self.issue(2, ['ai-ready'])],
+                           {'tool': 'gh', 'argv_contains': [], 'if_env': {'GH_HOST': 'other.invalid'}, 'exit': 1},
                            {'tool': 'git', 'argv_contains': ['show', 'HEAD:pyproject.toml'], 'stdout': manifest},
                            {'tool': 'gh', 'argv_contains': policy_read(REPO), **read},
                            *native_config_rules(config, document), native_decision(config, 1))
@@ -10256,7 +10453,8 @@ class InterfaceAndSkillTests(unittest.TestCase):
             scratch = h.root / 'scratch'
             scratch.mkdir()
             before = snapshot(h.home)
-            expected = {'status': 'none', 'version': 'none', 'setup': 'staging', 'start': 'scheduler',
+            reads = ['status', 'version', 'explain', 'config', 'health', 'workers', 'history', 'events', 'insights']
+            expected = {**dict.fromkeys(reads, 'none'), 'setup': 'staging', 'start': 'scheduler',
                         'update': 'scheduler', 'set': 'scheduler', 'stop': 'scheduler',
                         'prune': 'worktrees and scheduler with --apply (base fetch in both modes)', 'help': 'none'}
             for options in ([], ['--repo-dir', '/missing/repo', '--config',
@@ -10285,9 +10483,9 @@ class InterfaceAndSkillTests(unittest.TestCase):
                                 self.assertTrue(entry['effect'])
                                 self.assertTrue(entry['when'])
                             for flag, actions in {
-                                '--repo-dir': ['status', 'version', 'setup', 'start', 'update', 'stop'],
-                                '--config': ['status', 'version', 'setup', 'start', 'update', 'stop'],
-                                '--dry-run': ['setup', 'start', 'update', 'stop', 'prune'],
+                                '--repo-dir': [*reads, 'setup', 'start', 'update', 'stop'],
+                                '--config': [*reads, 'setup', 'start', 'update', 'stop'],
+                                '--dry-run': ['insights', 'setup', 'start', 'update', 'stop', 'prune'],
                                 '--stop': ['update'],
                                 '--wait': ['update'],
                                 '--wait-minutes': ['update'],
@@ -10324,7 +10522,7 @@ class InterfaceAndSkillTests(unittest.TestCase):
                                 self.assertIn(boundary, ' '.join(document['boundaries']))
                             self.assertNotIn(SECRET, result.stdout)
                         else:
-                            self.assertIn('[status|version|setup|start|update|stop|prune|help]', result.stdout)
+                            self.assertIn('[status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|help]', result.stdout)
                             for action, mutation in expected.items():
                                 lines = [line for line in result.stdout.splitlines()
                                          if line.startswith(f'  {action} [')]
@@ -10449,7 +10647,7 @@ class InterfaceAndSkillTests(unittest.TestCase):
             result = subprocess.run([sys.executable, '-B', str(HELPER), flag],
                                     capture_output=True, text=True, timeout=20)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn('[status|version|setup|start|update|stop|prune|help]', result.stdout)
+            self.assertIn('[status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|help]', result.stdout)
             for action in ('status', 'setup', 'start', 'update', 'stop', 'help'):
                 self.assertRegex(result.stdout, rf'{action} \[(none|staging|scheduler)\]')
 
@@ -10611,7 +10809,7 @@ class InterfaceAndSkillTests(unittest.TestCase):
         self.assertIn('../shared/DEFINITION-OF-DONE.md', skill)
         self.assertIn('references/lifecycle.md', skill)
         self.assertIn('scripts/orbi_control.py', skill)
-        self.assertIn('`/orbi [status|version|setup|start|update|stop|prune|help]`', skill)
+        self.assertIn('`/orbi [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|help]`', skill)
         self.assertIn('**Help first.**', skill)
         self.assertIn("helper's `help`", skill)
         self.assertIn('observed output', skill)
@@ -10620,7 +10818,7 @@ class InterfaceAndSkillTests(unittest.TestCase):
         router = (ROOT / 'skills/ask-kit/SKILL.md').read_text()
         self.assertIn('`/orbi`', router)
         reference = (ROOT / 'skills/orbi/references/lifecycle.md').read_text()
-        self.assertIn('[status|version|setup|start|update|stop|prune|help]', reference)
+        self.assertIn('[status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|help]', reference)
         self.assertIn('for lifecycle actions; `help` prints a compact human block', reference)
         for topic in ('PYTHONPATH', 'UV_TOOL_DIR', 'UV_TOOL_BIN_DIR',
                       f'sha:{PIN}', 'five', 'draining', 'is read-only', 'help'):

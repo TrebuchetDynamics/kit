@@ -35,8 +35,8 @@ passes. **By default, no human approves the merge.** Read
   with a model already set up. [OpenCode](#opencode) gets the two planning commands.
 - **For `install.sh`:** Git and Python 3.
 - **For Orbi:** Linux with systemd, the GitHub CLI (`gh`) logged in, `uv`, and a model
-  provider that Pi can use. Each Orbi task costs model tokens. macOS can show Orbi
-  status only.
+  provider that Pi can use. Each Orbi task costs model tokens. macOS supports read-only Orbi
+  commands except Linux journal events.
 
 ## Install
 
@@ -294,6 +294,10 @@ Use `/orbi` in Pi, `/kit:orbi` in Claude Code or `$kit:orbi` in Codex.
 | Command | What it does |
 | --- | --- |
 | `/orbi` or `/orbi status` | Shows each deployment's slots, current issue and queue. Changes nothing. |
+| `/orbi explain 47` or `/orbi history 47` | Shows why Orbi can claim or resume an issue, or lists its recorded attempts. |
+| `/orbi config` or `/orbi health` | Shows effective settings and their sources, or checks prerequisites and deployment health. |
+| `/orbi workers` or `/orbi events` | Shows local worker slots or recent Linux journal events. |
+| `/orbi insights --dry-run` | Counts cached judgments without running a model or writing to the cache. |
 | `/orbi setup` | Prepares a deployment for this repository and starts it. |
 | `/orbi update` | Updates the deployment to the newest Orbi release and starts it. |
 | `/orbi stop` | Stops scheduling and running workers. |

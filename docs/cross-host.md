@@ -65,13 +65,13 @@ This opt-in installation covers the two planning commands.
 
 ## Orbi lifecycle controls
 
-Use `/kit:orbi [status|version|setup|start|update|stop|prune|now|help]` in Claude Code, `$kit:orbi` in Codex,
+Use `/kit:orbi [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|now|help]` in Claude Code, `$kit:orbi` in Codex,
 or `/orbi` in Pi. All hosts load the same
 [Orbi workflow](../skills/orbi/SKILL.md); default status is read-only. `version [--repo-dir PATH] [--config PATH] [--json]`
 passes unchanged into one read-only helper invocation and identifies the selected
 deployment engine without full status, bootstrap, scheduler or network probes. `help` prints the action reference read-only and needs no repository.
 On Linux, explicit lifecycle commands authorize activation after technical checks.
-macOS supports read-only status/version. Installing the skill does not activate a
+macOS supports read-only actions except Linux journal events. Installing the skill does not activate a
 deployment or qualify live delivery.
 
 ## Update Kit on every host
