@@ -4,6 +4,7 @@ import copy
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -771,6 +772,61 @@ class PublicationTests(unittest.TestCase):
             with self.subTest(issues=issues), self.assertRaises(publisher.PublicationError):
                 publisher.publish(api, {'issues': issues})
             self.assertEqual(api.events, [])
+
+    def test_conflicting_host_refuses_apply_before_any_request_and_keeps_preview_local(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(publisher.subprocess, 'run') as run:
+            run.return_value = subprocess.CompletedProcess([], 1, '', 'unexpected request')
+            path = Path(tmp) / 'batch.json'
+            path.write_text(json.dumps({'issues': [task('a')]}))
+            args = ['--repo', 'example/repo', '--batch', str(path)]
+            previews = []
+            for host in ('github.com', 'other.invalid'):
+                with patch.dict(os.environ, GH_HOST=host), redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(publisher.main(args), 0)
+                    previews.append(json.loads(output.getvalue()))
+            self.assertEqual(previews[0], previews[1])
+            self.assertFalse(previews[1]['remote_checked'])
+            with patch.dict(os.environ, GH_HOST='other.invalid', GH_TOKEN='fixture-token'), \
+                    redirect_stderr(io.StringIO()) as errors:
+                self.assertEqual(publisher.main([*args, '--apply']), 1)
+            run.assert_not_called()
+            self.assertIn('GH_HOST', errors.getvalue())
+            self.assertIn('github.com', errors.getvalue())
+            self.assertIn('verify', errors.getvalue().lower())
+            self.assertNotIn('fixture-token', errors.getvalue())
+
+    def test_api_pins_host_through_reconciliation_and_retry(self):
+        batch = {'issues': [task('a'), task('b', blocked_by=['a'])]}
+        for env in ({}, {'GH_HOST': 'github.com'}):
+            with self.subTest(env=env), patch.dict(os.environ, env, clear=True):
+                remote = FakeGitHub()
+                remote.create_timeout = (1, True)
+                def request(args, **kwargs):
+                    path = next(arg for arg in args if arg.startswith('repos/')).removeprefix('repos/example/repo/')
+                    method = args[args.index('--method') + 1]
+                    if path.startswith('contents/'):
+                        return subprocess.CompletedProcess(args, 1, '{"status":"404"}', 'not found')
+                    if 'per_page=' in path:
+                        result = remote.pages(path.split('per_page=')[0].rstrip('?&'))
+                    else:
+                        result = remote.api(path, method, json.loads(kwargs['input'] or 'null'))
+                    return subprocess.CompletedProcess(args, 0, json.dumps(result), '')
+
+                with patch.object(publisher.subprocess, 'run', side_effect=request) as run:
+                    api = publisher.GitHub('example/repo')
+                    with self.assertRaises(publisher.PublicationError) as error:
+                        publisher.publish(api, batch)
+                    self.assertEqual(error.exception.receipt['issues'][0]['number'], 1)
+                    result = publisher.publish(api, batch)
+                self.assertEqual([r['labels'] for r in result], [['ai-ready'], ['ai-ready']])
+                self.assertEqual(remote.dependencies[2], {1001})
+                self.assertEqual(len(remote.issues), 2)
+                for call in run.call_args_list:
+                    args = call.args[0]
+                    self.assertEqual(args[:2], ['gh', 'api'])
+                    self.assertIn('--hostname', args)
+                    self.assertEqual(args[args.index('--hostname') + 1], 'github.com')
+                    self.assertTrue(any(arg.startswith('repos/example/repo/') for arg in args))
 
     def test_preview_is_nonmutating_and_json_prose_never_enters_shell(self):
         with tempfile.TemporaryDirectory() as tmp:

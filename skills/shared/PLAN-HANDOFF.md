@@ -185,6 +185,12 @@ a new key to force helper creation or bypass its changed-contract/ownership guar
 
 ## Publication and dependencies
 
+Verify the github.com repository before applying a batch. The shared publisher
+pins requests to github.com and refuses a conflicting `GH_HOST` before any
+request. On refusal, recheck the destination. Retry the same batch with
+`GH_HOST=github.com` for that command only if the target is on github.com.
+Otherwise hold publication. Local preview works with any host setting.
+
 Ordinary issues default to `ai-ready`, **regardless of author**, including external
 reports. This repository policy authorizes default dispatch, not bypassing CI,
 independent review, sensitive-change controls or human-only requirements.
