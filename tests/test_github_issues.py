@@ -124,7 +124,8 @@ class PublicationTests(unittest.TestCase):
             path = Path(tmp) / 'batch.json'
             path.write_text(json.dumps(batch))
             stdout, stderr = io.StringIO(), io.StringIO()
-            with patch.object(publisher, 'GitHub', return_value=api), \
+            with patch.dict(os.environ, GH_HOST='github.com'), \
+                    patch.object(publisher, 'GitHub', return_value=api), \
                     redirect_stdout(stdout), redirect_stderr(stderr):
                 status = publisher.main(['--repo', 'example/repo', '--batch', str(path), '--apply'])
         return status, stdout.getvalue(), stderr.getvalue()
@@ -725,7 +726,8 @@ class PublicationTests(unittest.TestCase):
                 path = Path(tmp) / 'batch.json'
                 path.write_text(json.dumps({'issues': [task('a'), task('b', blocked_by=['a'])]}))
                 stdout, stderr = io.StringIO(), io.StringIO()
-                with patch.object(publisher, 'GitHub', return_value=api) as transport, \
+                with patch.dict(os.environ, GH_HOST='github.com'), \
+                        patch.object(publisher, 'GitHub', return_value=api) as transport, \
                         redirect_stdout(stdout), redirect_stderr(stderr):
                     status = publisher.main(['--repo', 'example/repo', '--batch', str(path), '--apply'])
                 transport.assert_called_once_with('example/repo')
