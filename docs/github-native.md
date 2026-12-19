@@ -79,8 +79,13 @@ a label is not proof that its worker stopped.
 ## Publish a planning batch
 
 The helper requires Python 3.11+ and an authenticated `gh` with repository issue-write
-access. Preview uses no network and performs no writes. Apply uses GitHub REST,
-not a local task store. Create a transient JSON input outside Git:
+access on github.com. Preview uses no network and performs no writes.
+Apply pins every GitHub REST request to github.com. If `GH_HOST` selects
+another host, apply stops before the first request. Verify the intended
+host and `--repo OWNER/REPO`. Only for a confirmed github.com destination,
+prefix the same command with `GH_HOST=github.com` and retry.
+
+Create a transient JSON input outside Git.
 
 ```json
 {

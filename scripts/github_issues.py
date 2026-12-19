@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import os
 import re
 import subprocess
 import sys
@@ -58,7 +59,7 @@ class GitHub:
 
     def api(self, path: str, method: str = 'GET', data: Any = None,
             *, missing_ok: bool = False) -> Any:
-        args = ['gh', 'api', f'{self.root}/{path}', '--method', method,
+        args = ['gh', 'api', f'{self.root}/{path}', '--hostname', 'github.com', '--method', method,
                 '-H', 'Accept: application/vnd.github+json']
         if data is not None:
             args += ['--input', '-']
@@ -487,6 +488,9 @@ def main(argv=None) -> int:
         batch = json.loads(args.batch.read_text())
         specs = validate(batch)
         if args.apply:
+            if os.environ.get('GH_HOST', '').casefold() not in ('', 'github.com'):
+                raise PublicationError('GH_HOST conflicts with github.com. Verify the intended repository '
+                                       'and retry with GH_HOST=github.com only for that destination.')
             api = GitHub(args.repo)
             if args.config:
                 import tomllib
