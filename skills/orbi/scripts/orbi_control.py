@@ -6758,7 +6758,7 @@ def fleet_inventory(ctx, managers, *, known_units=(), repaired=None):
                     fleet_refuse(f'{manager.name}: configured units exceed {FLEET_CLASSIFY_LIMIT}')
         if len(names) > FLEET_CLASSIFY_LIMIT:
             fleet_refuse(f'{manager.name}: configured units exceed {FLEET_CLASSIFY_LIMIT}')
-        services, timers, triggered_by = {}, {}, {}
+        services, timers = {}, {}
         for name in sorted(names):
             values = fleet_unit(ctx, manager, name)
             if name.endswith('.timer'):
@@ -6774,7 +6774,6 @@ def fleet_inventory(ctx, managers, *, known_units=(), repaired=None):
             targets[target.config_path] = target
             unit = bind(manager, target, values, fragments, runner=runner)
             services[unit.name] = unit  # canonical Id, not an alias
-            triggered_by[unit.name] = values.get('TriggeredBy', '').split()
             if len(services) > HOST_DETAIL_LIMIT:
                 fleet_refuse(f'{manager.name}: Orbi unit detail exceeds {HOST_DETAIL_LIMIT}')
         bound_timers = {}
@@ -6788,10 +6787,13 @@ def fleet_inventory(ctx, managers, *, known_units=(), repaired=None):
             if len(services) + len(bound_timers) > HOST_DETAIL_LIMIT:
                 fleet_refuse(f'{manager.name}: Orbi unit detail exceeds {HOST_DETAIL_LIMIT}')
         for service in services.values():
-            if any(name not in bound_timers or bound_timers[name].triggers != service.name
-                   for name in triggered_by[service.name]):
+            # A disabled timer may first appear in TriggeredBy after enable
+            # reloads systemd. Freeze only timers verified for this exact service.
+            verified = frozenset(t.name for t in bound_timers.values() if t.triggers == service.name)
+            if service.triggered_by - verified:
                 fleet_refuse(f'{service.label}: service has an unverified scheduler trigger')
-        units.extend([*services.values(), *bound_timers.values()])
+            units.append(dataclasses.replace(service, triggered_by=verified))
+        units.extend(bound_timers.values())
     return tuple(units), targets, jobs
 
 
