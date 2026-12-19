@@ -169,12 +169,18 @@ at a time and keep a list of PRs this run released, for `pick-pr --skip`.
    an owner decision, release it (step 5).
 4. **Publish.** Commit, write a short repair note (cause, change, each check with
    its result) to a file, then run `publish-pr N --body-file FILE` from the
-   worktree. It pushes only a fast-forward of the PR head, with hooks on, then
-   replaces `ai-in-progress` and `ai-blocked` with `ai-fix-needed` and posts the
-   note. Orbi's review loop then reviews and merges the PR. Done when its status
-   is `handed_off`.
-5. **Release.** To stop without a repair, run `release-pr N`: it puts the
-   issue's earlier labels back. Add P to the skip list.
+   worktree. The helper verifies the same claim comment ID and body, both
+   claim labels and continued eligibility before the fast-forward push with
+   hooks on and again before editing labels. On success it replaces
+   `ai-in-progress` and `ai-blocked` with `ai-fix-needed` and posts the note.
+   Orbi reviews and merges the PR. Done when the helper returns `handed_off`.
+5. **Release.** To stop without a repair, run `release-pr N`. It rechecks
+   ownership before restoring the claim's earlier labels. Add P to the skip list.
+
+Each command checks for changes since its first read. If a check fails, stop
+and reconcile the PR head, issue labels and latest claim. A successful push
+can leave handback incomplete. Preserve the pushed commits and any new hold.
+Do not repeat the push or override labels by hand.
 
 After step 4 or 5, go back to step 1 unless the run was `now fix #P` or reached
 `--max`. When the repair pass is empty, run `pick` once more; the loop stops when
@@ -231,9 +237,12 @@ Report the path and reason.
 
 If the session stops between claim and handoff, the issue stays
 `ai-in-progress` with the claim comment. Run `release N`, or replace
-`ai-in-progress` with `ai-ready` by hand, to give it back to Orbi. A PR claim
-left open keeps `ai-in-progress` and `ai-blocked`: run `release-pr N`, or put
-back the labels its claim comment names.
+`ai-in-progress` with `ai-ready` by hand, to give it back to Orbi.
+
+For an interrupted PR repair, check the remote head, claim and labels first.
+Only run `release-pr N` if no repair was pushed and this session still owns
+the claim with both `ai-in-progress` and `ai-blocked`. On drift or uncertainty,
+leave labels untouched and report what needs reconciliation.
 
 ## Boundaries
 
