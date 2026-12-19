@@ -208,6 +208,28 @@ class OrbiNowHarness(unittest.TestCase):
 
 
 class OrbiNowTests(OrbiNowHarness):
+    def test_receipt_guards_worktree_and_branch_cleanup(self):
+        guide = (ROOT / 'skills/orbi/references/now.md').read_text()
+        receipt = ' '.join(guide.split('## Receipt')[1].split('## Boundaries')[0].split())
+        self.assertNotIn('git branch -D', receipt)
+        self.assertEqual(receipt.count('git worktree remove'), 1)
+        self.assertEqual(receipt.count('git branch -d'), 1)
+        guard, after = receipt.split('`git worktree remove "PATH"`')
+        for condition in ('merged PR', 'repository', 'head branch', 'target base',
+                          'git worktree list --porcelain', 'registered path belongs to this session',
+                          'orbi-now-N', 'local tip to equal the PR head SHA', 'verified base',
+                          'git merge-base --is-ancestor TIP BASE', 'exit zero', 'extra commits',
+                          'squash', 'rebase', 'git ls-files -v', 'only `H`',
+                          'empty output and success', 'git status --porcelain', '--ignored',
+                          '--untracked-files=all', 'locked', 'active session', 'recovery',
+                          'keep both the worktree and branch', 'path and reason', 'Recheck'):
+            self.assertIn(condition, guard)
+        before_delete, fallback = after.split('`git branch -d orbi-now-N`')
+        self.assertIn('Only after success', before_delete)
+        self.assertIn('still points to the integrated tip', before_delete)
+        self.assertIn('unused', before_delete)
+        self.assertIn('keep the branch', fallback)
+
     def test_assigned_issue_is_never_claimed_or_requeued(self):
         state = self.state()
         state['issues'][0]['assignees'] = [{'login': 'human'}]
