@@ -212,17 +212,23 @@ class OrbiNowTests(OrbiNowHarness):
         guide = (ROOT / 'skills/orbi/references/now.md').read_text()
         receipt = ' '.join(guide.split('## Receipt')[1].split('## Boundaries')[0].split())
         self.assertNotIn('git branch -D', receipt)
-        self.assertNotIn('git worktree remove --force', receipt)
-        guard, removal, after = receipt.partition('git worktree remove')
-        self.assertTrue(removal)
-        for condition in ('merged PR', 'repository', 'registered path', 'orbi-now-N',
-                          'head SHA', 'base', 'git merge-base --is-ancestor',
-                          'squash', 'rebase', 'git status --porcelain', '--ignored',
+        self.assertEqual(receipt.count('git worktree remove'), 1)
+        self.assertEqual(receipt.count('git branch -d'), 1)
+        guard, after = receipt.split('`git worktree remove "PATH"`')
+        for condition in ('merged PR', 'repository', 'head branch', 'target base',
+                          'git worktree list --porcelain', 'registered path belongs to this session',
+                          'orbi-now-N', 'local tip to equal the PR head SHA', 'verified base',
+                          'git merge-base --is-ancestor TIP BASE', 'exit zero', 'extra commits',
+                          'squash', 'rebase', 'git ls-files -v', 'only `H`',
+                          'empty output and success', 'git status --porcelain', '--ignored',
                           '--untracked-files=all', 'locked', 'active session', 'recovery',
-                          'keep both', 'path and reason', 'Recheck'):
+                          'keep both the worktree and branch', 'path and reason', 'Recheck'):
             self.assertIn(condition, guard)
-        self.assertIn('git branch -d orbi-now-N', after)
-        self.assertIn('keep the branch', after)
+        before_delete, fallback = after.split('`git branch -d orbi-now-N`')
+        self.assertIn('Only after success', before_delete)
+        self.assertIn('still points to the integrated tip', before_delete)
+        self.assertIn('unused', before_delete)
+        self.assertIn('keep the branch', fallback)
 
     def test_assigned_issue_is_never_claimed_or_requeued(self):
         state = self.state()
