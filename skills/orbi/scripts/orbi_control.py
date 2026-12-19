@@ -2147,7 +2147,13 @@ def doctor_evidence(ctx, deployment):
         return {**unavailable, 'reason': exc.code}
     except (OSError, UnicodeError) as exc:
         return {**unavailable, 'reason': type(exc).__name__}
-    return doctor_verdict(proc)
+    evidence = doctor_verdict(proc)
+    if proc.returncode and evidence['verdict'] == 'legacy':
+        # The terminal exception explains an interrupted probe, never a check result.
+        last_error = proc.stderr.removesuffix('\n').rpartition('\n')[2]
+        if last_error.startswith('orbi.gh_rate_limit.GitHubRateLimited:'):
+            return {**unavailable, 'reason': 'GitHub API rate limit exceeded'}
+    return evidence
 
 
 def doctor_verdict(proc):

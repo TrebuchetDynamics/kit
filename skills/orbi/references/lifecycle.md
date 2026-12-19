@@ -832,16 +832,18 @@ proves an assignment. Titles come from the bounded queue read after identity is 
 ### Doctor evidence
 
 Repository status and the `already-running` start receipt share one `doctor` result.
-`doctor.state` remains `ok` for exit 0 and `failed` for a nonzero exit.
-A diagnostic timeout or launch failure leaves it `unavailable` and preserves worker
-and queue evidence. Doctor is not a Kit scheduling gate.
+A timeout, launch failure or GitHub rate limit that stops doctor before a verdict
+leaves `doctor.state` and `doctor.verdict` `unavailable`. Worker and queue evidence
+stay separate. For `GitHub API rate limit exceeded`, wait for the limit to clear,
+then rerun `/orbi status`. Otherwise, `doctor.state` is `ok` for exit 0 and `failed`
+for a nonzero exit. Doctor is not a Kit scheduling gate.
 
 Kit accepts only the documented [final verdict and matching exit code](https://github.com/orbi-build/orbi/blob/v0.7.91/docs/operations.mdx#doctor-verdict-and-exit-code).
 With `doctor.verdict=available`, `doctor.failed` lists confirmed failures in upstream
 order and `doctor.unknown` lists unverified checks. For example, exit 0 with
 `doctor=ok unknown=merge_gate` reports `Doctor: ok; unverified: merge_gate`.
-If the final line has no verdict, `doctor.verdict=legacy` preserves the old summary
-without check details. A malformed or inconsistent verdict sets
+For other runs without a final verdict, `doctor.verdict=legacy` preserves the old
+summary without check details. A malformed or inconsistent verdict sets
 `doctor.verdict=unavailable` and reports `details unavailable` without printing raw output.
 Inspect the named check or the bootstrap privately, then rerun read-only status after
 correcting the cause. See [protection diagnostics](../../../docs/github-native.md#read-protection-diagnostics-safely)

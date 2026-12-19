@@ -7121,6 +7121,28 @@ class RunningStatusTests(unittest.TestCase):
                         self.assertIn(f'doctor.state={state}', proc.stdout.splitlines())
                 self.assert_read_only(before)
 
+    def test_doctor_rate_limit(self):
+        traceback = ('Traceback (most recent call last):\n'
+                     'orbi.gh_rate_limit.GitHubRateLimited: Command '
+                     f"'['gh', 'issue', 'list', '--search', 'label:ai-in-progress', '{SECRET}']' "
+                     'returned non-zero exit status 1.\n')
+        for stderr, expected in (
+                (traceback, {'state': 'unavailable', 'verdict': 'unavailable',
+                             'reason': 'GitHub API rate limit exceeded'}),
+                (traceback + 'RuntimeError: unrelated failure\n', {'state': 'failed', 'verdict': 'legacy'})):
+            with self.subTest(state=expected['state']):
+                self.rules({'tool': 'orbi', 'argv_contains': ['doctor'], 'exit': 1,
+                            'stdout': '', 'stderr': stderr})
+                before = snapshot(self.h.home)
+                self.h.clear_calls()
+                code, doc, err = self.h.run('status', options=['--public'])
+                self.assertEqual(code, 0, err)
+                self.assertEqual(err, '')
+                self.assertEqual(doc['doctor'], expected)
+                self.assertNotIn(SECRET, json.dumps(doc))
+                self.assertEqual(sum(call['argv'][:1] == ['doctor'] for call in self.h.calls()), 1)
+                self.assert_read_only(before)
+
     def test_doctor_untrusted_and_legacy(self):
         cases = (
             ('legacy ok', 0, 'slots: 0/1', 'ok', 'legacy'),
