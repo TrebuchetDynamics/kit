@@ -8,6 +8,13 @@ Source commits, installation and live qualification are distinct; removing histo
 
 ## Unreleased
 
+- **`/orbi start`, `stop` and `update` accept the reviewed worker cap.** A
+  deployment whose worker runs through the reviewed `orbi-cap` launcher and the
+  exact `90-local-load-limit.conf` override was refused with `unit_conflict`,
+  after the helper had disabled its timers. The stop check now applies the
+  installer's launcher, override and command checks and accepts that one
+  override. Any other override is still refused.
+
 - **The `/sakurai` source note records the upstream license request.** Kit asked
   kociden/sakurai-skill for a license in issue #1 on 2026-12-12. The source note
   and the skill standard link to it. It is not a grant: the wrapper stays

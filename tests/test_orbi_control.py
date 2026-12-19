@@ -4611,6 +4611,38 @@ class InstallerFleetTests(unittest.TestCase):
                 with self.assertRaises(helper.ControlError):
                     inspect()
 
+    def test_scoped_stop_check_accepts_only_the_reviewed_cap_override(self):
+        ctx, _, values, wrapper, dropin = self.capped_worker()
+        unit = values['Id']
+        target = types.SimpleNamespace(config_path=self.h.deploy / 'orbi.toml', deploy_home=self.h.deploy)
+        values.update(dict.fromkeys(('ConsistsOf', 'BoundBy', 'RequiredBy', 'RequisiteOf', 'PropagatesStopTo',
+                                     'OnFailure', 'OnSuccess', 'UnsetEnvironment'), ''))
+
+        def check(**changes):
+            shown = ''.join(f'{key}={value}\n' for key, value in dict(values, **changes).items())
+            with mock.patch.object(ctx, 'run', return_value=subprocess.CompletedProcess([], 0, shown, '')):
+                helper.require_quiesce_unit(ctx, target, unit)
+
+        def refused(**changes):
+            with self.assertRaises(helper.ControlError) as caught:
+                check(**changes)
+            self.assertEqual(caught.exception.code, 'unit_conflict')
+
+        check()
+        extra = dropin.with_name('another.conf')
+        extra.write_text('[Service]\nExecStop=/bin/false\n')
+        refused(DropInPaths=f'{dropin} {extra}')
+        refused(ExecStart=f'{{ path={wrapper} ; argv[]={wrapper} /other/orbi ; ignore_errors=no ; }}')
+        refused(Environment='ORBI_CONFIG=/elsewhere/orbi.toml')
+        refused(ExecStop='{ path=/bin/false ; argv[]=/bin/false ; ignore_errors=no ; }')
+        reviewed = dropin.read_text()
+        dropin.write_text(reviewed + 'Environment=ORBI_CONFIG=/elsewhere/orbi.toml\n')
+        refused()
+        dropin.write_text(reviewed)
+        check()
+        wrapper.write_text('#!/bin/sh\nexec "$@"\n')
+        refused()
+
     def test_fleet_refuses_unverified_orbi_cap_and_extra_overrides(self):
         ctx, manager, values, wrapper, dropin = self.capped_worker()
         extra = dropin.with_name('another.conf')
