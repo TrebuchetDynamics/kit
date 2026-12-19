@@ -6404,7 +6404,7 @@ def fleet_owned_fragment(path, uid, *, repaired=None):
         bits = ','.join(bit for flag, bit in ((0o020, 'g-w'), (0o002, 'o-w')) if writable & flag)
         fix = f'Have the file owner verify the unit binding, then run: chmod {bits} {shlex.quote(str(path))}'
         message = f'unit fragment ownership is unverified: {path}: mode {mode:o} is {who}-writable'
-        # Only the initial inventory can opt in, and only for its own template.
+        # Only the initial inventory can opt in for an owned file.
         # Use the verified inode so chmod cannot follow a replaced fragment.
         if repaired is not None and regular and info.st_uid == uid == os.getuid() and info.st_nlink == 1:
             try:
@@ -6651,9 +6651,15 @@ def fleet_inventory(ctx, managers, *, known_units=(), repaired=None):
         if (repaired is not None and manager.flags == ('--user',)
                 and re.fullmatch(re.escape(target.prefix) + r'@[1-9][0-9]*\.(?:service|timer)', name)
                 and (not triggers or triggers == name.removesuffix('.timer') + '.service')):
-            template = user_unit_dir(ctx) / (target.prefix + '@' + Path(name).suffix)
+            directory = user_unit_dir(ctx)
+            template = directory / (target.prefix + '@' + Path(name).suffix)
             if values.get('FragmentPath') == str(template):
                 repair_path = template
+            # A local polling schedule can shadow the template for one slot.
+            # Only its exact timer may be repaired, never an instance service.
+            elif (triggers and values.get('FragmentPath') == str(directory / name)
+                  and values.get('Triggers', '').split() == [triggers]):
+                repair_path = directory / name
         return fleet_bound_unit(manager, name, target.config_path, values, fragments,
                                 triggers=triggers, runner=runner, repair_path=repair_path, repaired=repaired)
 

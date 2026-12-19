@@ -407,9 +407,12 @@ same CPU quota. Kit preserves these limits and rechecks the launcher and
 unit files during refresh. Other overrides still hold the fleet.
 
 The deployment file and engine execution owner must match the installing account;
-Kit does not switch users or invoke sudo. During inventory, it removes group/other
-write bits only from the installing account's own regular Orbi service and timer
-templates in its user unit directory, without changing their contents. The Orbi
+Kit does not switch users or invoke sudo. During inventory, Kit removes group and
+other write permissions from the installing account's Orbi service and timer
+templates in its user unit directory. It also repairs an individual timer such
+as `orbi-<unit_name>@1.timer` when systemd loads that exact file and confirms
+that it triggers only the matching `@1.service`. Only unshared regular files
+qualify. Kit preserves the file contents, including local polling schedules. The Orbi
 receipt lists each changed path in `repaired_unit_fragments`, even if a later check
 holds the fleet. Other writable fragments still hold the refresh; verify their
 binding and owner before applying the reported permission fix. The installer checks
@@ -435,9 +438,9 @@ Only installed deployment configs (under Orbi's data and config folders, or
 `ORBI_CONFIG`) can hold the fleet. An `orbi.toml` in the directory you run the
 installer from that no installed service uses, such as a copied template, is
 reported as ignored, with the reason: an unedited copy of Orbi's example config, or a
-stale copy whose repository another deployment's config already serves. The refresh removes group and other write permission from
-your own unit templates and from your own `~/.local/bin/orbi` executable (uv
-creates it group-writable under the common `002` umask) instead of holding.
+stale copy whose repository another deployment's config already serves. The refresh
+also removes group and other write permissions from your own `~/.local/bin/orbi`
+executable, which uv can create group-writable under the common `002` umask.
 Unchecked system accounts below the login UID range are counted, not named, and
 only with `--verbose`; other unchecked accounts are always named.
 
