@@ -106,8 +106,15 @@ PROBE_TIMEOUT = 20
 NATIVE_CAPTURE_LIMIT = 1024 * 1024
 # A version string alone doesn't certify that a fork has the reviewed behavior.
 # Review the exact release's command path and schema before adding it here.
-NATIVE_RELEASE = ('0.7.91', '554369e13a96a7f80d655fea4afbcdf8d6eacc22')
-NATIVE_CONTRACTS = {'config': {NATIVE_RELEASE: 1}, 'explain': {NATIVE_RELEASE: 3}}
+NATIVE_RELEASES = (
+    ('0.7.91', '554369e13a96a7f80d655fea4afbcdf8d6eacc22'),
+    ('0.7.92', '0373896dba8fff5e5ae781023e3adf9f30e9ecfd'),
+    ('0.7.93', '69e9cfe84fe52429e25ea5ddb1d02b4646dc4a09'),
+)
+NATIVE_CONTRACTS = {'config': dict.fromkeys(NATIVE_RELEASES, 1), 'explain': dict.fromkeys(NATIVE_RELEASES, 3)}
+# Editable installs generate these non-module files alongside the source package.
+NATIVE_PACKAGING_FILES = frozenset('? src/orbi_cli.egg-info/' + name for name in (
+    'PKG-INFO', 'SOURCES.txt', 'dependency_links.txt', 'entry_points.txt', 'top_level.txt'))
 # The released console entry point is orbi.cli:main. Invoke it from the verified
 # source with site and ambient imports disabled, not through the shared script.
 NATIVE_ENTRY = ('import sys; sys.path.insert(0, sys.argv.pop(1)); '
@@ -2552,7 +2559,7 @@ def native_observation(ctx, target, repo, command, *, issue=None):
             files = ctx.run(['git', '-C', target.deploy_home, 'ls-files', '-v', '-z', '--full-name',
                              '--stage', '--others', '--', 'src', ':(exclude,glob)src/**/__pycache__/**'],
                             native='source', allow_failure=True)
-            paths = files.stdout.split('\0')[:-1]
+            paths = [p for p in files.stdout.split('\0')[:-1] if p not in NATIVE_PACKAGING_FILES]
             if (files.returncode or not files.stdout.endswith('\0')
                     or not all(re.fullmatch(r'H 100(?:644|755) [0-9a-f]{40} 0\tsrc/orbi/.+', path)
                                for path in paths)

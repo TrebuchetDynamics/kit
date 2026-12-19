@@ -6058,6 +6058,24 @@ class RunningStatusTests(unittest.TestCase):
         config.write_text(config.read_text().replace(f'sha:{PIN}', f'sha:{CONFIG_PIN}'))
         return config
 
+    def test_reviewed_release_status_contracts(self):
+        config = self.config_fixture()
+        for version, pin in [('0.7.92', '0373896dba8fff5e5ae781023e3adf9f30e9ecfd'),
+                             ('0.7.93', '69e9cfe84fe52429e25ea5ddb1d02b4646dc4a09')]:
+            with self.subTest(version=version):
+                self.h.deploy_head = pin
+                self.manifest = f'[project]\nname = "orbi-cli"\nversion = "{version}"\n'
+                (self.h.deploy / 'pyproject.toml').write_text(self.manifest)
+                config.write_text(re.sub(r'sha:[0-9a-f]{40}', 'sha:' + pin, config.read_text()))
+                commands = native_config_rules(config, native_config_document(config), scoped_version=version)
+                commands[0]['stdout'] += '? src/orbi_cli.egg-info/PKG-INFO\0? src/orbi_cli.egg-info/entry_points.txt\0'
+                self.rules(*commands,
+                           *(native_decision(config, n) for n in (42, 43, 47)))
+                result = self.issue_status(config)
+                self.assertEqual(result['deployment']['effective_config']['origin'], 'native')
+                self.assertEqual(result['issue_explanation']['version'], 3)
+                self.assertTrue(result['issue_explanation']['data']['claim']['claimable'])
+
     def assert_config_trace(self, config, before, *, calls=1, previous_scheduler=None):
         self.assert_read_only(before[0], explains=(42, 43, 44))
         self.assertEqual(snapshot(self.h.repo), before[1])
@@ -6662,7 +6680,7 @@ class RunningStatusTests(unittest.TestCase):
         scheduler = None
         original = config.read_text()
         unsupported = ('old', 'newer', 'fork', 'missing', 'modified', 'unverified', 'untracked_source',
-                       'assume_unchanged', 'skip_worktree')
+                       'assume_unchanged', 'skip_worktree', 'egg_module')
         for kind in (*unsupported, 'bootstrap_missing', 'bootstrap_mismatch', 'unavailable', 'invalid', 'read_failed'):
             with self.subTest(kind=kind):
                 self.h.clear_calls()
@@ -6687,9 +6705,11 @@ class RunningStatusTests(unittest.TestCase):
                            'stdout': 'orbi 0.7.99\n'}] if kind == 'bootstrap_mismatch' else
                          [{'tool': 'orbi', 'argv_exact': ['config', '--config', str(config), '--repo', REPO, '--json'],
                            'stderr': SECRET, 'exit': 1}] if kind == 'unavailable' else [])
-                if kind in ('untracked_source', 'assume_unchanged', 'skip_worktree'):
-                    flag = {'untracked_source': 'H', 'assume_unchanged': 'h', 'skip_worktree': 'S'}[kind]
+                if kind in ('untracked_source', 'assume_unchanged', 'skip_worktree', 'egg_module'):
+                    flag = {'assume_unchanged': 'h', 'skip_worktree': 'S'}.get(kind, 'H')
                     untracked = '? src/orbi/untracked.py\0' if kind == 'untracked_source' else ''
+                    if kind == 'egg_module':
+                        untracked = '? src/orbi_cli.egg-info/extra.py\0'
                     extra = [{'tool': 'git', 'argv_contains': ['ls-files', '--stage', '--others'],
                               'stdout': f'{untracked}{flag} 100644 {CONFIG_PIN} 0\tsrc/orbi/cli.py\0'}]
                 self.config_observation(document, extra=extra,
