@@ -201,10 +201,26 @@ and say why the loop stopped: no ready issue, unblock work or stalled PR left,
 `--max` reached, or the user stopped it. A handoff is not a delivery. An issue
 is done when Orbi merges its PR; `/orbi status` shows the pickup.
 
-After Orbi merges a handed-off PR, remove that issue's worktree and its local
-`orbi-now-N` branch (`git worktree remove PATH`, then `git branch -D orbi-now-N`);
-a squash or rebase merge leaves the branch looking unmerged, so check the PR's
-merged state, not the branch. Never merge `orbi-now-N` into the base yourself.
+Clean up only this session's inactive worktree after verifying the merged PR.
+If any check fails, changes or is uncertain, keep both the worktree and branch.
+Report the path and reason.
+
+1. Match the repository, issue, merged PR head SHA and target base to the
+   handoff. From the canonical checkout, use `git worktree list --porcelain`
+   to confirm the registered path belongs to this session on `orbi-now-N`.
+   Stop if locked, in use by an active session or needed for recovery.
+2. Require the local tip to equal the PR head SHA. Fetch the verified base
+   and require `git merge-base --is-ancestor TIP BASE` to exit zero with
+   those commit IDs. Keep extra commits and unproven squash or rebase merges.
+   Never merge the session branch into the base yourself.
+3. In the worktree require empty output and success from
+   `git status --porcelain --ignored --untracked-files=all --ignore-submodules=none`.
+   Tracked edits, untracked files and ignored files all prevent removal.
+4. Recheck these conditions immediately before cleanup. From the canonical
+   checkout run `git worktree remove "PATH"` with the verified path. Only
+   after success, verify the branch still points to the integrated tip and
+   is unused before running `git branch -d orbi-now-N`. On doubt or failure,
+   keep the branch and report why. Never force either operation.
 
 If the session stops between claim and handoff, the issue stays
 `ai-in-progress` with the claim comment. Run `release N`, or replace

@@ -208,6 +208,22 @@ class OrbiNowHarness(unittest.TestCase):
 
 
 class OrbiNowTests(OrbiNowHarness):
+    def test_receipt_guards_worktree_and_branch_cleanup(self):
+        guide = (ROOT / 'skills/orbi/references/now.md').read_text()
+        receipt = ' '.join(guide.split('## Receipt')[1].split('## Boundaries')[0].split())
+        self.assertNotIn('git branch -D', receipt)
+        self.assertNotIn('git worktree remove --force', receipt)
+        guard, removal, after = receipt.partition('git worktree remove')
+        self.assertTrue(removal)
+        for condition in ('merged PR', 'repository', 'registered path', 'orbi-now-N',
+                          'head SHA', 'base', 'git merge-base --is-ancestor',
+                          'squash', 'rebase', 'git status --porcelain', '--ignored',
+                          '--untracked-files=all', 'locked', 'active session', 'recovery',
+                          'keep both', 'path and reason', 'Recheck'):
+            self.assertIn(condition, guard)
+        self.assertIn('git branch -d orbi-now-N', after)
+        self.assertIn('keep the branch', after)
+
     def test_assigned_issue_is_never_claimed_or_requeued(self):
         state = self.state()
         state['issues'][0]['assignees'] = [{'login': 'human'}]
