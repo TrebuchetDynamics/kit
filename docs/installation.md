@@ -526,10 +526,15 @@ git clone https://github.com/TrebuchetDynamics/kit && cd kit
 ./install.sh --only pi,tx --dry-run
 ```
 
-Normal `./install.sh` and `./install.sh update` runs first require a successful
-`git pull --ff-only` from the checkout's configured upstream. Staged, unstaged and
-non-ignored untracked changes are saved with `git stash push --include-untracked`
-before pulling; ignored files stay in place. The installer immediately prints the
+Normal `./install.sh` and `./install.sh update` runs fetch the checkout's configured
+upstream and verify that the fetched commit matches the tracking branch. They
+update the checkout with `git merge --ff-only --no-autostash --no-overwrite-ignore`
+at that commit. If an upstream change would overwrite an ignored file, Git names
+the conflict and stops. Save the local file outside the checkout before retrying.
+
+Before fetching, the installer saves staged, unstaged and non-ignored untracked
+changes with `git stash push --include-untracked`. Ignored files stay in place.
+The installer immediately prints the
 stash's full object ID and a shell-quoted `git -C <checkout> stash apply --index <object-id>`
 command, even with `--quiet`. Keep that command for manual recovery: it still targets
 the same stash after newer stashes are added. Kit never applies or removes the stash,
@@ -548,7 +553,7 @@ that is not confirmed dead, the installer names the session and stops without
 stashing or installing. Wait for the session to finish, have the holder commit
 the edits, or retry with `--no-pull`.
 
-A Git checkout without a usable upstream, or a status/stash/pull failure (including
+A Git checkout without a usable upstream, or a status, stash, fetch or merge failure (including
 diverged history), stops before any component install or service restart. Resolve
 the reported Git error or configure the tracking branch, then retry; any created
 stash remains available for manual recovery. Unpacked non-Git releases still work.

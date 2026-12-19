@@ -4559,6 +4559,65 @@ class PullCheckoutTests(unittest.TestCase):
                 self.assertTrue(self.stashes())
                 self.assertEqual(self.git('status', '--porcelain'), '')
 
+    def test_ignored_collision_stops_before_install_and_preserves_local_bytes(self):
+        self.installer_fixture()
+        (self.other / 'ignored').write_bytes(b'upstream')
+        for args in (('add', '-f', 'ignored'), ('commit', '-qm', 'start tracking'), ('push', '-q')):
+            self.run_git('git', *args, cwd=self.other)
+        before = self.head(self.clone)
+        for dirty in (False, True):
+            with self.subTest(dirty=dirty):
+                if dirty:
+                    self.dirty()
+                (self.clone / 'ignored').write_bytes(b'local')
+                self.trace.write_text('')
+                result = self.entry('--only', 'tx', '--quiet')
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertEqual([e[0] for e in self.events()], ['load'])
+                self.assertEqual(self.head(self.clone), before)
+                self.assertEqual((self.clone / 'ignored').read_bytes(), b'local')
+                self.assertIn('ignored', result.stdout)
+                self.assertIn('retry', result.stdout)
+                self.assertEqual(len(self.stashes()), int(dirty))
+                if dirty:
+                    saved, = self.stashes()
+                    self.assertIn(saved, result.stdout)
+                    self.assertEqual(self.git('show', saved + '^3:untracked'), 'saved')
+                    self.assertEqual(self.git('show', saved + '^2:g'), 'staged')
+
+    def test_follows_configured_remote_and_branch_with_harmless_ignored_file(self):
+        self.git('remote', 'rename', 'origin', 'team')
+        self.run_git('git', 'push', '-q', 'origin', 'HEAD:refs/heads/stable', cwd=self.other)
+        self.git('fetch', '-q', 'team')
+        self.git('branch', '--set-upstream-to=team/stable')
+        (self.other / 'g').write_text('stable only')
+        self.run_git('git', 'commit', '-qam', 'stable release', cwd=self.other)
+        self.run_git('git', 'push', '-q', 'origin', 'HEAD:refs/heads/stable', cwd=self.other)
+        (self.clone / 'ignored').write_text('kept')
+        self.assertTrue(install_menu.pull_checkout(self.clone, write=lambda _: None))
+        self.assertEqual(self.head(self.clone), self.head(self.other))
+        self.assertEqual((self.clone / 'ignored').read_text(), 'kept')
+
+    def test_mismatched_fetch_head_cannot_advance_the_checkout(self):
+        before = self.head(self.clone)
+        def run(args, **kwargs):
+            result = subprocess.run(args, **kwargs)
+            if args[3] == 'fetch':
+                (self.clone / '.git/FETCH_HEAD').write_text(before)
+            return result
+        with self.assertRaisesRegex(RuntimeError, 'FETCH_HEAD'):
+            install_menu.pull_checkout(self.clone, run=run)
+        self.assertEqual(self.head(self.clone), before)
+
+    def test_deleted_remote_branch_cannot_advance_from_stale_tracking_ref(self):
+        before = self.head(self.clone)
+        self.git('fetch', 'origin')
+        self.assertNotEqual(self.git('rev-parse', '@{u}'), before.strip())
+        self.run_git('git', '-C', str(self.origin), 'update-ref', '-d', 'refs/heads/main')
+        with self.assertRaisesRegex(RuntimeError, 'fetch'):
+            install_menu.pull_checkout(self.clone)
+        self.assertEqual(self.head(self.clone), before)
+
     def test_a_clean_checkout_behind_its_upstream_is_fast_forwarded(self):
         self.record_writer(os.getppid())
         said, commands = [], []
@@ -4571,7 +4630,13 @@ class PullCheckoutTests(unittest.TestCase):
         (self.clone / 'ignored').write_text('do not stash')
         self.assertFalse(install_menu.pull_checkout(self.clone, write=said.append, run=run))
         self.assertEqual(len(said), 1)
-        self.assertEqual(sum(cmd[0] == 'pull' for cmd in commands), 2)
+        updates = [cmd for cmd in commands if cmd[0] in ('pull', 'fetch', 'merge')]
+        self.assertEqual([cmd[0] for cmd in updates], ['fetch', 'merge'] * 2)
+        for merge in updates[1::2]:
+            self.assertIn('--no-autostash', merge)
+            self.assertIn('--ff-only', merge)
+            self.assertIn('--no-overwrite-ignore', merge)
+            self.assertEqual(merge[-1], self.head(self.other).strip())
         self.assertFalse(any(cmd[:2] == ['stash', 'push'] for cmd in commands))
         self.assertEqual(self.stashes(), [])
         self.assertEqual((self.clone / 'ignored').read_text(), 'do not stash')
@@ -4687,7 +4752,7 @@ class PullCheckoutTests(unittest.TestCase):
     def test_failures_abort_before_components_and_services(self):
         real_run = subprocess.run
         original_pull_checkout = install_menu.pull_checkout
-        for failure in ('status', 'stash', 'empty-stash', 'stash-cleanup', 'still-dirty', 'pull'):
+        for failure in ('status', 'stash', 'empty-stash', 'stash-cleanup', 'still-dirty', 'fetch', 'merge'):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
                 repo = Path(tmp) / 'repo'
                 self.run_git('git', 'clone', '-q', str(self.origin), str(repo))
@@ -4714,6 +4779,7 @@ class PullCheckoutTests(unittest.TestCase):
                        if k not in ('KIT_INSTALL_NO_PULL', 'KIT_INSTALL_PULLED')}
                 with patch.dict(os.environ, env, clear=True), patch.object(install_menu, 'ROOT', repo), \
                         patch.object(install_menu, 'BIN', Path(tmp) / 'bin'), \
+                        patch.object(os, 'execvpe', side_effect=AssertionError('unexpected re-exec')), \
                         patch.object(install_menu, 'pull_checkout',
                                      side_effect=lambda *a, **kw: original_pull_checkout(*a, run=run, **kw)), \
                         patch.object(install_menu, 'items') as components, \
@@ -4722,7 +4788,7 @@ class PullCheckoutTests(unittest.TestCase):
                     components.assert_not_called()
                     restart.assert_not_called()
                 saved = self.run_git('git', '-C', str(repo), 'stash', 'list', '--format=%H').stdout.splitlines()
-                self.assertEqual(len(saved), int(failure in ('pull', 'stash-cleanup', 'still-dirty')))
+                self.assertEqual(len(saved), int(failure in ('fetch', 'merge', 'stash-cleanup', 'still-dirty')))
 
     def test_diverged_history_keeps_stash_and_refuses_install(self):
         self.git('config', 'pull.rebase', 'true')  # --ff-only must still refuse rewriting commits
@@ -4732,7 +4798,7 @@ class PullCheckoutTests(unittest.TestCase):
         before = self.head(self.clone)
         self.dirty()
         said = []
-        with self.assertRaisesRegex(RuntimeError, 'pull'):
+        with self.assertRaisesRegex(RuntimeError, 'git merge'):
             install_menu.pull_checkout(self.clone, write=said.append)
         self.assertEqual(self.head(self.clone), before)
         saved, = self.stashes()
@@ -4743,7 +4809,7 @@ class PullCheckoutTests(unittest.TestCase):
         self.dirty()
         self.git('remote', 'set-url', 'origin', str(self.clone / 'missing-origin'))
         said = []
-        with self.assertRaisesRegex(RuntimeError, 'pull'):
+        with self.assertRaisesRegex(RuntimeError, 'git fetch'):
             install_menu.pull_checkout(self.clone, write=said.append)
         saved, = self.stashes()
         self.assertIn(saved, '\n'.join(said))
@@ -5200,7 +5266,7 @@ def restart_services(output, observations=None, settled=None):
         self.assertEqual(self.events(), [['load', 'clean-v1', args, '']])
         saved, = self.stashes()
         self.assertIn(saved, result.stdout)
-        self.assertIn('FAILED: checkout preparation: git pull', result.stdout)
+        self.assertIn('FAILED: checkout preparation: git merge', result.stdout)
         self.assertIn('Nothing installed or restarted', result.stdout)
         before_report, heading, report = result.stdout.partition('Kept Kit installer stashes:')
         self.assertTrue(heading, result.stdout)
