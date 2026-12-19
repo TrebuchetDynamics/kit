@@ -2037,6 +2037,8 @@ elif verb in ('disable', 'stop', 'start', 'enable'):
         unit['UnitFileState'] = 'enabled' if verb == 'enable' else 'disabled'
         if verb == 'enable' and os.environ.get('CHANGE_WORKER_ON_ENABLE') == args[-1]:
             units[unit['Unit']]['ExecStart'] = '{ path=/bin/false ; argv[]=/bin/false ; }'
+        if verb == 'enable' and args[-1] == 'paused-worker.timer' and 'TRIGGERS_ON_ENABLE' in os.environ:
+            units[unit['Unit']]['TriggeredBy'] = os.environ['TRIGGERS_ON_ENABLE']
     if verb == 'disable' and '--now' in args:
         unit.update(ActiveState='inactive', SubState='dead')
     path.write_text(json.dumps(state))
@@ -2941,6 +2943,21 @@ Path.stat = stat
                 self.assertEqual(state.read_bytes(), original)
                 self.assertEqual(self.calls('orbi sync-engine-source'), [])
                 del service[prop]
+
+    def test_orbi_fleet_accepts_only_verified_timer_links_that_appear_on_enable(self):
+        for links in ('paused-worker.timer', 'paused-worker.timer paused-queued.timer'):
+            with self.subTest(links=links):
+                _, state, _ = self.orbi_fleet_fixture()
+                self.log.write_text('')
+                units = json.loads(state.read_text())
+                units['--user']['paused-worker.service']['TriggeredBy'] = ''
+                state.write_text(json.dumps(units))
+                result = self.install('--only', 'orbi', env={'TRIGGERS_ON_ENABLE': links})
+                allowed = links == 'paused-worker.timer'
+                self.assertEqual(result.returncode, 0 if allowed else 1, result.stdout + result.stderr)
+                self.assertEqual(any(' start paused-worker.timer' in call for call in self.calls('systemctl')), allowed)
+                if not allowed:
+                    self.assertIn('unit identity or scheduler changed', result.stdout)
 
     def test_orbi_fleet_rechecks_worker_after_timer_enable(self):
         receipt, _, _ = self.orbi_fleet_fixture()
