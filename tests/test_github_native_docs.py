@@ -136,7 +136,7 @@ class GithubNativeDocsTests(unittest.TestCase):
     def test_lifecycle_skill_names_observed_states_and_platform_limits(self):
         lifecycle = compact(section(TEXT, "Kit lifecycle skill", level=3))
         for phrase in (
-                "`/orbi [status|version|setup|start|update|stop|prune|now|help]`",
+                "`/orbi [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|now|help]`",
                 "Bare invocation reads status",
                 "`setup --prepare-only` prepares without activating scheduling",
                 "On Linux, status names the state it observed",
@@ -149,16 +149,16 @@ class GithubNativeDocsTests(unittest.TestCase):
                 "cancel verified queued starts and stop owned workers through systemd",
                 "`unavailable`",
                 "Linux supports lifecycle changes",
-                "macOS supports read-only status/version",
+                "macOS supports read-only actions except Linux journal events",
                 "macOS status reports local deployment metadata but leaves active scheduler state `unavailable`",
                 "shared bootstrap"):
             self.assertIn(phrase, lifecycle)
 
     def test_readme_lists_read_only_version_and_platforms(self):
         setup = compact(section(TEXT, 'Using Orbi', level=3))
-        self.assertIn('`/orbi [status|version|setup|start|update|stop|prune|now|help]`', setup)
+        self.assertIn('`/orbi [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|now|help]`', setup)
         self.assertIn('| `version` | Read-only selected deployment engine release/revision', setup)
-        self.assertIn('macOS supports status, version and help only', setup)
+        self.assertIn('macOS supports read-only actions except Linux journal events', setup)
 
     def test_readme_setup_matches_shipped_bootstrap_and_recovery(self):
         readme = section(TEXT, 'Using Orbi', level=3)

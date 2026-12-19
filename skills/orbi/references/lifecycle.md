@@ -19,7 +19,7 @@ arguments literally. Default `setup --dry-run` previews start without writes;
 `setup --prepare-only --dry-run` previews only preparation. Reject public
 `setup --resume-setup` before any helper invocation/mutation unless `--prepare-only`
 is explicit; show `setup --prepare-only --resume-setup` with the original arguments.
-Help/status/version never implicitly prepare or start. See the canonical mapping in
+Read-only commands never prepare or start a deployment. See the canonical mapping in
 [SKILL.md](../SKILL.md#common-path).
 
 **Direct Python helper syntax** below is unchanged: helper `setup` is always
@@ -28,7 +28,7 @@ names in the technical sections below refer to this direct interface, not public
 setup's default mapping.
 
 ```sh
-python3 -B <loaded-skill>/scripts/orbi_control.py [status|version|setup|start|update|stop|prune|help] [all] \
+python3 -B <loaded-skill>/scripts/orbi_control.py [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|help] [all | N] \
   [--repo-dir PATH] [--config PATH] [--dry-run] [--json] [--verbose] [--work] \
   [--pi-providers PATH --pi-provider ID --pi-model ID [--pi-thinking LEVEL] [--allow-metered]] \
   [--resume-setup] [--harness {pi-bolt,pi}] [--stop] [--wait] [--wait-minutes MINUTES] [--apply]
@@ -749,6 +749,30 @@ unit/job details at 256 per manager; overflow is explicit. Detail reads are boun
 not a full status/doctor per deployment. This inventory grants no activation or
 live qualification.
 
+## Focused reads
+
+Run one command from the target checkout. Each accepts `--repo-dir PATH`,
+`--config PATH` and `--json`. Each requires an existing deployment bound to
+the canonical checkout. A successful read can report failed checks or
+unavailable evidence. Preserve that distinction when relaying the result.
+Health reports `attention` for a failed check or high load and `unknown`
+for incomplete prerequisite or doctor evidence. A GitHub rate limit can
+leave a read unavailable. Do not infer missing permissions or empty history.
+
+| Command | Evidence and limits |
+| --- | --- |
+| `/orbi explain 47` | One [issue explanation](#one-issue-detail) with claim or resume reasons. Use `status --issue 47` to include the queue and scheduler. |
+| `/orbi history 47` | The same issue's recorded attempts, oldest first. An unavailable history leaves the attempt count unknown. |
+| `/orbi config` | Effective dispatch settings, selected review and execution settings, and their sources. Prompts, credentials and raw policy are omitted. |
+| `/orbi health` | Engine and harness evidence, prerequisite checks, doctor verdict and local load. Checks can query GitHub. Kit skips prerequisite execution for a custom or unverified Pi launcher. |
+| `/orbi workers` | Configured local workers, up to five slots. Linux attributes an issue only to a verified live invocation. macOS reports launchd activity with unknown issue identity. |
+| `/orbi events` | Linux only. Scan up to 50 matching user journal entries for configured services. Show repository-bound pickups, starts, heartbeats, failures and endings. Unit coverage and skipped records qualify the result. |
+| `/orbi insights --dry-run` | Count cached deliveries by status and verdicts by category from the local v1 cache. Counts cover only cached judgments and may be stale. A missing or malformed cache leaves counts unknown. |
+
+The helper never calls upstream `orbi status` or `orbi insights` for these reads.
+Native Insights can fetch refs, run a model and save a cache even with
+`--dry-run`. The helper refuses `insights` without that flag.
+
 ## Stop, status and drain
 
 `stop` and `update` quiesce under the deployment config lock. They scan slots
@@ -833,7 +857,7 @@ before probing. Active and Next ready still describe the repository.
 
 The same helper adds `issue_explanation` (`state`, `version`, `data`, `reason`).
 It reads `orbi explain N --config PATH --repo OWNER/REPO --json` once from the
-verified v0.7.91 deployment, reusing the verified engine and native budget.
+verified v0.7.91, v0.7.92 or v0.7.93 deployment, reusing the verified engine and native budget.
 On success, v3 data holds the repository and issue number, a claim or resume
 decision with typed reasons, safe resume keep evidence and recorded attempts in
 oldest-first order. Missing or suppressed attempt facts are null. A null ending
@@ -855,8 +879,8 @@ repair anything automatically.
 and `max_concurrency` with provenance. Kit checks the selected checkout's engine,
 harness and bootstrap. It reuses the bootstrap's uv tool interpreter but loads
 the verified checkout's CLI directly, with ambient Python imports disabled, for
-`orbi config --config PATH --repo OWNER/REPO --json`. Only the verified v0.7.91
-release commit is allowlisted for config document v1. A newer global CLI does not
+`orbi config --config PATH --repo OWNER/REPO --json`. Only the verified v0.7.91,
+v0.7.92 and v0.7.93 release commits are allowlisted for config document v1. A newer global CLI does not
 enable the probe for an older deployment. A complete native receipt attributes settings to
 `repository`, `host` or `default`. A verified absent policy (HTTP 404) or missing
 key can use its documented fallback; a failed policy read is never absence.
@@ -1014,7 +1038,7 @@ health substitute. `setup_busy` while scheduling/workers are active is an expect
 refusal, not evidence of extra instances. Any repair still requires its own
 scope/authority; this inventory authorizes no scheduler mutation.
 
-macOS supports status, version and help; setup/start/update/stop are refused before side effects.
+macOS supports read-only actions except Linux journal events. Lifecycle changes are refused before side effects.
 Other platforms support help only; lifecycle actions fail clearly. Secrets never appear in commands, output or
 error receipts.
 
