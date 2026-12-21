@@ -299,9 +299,16 @@ real upstream installation, package refresh, model run or live skill discovery.
 Default/full/menu and `update` include `pi-bolt`. Use `./install.sh --only pi-bolt`
 to install it alone or `--skip pi-bolt` to leave it untouched. Every install and
 `update` checks freshness before downloading the bootstrap script for an existing
-installation. Kit uses HTTPS GitHub release metadata: stable `releases/latest`,
-`releases/tags/<PIBOLT_VERSION>` for an explicit tag, or the highest numeric
-`bolt-vX.Y.Z` tag among the first 30 releases for upstream's beta selection.
+installation. Kit checks GitHub release metadata over HTTPS. Stable uses
+`releases/latest`. Beta selects the highest numeric Pi-Bolt version among the
+first 30 releases, including prereleases and ignoring drafts and unrelated tags.
+Both channels recognize `bolt-vX.Y.Z` and `pi-bolt-vX.Y.Z`.
+
+For an explicit `PIBOLT_VERSION`, either prefix works. Kit follows the
+[upstream installer](https://pi-bolt.opensec.in/install.sh) when looking up
+`releases/tags/<tag>`. It uses `bolt-v` through 1.5.0 and `pi-bolt-v` from 1.5.1
+onward. The returned tag must match the requested release.
+
 The lookup has a 10-second connection timeout, a 30-second transfer limit, and
 at most five HTTPS-only redirects. A transfer rate cap also bounds downloads
 when older curl versions do not know the response size upfront. Kit rejects
@@ -309,11 +316,15 @@ responses larger than 1 MiB for a single release or 8 MiB for the beta list,
 which includes assets for each release.
 Preview performs no live lookup.
 
-A current result requires the **Pi-Bolt version inside the banner**, not the
-leading Pi version, plus a healthy build manifest/assets, the requested
-platform/variant and install root, effective channel, and the selected Kit BIN
-symlink to the expected upstream command. A proven match leaves the payload and
-links untouched and runs no bootstrap, archive download or installer shell.
+Kit recognizes both `Pi-Bolt 1.5.0, Pi 1.10.0, linux-x64, JIT off` and the older
+`0.67.1 (Pi-Bolt 1.4.0, linux-x64, JIT off)` format. It checks the Pi-Bolt
+version against the selected release and the Pi version against `package.json`.
+A current result also requires a matching build manifest, healthy assets, the
+requested platform/variant and install root, effective channel, and the selected
+Kit BIN symlink to the expected upstream command. A proven match leaves the
+payload and links untouched and skips the installer and archive download.
+Kit compares the native executables behind the launcher so an upgrade still
+counts as a change when the launcher itself stays identical.
 `PIBOLT_VERSION`, `PIBOLT_CHANNEL`, `PIBOLT_VARIANT` and `PIBOLT_INSTALL` retain
 upstream meanings; default x86-64 selection follows upstream's AVX2/libc rules.
 With no channel override, upstream selects the latest stable release for this
@@ -333,8 +344,10 @@ connection timeout, a 300-second transfer limit and a 1 MiB size limit, then run
 the published file unmodified with `sh`. The run cannot prompt and installs no
 optional extensions (`PIBOLT_YES=1`, `PIBOLT_EXTENSIONS=no`). `PIBOLT_BIN_DIR` is
 the Kit binary directory (`~/.local/bin`, or `KIT_BIN_DIR`); the payload keeps
-upstream's `~/.pi-bolt` default (or `PIBOLT_INSTALL` override). Kit verifies the linked `pi-bolt --version` and
-never writes through a broken link. Upstream owns release selection, channel,
+upstream's `~/.pi-bolt` default (or `PIBOLT_INSTALL` override). Kit verifies the
+linked `pi-bolt --version` and checks it against the selected release when a
+lookup or explicit pin supplied one. Kit never writes through a broken link.
+Upstream owns release selection, channel,
 signature and checksum verification, and `pi-bolt update`; Kit pins no version and
 edits no shell profile. An upstream failure can leave a partial installation: no
 rollback is claimed or performed.

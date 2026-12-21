@@ -915,6 +915,8 @@ fi'''
 
     def test_missing_pi_bolt_installs_and_enables_package_then_refreshes(self):
         self.bolt.unlink()
+        banner = 'Pi-Bolt 1.5.0, Pi 1.10.0, linux-x64, JIT off'
+        (self.home / 'pi-bolt-fixture').write_text(PI.replace('echo 1.4.0', f'echo "{banner}"'))
         settings = self.home / '.pi/agent/settings.json'
         settings.parent.mkdir(parents=True)
         original = {'packages': [{'source': NEW, 'skills': [], 'extensions': []},
@@ -924,6 +926,7 @@ fi'''
         profile.write_text('# keep my profile\n')
         result = self.install('--no-pull', '--only', 'pi-bolt,pi')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(banner, result.stdout)
         self.assertRegex(result.stdout, r'pi-bolt\s+(?:installed|current|updated)')
         self.assertRegex(result.stdout, r'pi\s+(?:installed|current|updated)')
         calls = self.calls()
@@ -3238,19 +3241,21 @@ chmod 755 "$UV_TOOL_BIN_DIR/orbi"
         self.assertFalse(list(self.home.glob('kit-pi-bolt-*')))
         self.assertFalse((self.home / '.profile').exists())
 
-    def native_bolt(self, version='1.4.0', variant='x64', root=None, system='linux'):
+    def native_bolt(self, version='1.4.0', variant='x64', root=None, system='linux',
+                    pi_version='0.67.1', banner=None):
         """Layout/banner from upstream build-pi.sh and version-fast-path.ts."""
         root = root or self.home / '.pi-bolt'
         build = root / f'pi-bolt-{system}-{variant}'
         build.mkdir(parents=True, exist_ok=True)
         native_platform = f'{system}-{"arm64" if variant.startswith("arm64") else "x64"}'
         helper = 'darwin-platform.node' if system == 'darwin' else 'linux-platform-x11.node'
-        banner = f'0.67.1 (Pi-Bolt {version}, {system}-{variant}, JIT {"on" if variant.endswith("-jit") else "off"})'
+        target = f'{system}-{variant}, JIT {"on" if variant.endswith("-jit") else "off"}'
+        banner = banner or f'{pi_version} (Pi-Bolt {version}, {target})'
         payload = PI.replace('echo 1.4.0', f'echo "{banner}"')
         (build / 'pi').write_text(payload)
         (build / 'pi').chmod(0o755)
-        (build / 'pi-bolt.txt').write_text(f'Pi-Bolt {version} (Pi 0.67.1), {system}-{variant}, JIT {"on" if variant.endswith("-jit") else "off"}, built 2026-11-24\n')
-        (build / 'package.json').write_text('{"version": "0.67.1"}')
+        (build / 'pi-bolt.txt').write_text(f'Pi-Bolt {version} (Pi {pi_version}), {target}, built 2026-11-24\n')
+        (build / 'package.json').write_text(json.dumps({'version': pi_version}))
         for name in ('README.md', 'photon_rs_bg.wasm', 'export-html/template.html',
                      'export-html/template.css', 'export-html/template.js',
                      'export-html/vendor/highlight.min.js', 'export-html/vendor/marked.min.js',
@@ -3267,6 +3272,63 @@ chmod 755 "$UV_TOOL_BIN_DIR/orbi"
         self.bolt.unlink(missing_ok=True)
         self.bolt.symlink_to(build / 'pi')
         return build
+
+    def test_pi_bolt_version_first_banner_skips_reinstall_and_enables_pi(self):
+        banner = 'Pi-Bolt 1.6.0, Pi 1.10.0, linux-x64, JIT off'
+        self.native_bolt(version='1.6.0', pi_version='1.10.0', banner=banner)
+        (self.home / 'release.json').write_text(json.dumps(
+            {'tag_name': 'pi-bolt-v1.6.0', 'draft': False, 'prerelease': False}))
+        for command, action in (((), 'install'), (('update',), 'update')):
+            self.log.write_text('')
+            result = self.install(*command, '--only', 'pi-bolt,pi', env={'PIBOLT_VARIANT': 'x64'})
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn(f'{banner}; current (release checked', result.stdout)
+            self.assertEqual(self.calls('pi-bolt-installer'), [])
+            self.assertEqual(self.calls(f'pi-bolt {action}'), [f'pi-bolt {action} {NEW}'])
+
+    def test_pi_bolt_pins_follow_upstream_tag_transition(self):
+        for version, canonical in (('1.5.0', 'bolt-v1.5.0'), ('1.5.1', 'pi-bolt-v1.5.1'),
+                                   ('1.10.0', 'pi-bolt-v1.10.0')):
+            self.native_bolt(version=version)
+            (self.home / 'release.json').write_text(json.dumps(
+                {'tag_name': canonical, 'draft': False, 'prerelease': False}))
+            for prefix in ('bolt-v', 'pi-bolt-v'):
+                with self.subTest(pin=prefix + version):
+                    self.log.write_text('')
+                    result = self.install('update', '--only', 'pi-bolt', env={
+                        'PIBOLT_VARIANT': 'x64', 'PIBOLT_VERSION': prefix + version})
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn('current (release checked', result.stdout)
+                    self.assertTrue(self.calls('curl')[0].endswith('/tags/' + canonical))
+                    self.assertEqual(self.calls('pi-bolt-installer'), [])
+
+    def test_pi_bolt_rejects_wrong_version_after_bootstrap(self):
+        self.bolt.unlink()
+        (self.home / 'pi-bolt-fixture').write_text(PI.replace(
+            'echo 1.4.0', 'echo "Pi-Bolt 1.5.0, Pi 1.6.0, linux-x64, JIT off"'))
+        result = self.install('--only', 'pi-bolt', env={'PIBOLT_VERSION': 'pi-bolt-v1.6.0'})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('expected Pi-Bolt 1.6.0', result.stdout)
+
+    def test_pi_bolt_version_first_banner_must_match_build(self):
+        banner = 'Pi-Bolt 1.5.0, Pi 1.10.0, linux-x64, JIT off'
+        build = self.native_bolt(version='1.5.0', pi_version='1.10.0', banner=banner)
+        with patch.dict(os.environ, {**self.env, 'PIBOLT_INSTALL': str(build.parent), 'PIBOLT_VARIANT': 'x64'}):
+            self.assertEqual(install_menu.pi_bolt_current(self.bolt.parent, '1.5.0'), banner)
+            self.assertIsNone(install_menu.pi_bolt_current(self.bolt.parent, '1.10.0'))
+            for original, wrong in (('1.5.0', '1.4.0'), ('1.10.0', '1.9.0'),
+                                    ('linux-x64', 'linux-x64-baseline'), ('off', 'on')):
+                with self.subTest(original=original):
+                    self.bolt.write_text(PI.replace('echo 1.4.0', f'echo "{banner.replace(original, wrong)}"'))
+                    self.assertIsNone(install_menu.pi_bolt_current(self.bolt.parent, '1.5.0'))
+
+    def test_pi_bolt_rejects_incomplete_or_multiline_version(self):
+        for banner in ('Pi-Bolt 1.5.0', 'Pi-Bolt 1.5.0, Pi unknown, linux-x64, JIT off',
+                       'Pi-Bolt 1.5.0, Pi 1.10.0, linux-x64, JIT off\nextra'):
+            with self.subTest(banner=banner), patch.object(install_menu.subprocess, 'run',
+                    return_value=SimpleNamespace(returncode=0, stdout=banner)):
+                with self.assertRaisesRegex(OSError, 'version verification failed'):
+                    install_menu.pi_bolt_version(self.bolt.parent)
 
     def test_pi_bolt_skips_current_build_on_install_and_update(self):
         build = self.native_bolt()
@@ -3321,8 +3383,11 @@ chmod 755 "$UV_TOOL_BIN_DIR/orbi"
                      patch.object(Path, 'read_text', cpuinfo):
                     self.assertIn('Pi-Bolt 1.4.0', install_menu.pi_bolt_current(self.bolt.parent, '1.4.0'))
                     if system == 'Darwin':
+                        before = install_menu.pi_bolt_evidence()
                         (build / 'pi-spawn').chmod(0o644)
                         self.assertIsNone(install_menu.pi_bolt_current(self.bolt.parent, '1.4.0'))
+                        change = install_menu.evidence_change(before, install_menu.pi_bolt_evidence())
+                        self.assertIn(str(self.bolt), change[1])
 
     def test_pi_bolt_repairs_selected_build_once_then_skips(self):
         self.recording_services()
@@ -3399,6 +3464,10 @@ ln -s "$root/pi-bolt-linux-x64/pi" "$PIBOLT_BIN_DIR/pi-bolt"'''))
         before = install_menu.installed_evidence([self.bolt])
         for metadata, env in ((None, {'FAKE_RELEASE_FAIL': '1'}), ('{', {}), ('[]', {}),
                               ('{}', {}), ('{"tag_name": "nope", "draft": false, "prerelease": false}', {}),
+                              ('{"tag_name":"pi-bolt-v1.6.0-rc","draft":false,"prerelease":false}', {}),
+                              ('{"tag_name":"pi-bolt-v1.6.0","draft":false,"prerelease":true}', {}),
+                              ('{"tag_name":"pi-bolt-v1.6.0","draft":false,"prerelease":false}',
+                               {'PIBOLT_VERSION': 'pi-bolt-v1.6.1'}),
                               (' ' * 1048577, {}), ('[' * 1100 + ']' * 1100, {})):
             for command in ((), ('update',)):
                 with self.subTest(metadata=str(metadata)[:30], command=command):
@@ -3440,10 +3509,11 @@ ln -s "$root/pi-bolt-linux-x64/pi" "$PIBOLT_BIN_DIR/pi-bolt"'''))
                   {'tag_name': 'bolt-v1.4.0', 'draft': False, 'prerelease': False}, '/tags/bolt-v1.4.0'),
                  ({'PIBOLT_CHANNEL': 'beta'},
                   [{'tag_name': 'bolt-v1.9.0', 'draft': False, 'prerelease': False},
-                   {'tag_name': 'bolt-v1.10.0', 'draft': False, 'prerelease': True,
+                   {'tag_name': 'pi-bolt-v1.10.0', 'draft': False, 'prerelease': True,
                     # The real 30-row response including assets exceeds 1 MiB.
                     'assets': [{'name': 'pi-bolt-linux-x64-jit.tar.xz'}] * 29000},
-                   {'tag_name': 'bolt-v1.11.0', 'draft': True, 'prerelease': False}], '?per_page=30')]
+                   {'tag_name': 'pi-bolt-v1.11.0', 'draft': True, 'prerelease': False},
+                   {'tag_name': 'android-v9.9.9', 'draft': False, 'prerelease': False}], '?per_page=30')]
         for overrides, metadata, suffix in cases:
             with self.subTest(overrides=overrides):
                 if overrides.get('PIBOLT_CHANNEL') == 'beta':
@@ -3467,9 +3537,7 @@ ln -s "$root/pi-bolt-linux-x64/pi" "$PIBOLT_BIN_DIR/pi-bolt"'''))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.calls(), [])
 
-    def test_pi_bolt_stable_start_launcher_and_ambiguous_overrides(self):
-        build = self.native_bolt(root=self.home / "custom 'root'")
-        install_root = f'{build.parent}/'
+    def link_bolt_launcher(self, build, install_root):
         launcher = build.parent / (build.name + '.start')
         # Upstream embeds the literal override, including the trailing slash and escaped quotes.
         quoted = f'{install_root}/{build.name}'.replace("'", "'\\''")
@@ -3479,6 +3547,54 @@ ln -s "$root/pi-bolt-linux-x64/pi" "$PIBOLT_BIN_DIR/pi-bolt"'''))
         launcher.chmod(0o755)
         self.bolt.unlink()
         self.bolt.symlink_to(launcher)
+
+    def test_pi_bolt_inherited_launcher_only_baseline_avoids_false_upgrade(self):
+        self.recording_services()
+        build = self.native_bolt()
+        self.link_bolt_launcher(build, build.parent)
+        for changed in (False, True):
+            with tempfile.TemporaryFile(mode='w+') as stream:
+                json.dump({'pi-bolt': install_menu.installed_evidence([self.bolt])}, stream)
+                stream.seek(0)
+                if changed:
+                    self.bolt.unlink()
+                    self.bolt.symlink_to(os.path.relpath(build.parent / (build.name + '.start'), self.bolt.parent))
+                result = subprocess.run(['bash', str(INSTALL), '--only', 'pi-bolt'], pass_fds=(stream.fileno(),),
+                                        env={**self.env, 'PIBOLT_VARIANT': 'x64',
+                                             'KIT_INSTALL_BASELINE_FD': str(stream.fileno())},
+                                        capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(len(self.calls('systemctl --user try-restart')), int(changed))
+        self.assertEqual(self.calls('pi-bolt-installer'), [])
+
+    def test_pi_bolt_upgrade_behind_unchanged_launcher_restarts_consumer_once(self):
+        self.recording_services()
+        build = self.native_bolt(version='1.5.0', pi_version='1.10.0',
+                                 banner='Pi-Bolt 1.5.0, Pi 1.10.0, linux-x64, JIT off')
+        self.link_bolt_launcher(build, build.parent)
+        (self.home / 'release.json').write_text(json.dumps(
+            {'tag_name': 'pi-bolt-v1.6.0', 'draft': False, 'prerelease': False}))
+        self.upstream.write_text(self.upstream.read_text().replace(
+            'cp "$FAKE_HOME/pi-bolt-fixture" "$PIBOLT_BIN_DIR/pi-bolt"',
+            'cd "$HOME/.pi-bolt/pi-bolt-linux-x64"\nsed -i "s/1\\.5\\.0/1.6.0/g" pi pi-bolt.txt'))
+        before = install_menu.installed_baseline(['pi-bolt'], install_menu.Output())['pi-bolt']
+        for status in ('updated', 'current'):
+            result = self.install('update', '--only', 'pi-bolt', env={'PIBOLT_VARIANT': 'x64'})
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertRegex(result.stdout, rf'pi-bolt\s+{status}\s+.*Pi-Bolt 1\.6\.0')
+        after = install_menu.installed_baseline(['pi-bolt'], install_menu.Output())['pi-bolt']
+        self.assertIn(str(self.bolt), install_menu.evidence_change(before, after)[1])
+        (build / 'pi-start').write_text('#!/bin/sh\nexit 1\n')
+        (build / 'pi-start').chmod(0o755)
+        self.assertIn(str(self.bolt), install_menu.evidence_change(after, install_menu.pi_bolt_evidence())[1])
+        self.assertEqual(len(self.calls('pi-bolt-installer')), 1)
+        self.assertEqual(self.calls('systemctl --user try-restart'),
+                         ['systemctl --user try-restart kit-bolt.service'])
+
+    def test_pi_bolt_stable_start_launcher_and_ambiguous_overrides(self):
+        build = self.native_bolt(root=self.home / "custom 'root'")
+        install_root = f'{build.parent}/'
+        self.link_bolt_launcher(build, install_root)
         result = self.install('--only', 'pi-bolt', env={'PIBOLT_VARIANT': 'x64', 'PIBOLT_INSTALL': install_root})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('current (release checked', result.stdout)
