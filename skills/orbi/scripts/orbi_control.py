@@ -4701,6 +4701,11 @@ def extended_model_catalog(ctx, target, candidate):
     return sanitized_metadata(metadata)
 
 
+def model_shorthand(values):
+    return (len(values) == 2 and re.fullmatch(r'[0-9]+(?:\.[0-9]+)?', values[0])
+            and re.fullmatch(r'[a-zA-Z][a-zA-Z0-9-]*', values[1]))
+
+
 def command_set(ctx, args):
     if args.config is not None or args.repo_dir is not None or args.dry_run:
         raise ControlError('invalid_set_selection', 'set takes a positional deployment and does not support --dry-run',
@@ -4712,8 +4717,7 @@ def command_set(ctx, args):
     selector, key, value, *thinking = operands
     shorthand = selector == '.' and key == 'model'
     if shorthand:
-        if (len(thinking) != 1 or not re.fullmatch(r'[0-9]+(?:\.[0-9]+)?', value)
-                or not re.fullmatch(r'[a-zA-Z][a-zA-Z0-9-]*', thinking[0]) or args.allow_metered):
+        if not model_shorthand(operands[2:]) or args.allow_metered:
             raise ControlError('invalid_set_value', 'expected a GPT version and variant',
                                fix='use /orbi setup model 6.3 astra or ' + SET_USAGE[1], exit_code=2)
         changes = {'pi_provider': 'openai-codex', 'pi_model': f'gpt-{value}-{thinking[0].lower()}'}
@@ -8795,7 +8799,7 @@ ACTIONS = {
         'applies': ['--json', '--allow-metered'],
         'when': 'Use a unique local unit prefix, repository name, or config path. '
                 f'Slots must be a positive integer from 1 to {MAX_INSTANCES}. '
-                'Public setup model 6.3 astra selects openai-codex/gpt-6.3-astra on the current Codex deployment. '
+                'Public setup 6.3 astra and setup model 6.3 astra select openai-codex/gpt-6.3-astra on the current Codex deployment. '
                 'A missing Codex model can be imported from the local Pi catalog after verification and backup. '
                 'An unknown provider/model is refused before writes.',
     },
@@ -8950,7 +8954,10 @@ def parse_args(argv):
     args.scope = None
     if args.action not in ('set', 'history', 'explain') and args.operands:
         if args.operands != ['all']:
-            parser.error('expected literal all for host inventory; see help')
+            fix = ('use /orbi setup VERSION VARIANT, /orbi setup model VERSION VARIANT, or ' + SET_USAGE[1]
+                   if args.action in ('setup', 'start') else 'see /orbi help; only status and update accept all')
+            raise ControlError('invalid_operands', f'unexpected operands: {shlex.join(args.operands)}',
+                               fix=fix, exit_code=2)
         args.scope = 'all'
     return args
 
@@ -8960,20 +8967,23 @@ VALUE_OPTIONS = frozenset({'--repo-dir', '--config', '--issue', '--wait-minutes'
                            '--pi-provider', '--pi-model', '--pi-thinking'})
 
 
-def public_argv(argv):
-    """Map `/orbi` public arguments to helper arguments: public `setup` activates
-    (helper `start`); `setup --prepare-only` is the non-activating helper `setup`."""
-    argv = list(argv)
-    position, index = None, 0
+def positional_indices(argv):
+    index = 0
     while index < len(argv):
         token = argv[index]
         if token in VALUE_OPTIONS:
             index += 2
             continue
         if not token.startswith('-'):
-            position = index
-            break
+            yield index
         index += 1
+
+
+def public_argv(argv):
+    """Map public setup to start, non-activating preparation, or a model-only set."""
+    argv = list(argv)
+    positions = positional_indices(argv)
+    position = next(positions, None)
     action = argv[position] if position is not None else 'status'
     prepare_only = '--prepare-only' in argv
     if prepare_only and action != 'setup':
@@ -8981,11 +8991,14 @@ def public_argv(argv):
                            fix='omit --prepare-only, or use /orbi setup --prepare-only', exit_code=2)
     if action != 'setup':
         return argv
-    if argv[position + 1:position + 2] == ['model']:
+    operands = [argv[i] for i in positions]
+    explicit_model = argv[position + 1:position + 2] == ['model']
+    if model_shorthand(operands[1:] if explicit_model else operands):
         if prepare_only or '--resume-setup' in argv:
             raise ControlError('invalid_set_selection', 'setup model changes an existing deployment',
                                fix='omit preparation flags or use /orbi setup --prepare-only', exit_code=2)
-        return [*argv[:position], 'set', '.', *argv[position + 1:]]
+        values = argv[position + 2:] if explicit_model else argv[position + 1:]
+        return [*argv[:position], 'set', '.', 'model', *values]
     rest = [token for token in argv if token != '--prepare-only']
     if prepare_only:
         return rest
@@ -9001,16 +9014,17 @@ def public_argv(argv):
 
 def main(argv=None, *, env=None, platform=None, cwd=None, stdout=None, stderr=None, clock=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    if '--public' in argv:
+    public = '--public' in argv
+    if public:
         argv.remove('--public')
-        try:
-            argv = public_argv(argv)
-        except ControlError as exc:
-            # Refused before any read: nothing is bound, probed or changed.
-            render_error(Context(env={}, platform=platform, cwd='.', stdout=stdout, stderr=stderr),
-                         'setup' if 'setup' in argv else 'help', exc, '--json' in argv)
-            return exc.exit_code
-    args = parse_args(argv)
+    try:
+        args = parse_args(public_argv(argv) if public else argv)
+    except ControlError as exc:
+        # Report the requested action, not a translation such as setup -> start.
+        action = next((argv[i] for i in positional_indices(argv)), 'help')
+        render_error(Context(env={}, platform=platform, cwd='.', stdout=stdout, stderr=stderr),
+                     action, exc, '--json' in argv)
+        return exc.exit_code
     # Help binds nothing, including the caller's environment and working directory.
     ctx = Context(env={} if args.action == 'help' else env, platform=platform,
                   cwd='.' if args.action == 'help' else cwd, stdout=stdout, stderr=stderr, clock=clock)

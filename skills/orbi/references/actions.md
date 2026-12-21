@@ -26,6 +26,7 @@ worktrees stayed and the estimated bytes freed. See
 ```text
 /orbi set sdrhf slots 1
 /orbi set sdrhf model PROVIDER/MODEL [THINKING] [--allow-metered]
+/orbi setup 6.3 astra
 /orbi setup model 6.3 astra
 ```
 
@@ -36,10 +37,16 @@ scheduler range. Omit `THINKING` to
 keep the saved value, or pass `off`, `minimal`, `low`, `medium`, `high`, `xhigh`,
 or `max`.
 
-Public `setup model VERSION VARIANT` selects `openai-codex/gpt-VERSION-variant`
-on the current repository's existing `openai-codex` deployment. This model-only
-request follows `set` and cannot create a deployment or start a stopped one.
-Use `set` with the exact provider and model for other forms.
+Public `setup VERSION VARIANT` and `setup model VERSION VARIANT` select
+`openai-codex/gpt-VERSION-variant` on the current repository's existing
+`openai-codex` deployment. Both follow `set` and cannot create a deployment or
+start a stopped one. Neither accepts `--prepare-only`, `--resume-setup`,
+`--dry-run` or `--allow-metered`. For other providers, use
+`set DEPLOYMENT model PROVIDER/MODEL [THINKING]`.
+
+Unexpected setup operands return `invalid_operands` (exit 2) without changes.
+The message names the operands and the fix lists the accepted forms. `--json`
+returns `error.mutated: false`; text mode omits the argparse usage block.
 
 Both routes use the deployment catalog first. For a missing model on the
 same standard Codex route, the helper checks `~/.pi/agent/models-store.json`.
