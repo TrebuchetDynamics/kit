@@ -12,8 +12,9 @@ Public skill syntax on all hosts: `/orbi setup` maps to helper `start` and
 authorizes scheduling. It prepares and validates if absent, then activates only
 after technical checks; valid existing targets skip preparation and
 retain exact saved selectors. `/orbi setup --prepare-only` maps to helper `setup`.
-The [model shorthand](actions.md#change-slots-or-model) maps to `set` instead.
-It requires an existing Codex deployment and preserves its scheduling state.
+The [model shorthand](actions.md#change-slots-or-model) selects a model before
+first activation. On an existing Codex deployment it preserves scheduling.
+The explicit `setup model VERSION VARIANT` form always requires a deployment.
 The canonical skill consumes the public-only flag, forwarding all other supported
 arguments literally. Default `setup --dry-run` previews start without writes;
 `setup --prepare-only --dry-run` previews only preparation. Reject public
@@ -424,6 +425,15 @@ known subscription list, including API gateways and custom providers, are
 metered for this check. The helper does not resolve secrets or track spending.
 
 ### First-deployment provider bootstrap
+
+For Codex, `/orbi setup 6.3 astra --dry-run` previews the exact
+`openai-codex/gpt-6.3-astra` entry from `~/.pi/agent/models-store.json`.
+Omit `--dry-run` to prepare and start after checks, or replace it with
+`--prepare-only` to prepare without scheduling. The helper checks the file
+owner, permissions, unique model ID, Codex protocol, standard ChatGPT endpoint
+and model limits. It publishes only the verified entry to the deployment's
+private catalog. Missing or incompatible data stops setup before activation.
+The helper never substitutes a donor model or copies credentials.
 
 Authentication must already be provisioned; setup never logs in. No donor deployment is required:
 use Pi's regular local `models.json` (or another credential-free catalog with

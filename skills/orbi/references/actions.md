@@ -26,6 +26,7 @@ worktrees stayed and the estimated bytes freed. See
 ```text
 /orbi set sdrhf slots 1
 /orbi set sdrhf model PROVIDER/MODEL [THINKING] [--allow-metered]
+/orbi setup 6.3 astra --dry-run
 /orbi setup 6.3 astra
 /orbi setup model 6.3 astra
 ```
@@ -37,18 +38,27 @@ scheduler range. Omit `THINKING` to
 keep the saved value, or pass `off`, `minimal`, `low`, `medium`, `high`, `xhigh`,
 or `max`.
 
-Public `setup VERSION VARIANT` and `setup model VERSION VARIANT` select
-`openai-codex/gpt-VERSION-variant` on the current repository's existing
-`openai-codex` deployment. Both follow `set` and cannot create a deployment or
-start a stopped one. Neither accepts `--prepare-only`, `--resume-setup`,
-`--dry-run` or `--allow-metered`. For other providers, use
+Public `setup VERSION VARIANT` selects `openai-codex/gpt-VERSION-variant`.
+Use the current repository or pass `--repo-dir PATH`. Add `--dry-run` to
+preview the selection without writes.
+
+- With no deployment, the helper [verifies the Pi catalog](lifecycle.md#first-deployment-provider-bootstrap)
+  and prepares the requested model before starting. Add `--prepare-only` to leave scheduling off.
+- With an existing Codex deployment, the helper preserves scheduling. If the
+  selection and catalog already match, it skips backups and timer changes.
+  A preview reports `needs_change` and `catalog_import`.
+- `setup model VERSION VARIANT` always requires an existing Codex deployment.
+  It runs `set` and accepts neither preparation nor preview flags.
+
+Neither form accepts `--resume-setup`, `--allow-metered` or bootstrap selectors.
+For a different provider on an existing deployment, use
 `set DEPLOYMENT model PROVIDER/MODEL [THINKING]`.
 
 Unexpected setup operands return `invalid_operands` (exit 2) without changes.
 The message names the operands and the fix lists the accepted forms. `--json`
 returns `error.mutated: false`; text mode omits the argparse usage block.
 
-Both routes use the deployment catalog first. For a missing model on the
+Existing deployments use their catalog first. For a missing model on the
 same standard Codex route, the helper checks `~/.pi/agent/models-store.json`.
 Only one matching Pi entry with the same provider, endpoint, protocol and
 valid limits can extend the deployment-local `.orbi/pi-providers.json`.

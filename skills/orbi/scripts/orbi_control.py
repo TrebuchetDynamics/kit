@@ -1553,7 +1553,9 @@ def plan_new_deployment(ctx, repo, deployments, args):
         repo_dir=repo.path, pin=PIN_TRACK, max_concurrency=1)
     validate_deployment_paths(deployment)
     select_harness(ctx, deployment, args.harness, new=True)
-    if args.pi_providers is not None:
+    if args.setup_pair:
+        provider, metadata = new_codex_selection(ctx, deployment, args.setup_pair)
+    elif args.pi_providers is not None:
         selection = dataclasses.replace(deployment, data={
             **deployment.data, 'pi_providers': str(checked_path(args.pi_providers, 'provider file')),
             'pi_provider': args.pi_provider, 'pi_model': args.pi_model})
@@ -3501,6 +3503,9 @@ def command_setup(ctx, args, *, prepared_binding=None):
         target = select_target(ctx, repo, args.config)
         new = target is None
         if not new:
+            if args.setup_pair:
+                raise ControlError('invalid_set_selection', 'model preparation requires an absent deployment',
+                                   fix='use /orbi setup model VERSION VARIANT for an existing deployment', exit_code=2)
             if not args.resume_setup and any(getattr(args, key) is not None for key in
                    ('pi_providers', 'pi_provider', 'pi_model', 'pi_thinking')):
                 guard_bootstrap_override(ctx, target, args)
@@ -3568,8 +3573,9 @@ def command_setup(ctx, args, *, prepared_binding=None):
                                    fix='inspect duplicate/concurrent deployment ownership', exit_code=2)
             if new:
                 # Repeat all unit/ownership checks, without silently adopting new selectors.
-                rechecked, _, _ = plan_new_deployment(ctx, repo, load_deployments(ctx, repo.path), args)
-                if rechecked != target:
+                rechecked, selected_provider, catalog = plan_new_deployment(
+                    ctx, repo, load_deployments(ctx, repo.path), args)
+                if rechecked != target or (args.setup_pair and (selected_provider != provider or catalog != metadata)):
                     raise ControlError('target_changed', 'new deployment target changed',
                                        fix='inspect concurrent setup changes', exit_code=2)
                 require_intended_files(ctx, target, metadata)
@@ -3920,13 +3926,18 @@ def command_start(ctx, args):
             raise ControlError('bootstrap_override_refused', 'start selectors are only for absent preparation',
                                fix='omit --pi-* and --harness to reuse the saved selection; use `/orbi set` to change models; '
                                    'use deliberate setup/repair for partial deployments', exit_code=2)
-        if target is not None:
+        if target is not None and not args.setup_pair:
             require_start_config_binding(target)
     except (ControlError, OSError, UnicodeError, subprocess.SubprocessError) as error:
         exc = lifecycle_failure(ctx, target, error, target_path=args.config, steps=[],
                                 current={'step': 'preflight', 'mutation': 'none'}, mutated=False,
                                 evidence={'preparation': {'state': 'skipped'}, 'activation': 'none'})
         raise exc from (error if exc is not error else None)
+    if target is not None and args.setup_pair:
+        # A model choice never starts an existing deployment, even when stopped.
+        args.action = 'set'
+        args.operands = ['.', 'model', *args.setup_pair]
+        return command_set(ctx, args, current=(repo, target))
     if target is not None and not args.dry_run:
         return maintain_existing(ctx, args, repo, target, start=True)
     return prepare_or_preview_start(ctx, args, repo, target)
@@ -4659,6 +4670,22 @@ def extended_model_catalog(ctx, target, candidate):
             or route.get('api') != 'openai-codex-responses'
             or set(route) != {'models', 'api', 'baseUrl'}):
         return None
+    entry = codex_store_entry(ctx, model, route['baseUrl'])
+    if entry is None:
+        return None
+    path = target.provider_file
+    if (path.stat().st_nlink != 1 or any(
+            item.config_path != target.config_path and item.provider_file == path
+            for item in load_deployments(ctx, target.repo_dir or target.config_path.parent))):
+        raise ControlError('shared_catalog', 'another path or deployment shares the model catalog',
+                           fix='provision a private deployment catalog before selecting a missing model')
+    models.append(entry)
+    return sanitized_metadata(metadata)
+
+
+def codex_store_entry(ctx, model, endpoint):
+    """Read one published Codex model, without copying auth or unrelated catalog entries."""
+    provider = 'openai-codex'
     path = checked_path(home_dir(ctx) / '.pi/agent/models-store.json', 'Pi model catalog')
     try:
         if (not path.is_file() or path.stat().st_uid != os.getuid()
@@ -4679,8 +4706,9 @@ def extended_model_catalog(ctx, target, candidate):
     thinking = row.get('thinkingLevelMap', {})
     compat = row.get('compat', {})
     inputs = row.get('input')
-    if (row.get('provider') != provider or row.get('api') != route['api']
-            or row.get('baseUrl') != route['baseUrl'] or not isinstance(row.get('name'), str)
+    if (row.get('provider') != provider or row.get('api') != 'openai-codex-responses'
+            or row.get('baseUrl') != endpoint or not isinstance(row.get('name'), str)
+            or any(type(row.get(key)) is not int or row[key] <= 0 for key in ('contextWindow', 'maxTokens'))
             or not isinstance(row.get('reasoning'), bool)
             or not isinstance(inputs, list) or 'text' not in inputs
             or any(item not in ('text', 'image') for item in inputs)
@@ -4691,14 +4719,29 @@ def extended_model_catalog(ctx, target, candidate):
                    for key in ('cost', 'inputLimits') if key in row)
             or not row['name'].strip() or set(row) - fields - {'provider', 'type'}):
         return None
-    path = target.provider_file
-    if (path.stat().st_nlink != 1 or any(
-            item.config_path != target.config_path and item.provider_file == path
-            for item in load_deployments(ctx, target.repo_dir or target.config_path.parent))):
-        raise ControlError('shared_catalog', 'another path or deployment shares the model catalog',
-                           fix='provision a private deployment catalog before selecting a missing model')
-    models.append({key: value for key, value in row.items() if key in fields})
-    return sanitized_metadata(metadata)
+    return {key: value for key, value in row.items() if key in fields}
+
+
+def codex_selection(pair):
+    version, variant = pair
+    return {'pi_provider': 'openai-codex', 'pi_model': f'gpt-{version}-{variant.lower()}'}
+
+
+def new_codex_selection(ctx, deployment, pair):
+    selection = codex_selection(pair)
+    entry = codex_store_entry(ctx, selection['pi_model'], 'https://chatgpt.com/backend-api')
+    if entry is None:
+        raise ControlError('provider_unavailable',
+                           f"cannot verify openai-codex/{selection['pi_model']} in the local Pi catalog",
+                           fix='check the exact model in ~/.pi/agent/models-store.json or supply '
+                               '--pi-providers PATH --pi-provider ID --pi-model ID without the shorthand')
+    route = {'api': entry['api'], 'baseUrl': entry['baseUrl'], 'models': [entry]}
+    metadata = {'providers': {selection['pi_provider']: route}}
+    candidate = dataclasses.replace(deployment, data={**deployment.data, **selection})
+    guard_provider_selection(ctx, deployment, candidate, allow_metered=False)
+    provider = require_provider(candidate, metadata=metadata)
+    provider['provider_file'] = str(deployment.deploy_home / '.orbi/pi-providers.json')
+    return provider, metadata
 
 
 def model_shorthand(values):
@@ -4706,8 +4749,8 @@ def model_shorthand(values):
             and re.fullmatch(r'[a-zA-Z][a-zA-Z0-9-]*', values[1]))
 
 
-def command_set(ctx, args):
-    if args.config is not None or args.repo_dir is not None or args.dry_run:
+def command_set(ctx, args, *, current=None):
+    if args.config is not None or (current is None and (args.repo_dir is not None or args.dry_run)):
         raise ControlError('invalid_set_selection', 'set takes a positional deployment and does not support --dry-run',
                            fix='use ' + ' or '.join(SET_USAGE), exit_code=2)
     operands = args.operands
@@ -4720,7 +4763,7 @@ def command_set(ctx, args):
         if not model_shorthand(operands[2:]) or args.allow_metered:
             raise ControlError('invalid_set_value', 'expected a GPT version and variant',
                                fix='use /orbi setup model 6.3 astra or ' + SET_USAGE[1], exit_code=2)
-        changes = {'pi_provider': 'openai-codex', 'pi_model': f'gpt-{value}-{thinking[0].lower()}'}
+        changes = codex_selection(operands[2:])
     elif key == 'slots':
         if args.allow_metered:
             raise ControlError('invalid_metered_selection', '--allow-metered does not apply to slots',
@@ -4749,8 +4792,11 @@ def command_set(ctx, args):
             changes['pi_thinking'] = thinking[0]
     try:
         if shorthand:
-            repo = repo_identity(ctx, ctx.cwd)
-            target = select_target(ctx, repo, None, require=True)
+            if current is None:
+                repo = repo_identity(ctx, ctx.cwd)
+                target = select_target(ctx, repo, None, require=True)
+            else:
+                repo, target = current
             if target.data.get('pi_provider') != changes['pi_provider']:
                 raise ControlError('invalid_set_value', 'model shorthand requires a saved openai-codex provider',
                                    fix='select the provider explicitly with ' + SET_USAGE[1], exit_code=2)
@@ -4915,6 +4961,16 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
         # `set` changes configuration, not scheduling: a stopped deployment stays stopped.
         if fleet or setting:
             preserve_scheduling(snapshot)
+        if setting and args.setup_pair:
+            needs_change = change['old'] != change['new'] or catalog is not None
+            if args.dry_run or not needs_change:
+                return {'action': 'set', 'platform': ctx.platform, 'repo': repo.full,
+                        'status': 'planned' if args.dry_run else 'unchanged', 'dry_run': args.dry_run,
+                        'deployment': report, 'change': change, 'needs_change': needs_change,
+                        'catalog_import': catalog is not None, 'scheduler': snapshot,
+                        'scheduler_confirmation': 'stopped' if args.stop else 'enabled_active',
+                        'activation': 'none', 'activated': False, 'engine_update': 'unchanged',
+                        'disabled_timers': [], 'stopped_services': [], 'steps': [], 'warnings': []}
         if args.dry_run:
             return {'action': 'update', 'platform': ctx.platform, 'status': 'planned',
                     'dry_run': True, 'repo': repo.full, 'deployment': report,
@@ -5374,6 +5430,12 @@ def render(ctx, document, json_mode, *, verbose=False):
     if document.get('action') in ('set', 'update'):
         target = document.get('deployment', {}).get('config', document.get('target', 'unknown'))
         ctx.out.write(f"{document.get('repo', 'Orbi')}: {target}\n")
+        if document['action'] == 'set' and 'needs_change' in document:
+            choice = document['change']['new']
+            result = 'Would select' if document['needs_change'] else 'Already selected'
+            ctx.out.write(f"{result} {choice['pi_provider']}/{choice['pi_model']}. "
+                          f"Scheduling unchanged ({document['scheduler_confirmation']}).\n")
+            return
         if document.get('dry_run'):
             workers = ('wait for workers to finish' if any(step['step'] == 'wait_for_workers'
                        for step in document['steps']) else 'stop workers')
@@ -8566,6 +8628,10 @@ def command_help(ctx, args):
             'Direct Python helper syntax: setup prepares without scheduling. New preparation defaults to Pi-Bolt; --harness pi '
             'selects stock Pi. Existing selections stay unchanged. A missing binary is a prerequisite, '
             'not an automatic installation or fallback.',
+            '/orbi setup 6.3 astra --dry-run previews openai-codex/gpt-6.3-astra. Without --dry-run, '
+            'a new deployment uses the verified Pi catalog and starts after checks. Use --prepare-only '
+            'for a new deployment without scheduling. Existing Codex deployments preserve scheduling '
+            'and skip unchanged selections. /orbi setup model 6.3 astra requires an existing deployment.',
             'Use published provider/model IDs and a credential-free metadata path; omitted selectors '
             'reuse verified donor metadata, or report the exact missing input. No donor creation needed.',
             'Planned is a write-free preview; prepared is non-activating validation; activated is '
@@ -8904,7 +8970,10 @@ def issue_number(values, selector, fix):
     return int(values[0])
 
 
-def parse_args(argv):
+def parse_args(argv, *, public=False):
+    public_setup = public and next((argv[i] for i in positional_indices(argv)), None) == 'setup'
+    if public:
+        argv = public_argv(argv)
     parser = argparse.ArgumentParser(
         prog='orbi_control.py', allow_abbrev=False,
         usage=action_usage() + ' [-h]',
@@ -8952,6 +9021,16 @@ def parse_args(argv):
                         help='confirm an explicit metered provider selection for model set or new setup/start')
     args = parser.parse_intermixed_args(argv)
     args.scope = None
+    args.setup_pair = None
+    if public_setup and args.action in ('setup', 'start') and model_shorthand(args.operands):
+        if args.allow_metered:
+            raise ControlError('invalid_set_value', 'model shorthand selects subscription Codex only',
+                               fix='omit --allow-metered or specify the full provider selection', exit_code=2)
+        if set(given_flags(args)) - {'--repo-dir', '--dry-run'}:
+            raise ControlError('invalid_set_selection', 'incompatible flags for setup VERSION VARIANT',
+                               fix='use /orbi setup VERSION VARIANT [--repo-dir PATH] [--dry-run] [--prepare-only]',
+                               exit_code=2)
+        args.setup_pair, args.operands = args.operands, []
     if args.action not in ('set', 'history', 'explain') and args.operands:
         if args.operands != ['all']:
             fix = ('use /orbi setup VERSION VARIANT, /orbi setup model VERSION VARIANT, or ' + SET_USAGE[1]
@@ -8998,11 +9077,11 @@ def public_argv(argv):
     operands = [argv[i] for i in positions]
     explicit_model = argv[position + 1:position + 2] == ['model']
     if model_shorthand(operands[1:] if explicit_model else operands):
-        if prepare_only or '--resume-setup' in argv:
+        if (explicit_model and prepare_only) or '--resume-setup' in argv:
             raise ControlError('invalid_set_selection', 'setup model changes an existing deployment',
                                fix='omit preparation flags or use /orbi setup --prepare-only', exit_code=2)
-        values = argv[position + 2:] if explicit_model else argv[position + 1:]
-        return [*argv[:position], 'set', '.', 'model', *values]
+        if explicit_model:
+            return [*argv[:position], 'set', '.', 'model', *argv[position + 2:]]
     rest = [token for token in argv if token != '--prepare-only']
     if prepare_only:
         return rest
@@ -9022,7 +9101,7 @@ def main(argv=None, *, env=None, platform=None, cwd=None, stdout=None, stderr=No
     if public:
         argv.remove('--public')
     try:
-        args = parse_args(public_argv(argv) if public else argv)
+        args = parse_args(argv, public=public)
     except ControlError as exc:
         if exc.code == 'invalid_operands':
             # Report the requested action, not a translation such as setup -> start.
