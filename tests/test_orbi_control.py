@@ -1357,6 +1357,54 @@ class FirstDeploymentTests(unittest.TestCase):
         self.assertFalse(self.h.deploy.exists())
         SetupBoundaryTests.assert_no_activation(self, self.h.calls())
 
+    def test_setup_pair_resolves_relative_repo_dir_once(self):
+        # Use real, nested Git repositories to catch Git applying a relative -C
+        # a second time after the child process already changed directories.
+        outer = self.h.root / 'outer'
+        inner = outer / 'inner'
+        child = inner / 'src'
+        child.mkdir(parents=True)
+        for root in (outer, inner):
+            subprocess.run(['git', 'init', '-q', str(root)], check=True)
+            subprocess.run(['git', '-C', str(root), 'remote', 'add', 'origin',
+                            f'https://github.com/example/{root.name}.git'], check=True)
+        for cwd, path in ((child, '..'), (outer, 'inner')):
+            with self.subTest(path=path):
+                ctx = helper.Context(cwd=cwd)
+                with contextlib.chdir(cwd):
+                    repo = helper.repo_identity(ctx, path)
+                self.assertEqual((repo.path, repo.full), (inner, 'example/inner'))
+
+    def test_first_setup_pair_holds_published_model_drift_before_validation(self):
+        original = helper.write_config
+        for what in ('endpoint', 'model', 'path'):
+            with self.subTest(changed=what):
+                h = Harness(Path(self.tmp.name) / what)
+                self.codex_store(h)
+
+                def replace_selection(target, repo, provider):
+                    result = original(target, repo, provider)
+                    config = target.config_path
+                    catalog = target.deploy_home / '.orbi/pi-providers.json'
+                    if what == 'endpoint':
+                        catalog.write_text(catalog.read_text().replace('chatgpt.com', 'other.example'))
+                    elif what == 'model':
+                        for path in (config, catalog):
+                            path.write_text(path.read_text().replace('gpt-6.3-astra', 'gpt-6.2-sol'))
+                    else:
+                        catalog.with_name('other.json').write_bytes(catalog.read_bytes())
+                        config.write_text(config.read_text().replace('pi-providers.json', 'other.json'))
+                    return result
+
+                with mock.patch.object(helper, 'write_config', replace_selection):
+                    code, doc, err = h.run('setup', options=['--public', '6.3', 'astra'])
+                self.assertNotEqual(code, 0, (doc, err))
+                self.assertEqual(doc['error']['code'], 'target_changed')
+                self.assertTrue(doc['error']['mutated'])
+                self.assertEqual(doc['activation'], 'none')
+                self.assertFalse(any(c['tool'] == 'orbi' and 'check' in c['argv'] for c in h.calls()))
+                SetupBoundaryTests.assert_no_activation(self, h.calls())
+
     def test_setup_pair_never_bootstraps_from_explicit_set_or_direct_helper(self):
         self.codex_store(self.h)
         before = snapshot(self.h.home)

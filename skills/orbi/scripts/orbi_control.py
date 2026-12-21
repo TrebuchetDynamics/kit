@@ -506,6 +506,9 @@ def select_target(ctx, repo, explicit_config=None, *, require=False):
 
 def repo_identity(ctx, repo_dir):
     path = Path(repo_dir).expanduser()
+    if not path.is_absolute():
+        # Git receives both cwd and -C. Bind a relative selector to the caller once.
+        path = (ctx.cwd / path).resolve()
     if not path.exists():
         raise ControlError('repo_missing', f'repository directory {path} does not exist',
                            fix='pass --repo-dir with an existing checkout', exit_code=2)
@@ -1386,7 +1389,9 @@ def write_config(deployment, repo, provider):
     if provider.get('thinking'):
         lines.append(f'pi_thinking = {toml_literal(provider["thinking"])}')
     path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_publish(path, '\n'.join(lines) + '\n', mode=0o644, reuse_only=True)
+    text = '\n'.join(lines) + '\n'
+    atomic_publish(path, text, mode=0o644, reuse_only=True)
+    return text.encode('utf-8')
 
 
 def provider_text(metadata):
@@ -3610,7 +3615,7 @@ def command_setup(ctx, args, *, prepared_binding=None):
             if step('write_isolation_env', lambda: write_env(ctx, target, reuse_only=new), mutating=True):
                 ctx.lifecycle_home = target.deploy_home
             if new:
-                step('write_config', lambda: write_config(target, repo, provider), mutating=True)
+                config_bytes = step('write_config', lambda: write_config(target, repo, provider), mutating=True)
             if evidence['bootstrap'] == 'missing':
                 # Recheck conflict evidence before the later mutation-possible install.
                 step('recheck_bootstrap', lambda: bootstrap_preflight(ctx))
@@ -3620,17 +3625,28 @@ def command_setup(ctx, args, *, prepared_binding=None):
             require_harness(ctx, target)
             report['harness'] = harness_evidence(ctx, target)
             report['harness']['observed_version'] = evidence['harness']['observed_version']
-            if prepared_binding is not None:
+            if prepared_binding is not None or args.setup_pair:
                 # Bind the inputs actually submitted to validation, not later changed bytes.
-                validated_target = deployment_from(target.config_path)
+                current, possible = 'verify_published_target', False
                 validated_identities = setup_file_identities(target)
+                if args.setup_pair:
+                    intended = {target.config_path: config_bytes,
+                                target.deploy_home / '.orbi/pi-providers.json': provider_text(metadata).encode('utf-8')}
+                    for path, expected in intended.items():
+                        identity = validated_identities[path]
+                        if not identity or identity[-1] != expected:
+                            raise ControlError('target_changed', 'published model selection changed before validation',
+                                               fix='inspect the prepared config and provider catalog before retrying',
+                                               exit_code=2)
+                validated_target = deployment_from(target.config_path)
             step('validate_non_activating', lambda: run_orbi_check(ctx, target), mutating=True)
-            if prepared_binding is not None:
+            if prepared_binding is not None or args.setup_pair:
                 current, possible = 'recheck_validated_target', False
                 if (deployment_from(target.config_path) != validated_target
                         or setup_file_identities(target) != validated_identities):
                     raise ControlError('target_changed', 'deployment files changed during validation',
                                        fix='inspect concurrent changes; preserve prepared files', exit_code=2)
+            if prepared_binding is not None:
                 # Private handoff retained through activation. Never render file bytes.
                 prepared_binding.update(repo=repo, target=validated_target,
                                         identities=validated_identities)
