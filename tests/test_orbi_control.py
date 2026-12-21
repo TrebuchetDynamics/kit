@@ -1273,6 +1273,151 @@ class FirstDeploymentTests(unittest.TestCase):
         self.options = ['--pi-providers', str(self.catalog), '--pi-provider', 'openai',
                         '--pi-model', 'gpt-6.1-sol', '--pi-thinking', 'high', '--allow-metered']
 
+    def codex_store(self, h):
+        store = h.home / '.pi/agent/models-store.json'
+        store.parent.mkdir(parents=True, exist_ok=True)
+        model = dict(provider='openai-codex', api='openai-codex-responses',
+                     baseUrl='https://chatgpt.com/backend-api', id='gpt-6.3-astra',
+                     name='GPT-6.3 Astra', contextWindow=272000, maxTokens=128000,
+                     reasoning=True, input=['text', 'image'])
+        store.write_text(json.dumps({'openai-codex': {'models': [model, dict(model, id='other')]}}))
+        store.chmod(0o600)
+        return store, model
+
+    def setup_pair(self, h, *flags):
+        return subprocess.run([sys.executable, '-B', str(HELPER), '--public', 'setup', '6.3', 'astra',
+                               *flags, '--repo-dir', str(h.repo), '--json'],
+                              cwd=h.root, env=h.env, capture_output=True, text=True, timeout=60)
+
+    def test_first_setup_pair_uses_exact_codex_entry_before_activation(self):
+        for mode in ('--dry-run', '--prepare-only', 'start'):
+            with self.subTest(mode=mode):
+                h = Harness(Path(self.tmp.name) / mode)
+                if mode == 'start':
+                    h.add_deployment_a()  # A different saved provider must not replace the request.
+                store, model = self.codex_store(h)
+                original = store.read_bytes()
+                before = snapshot(h.home)
+                result = self.setup_pair(h, *([] if mode == 'start' else [mode]))
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                doc = json.loads(result.stdout)
+                self.assertEqual(doc['status'], {'--dry-run': 'planned', '--prepare-only': 'prepared',
+                                                 'start': 'started'}[mode])
+                if mode == '--dry-run':
+                    self.assertEqual(doc['deployment']['provider']['model'], model['id'])
+                    self.assertEqual(snapshot(h.home), before)
+                else:
+                    self.assertEqual(h.config()['pi_provider'], 'openai-codex')
+                    self.assertEqual(h.config()['pi_model'], model['id'])
+                    metadata = json.loads((h.deploy / '.orbi/pi-providers.json').read_text())
+                    self.assertEqual(list(metadata['providers']), ['openai-codex'])
+                    self.assertEqual([m['id'] for m in metadata['providers']['openai-codex']['models']], [model['id']])
+                self.assertEqual(store.read_bytes(), original)
+                if mode == 'start':
+                    calls = [c['argv'][0] for c in h.calls() if c['tool'] == 'orbi']
+                    self.assertLess(calls.index('check'), calls.index('setup'))
+                    self.assertEqual(calls.count('setup'), 1)
+                    self.assertEqual(snapshot(h.a['deploy']), h.a['snapshot'])
+                else:
+                    SetupBoundaryTests.assert_no_activation(self, h.calls())
+
+    def test_first_setup_pair_refuses_unverified_catalog_without_donor_fallback(self):
+        self.h.add_deployment_a()
+        store, model = self.codex_store(self.h)
+        for rows in ([], [model, model], [dict(model, provider='openai')],
+                     [dict(model, baseUrl='https://other.example')], [dict(model, apiKey='private-value')],
+                     [dict(model, contextWindow=False)]):
+            with self.subTest(keys=len(rows)):
+                store.write_text(json.dumps({'openai-codex': {'models': rows}}))
+                before = snapshot(self.h.home)
+                result = self.setup_pair(self.h)
+                self.assertNotEqual(result.returncode, 0)
+                error = json.loads(result.stdout)['error']
+                self.assertEqual(error['code'], 'provider_unavailable')
+                self.assertFalse(error['mutated'])
+                self.assertNotIn('private-value', result.stdout + result.stderr)
+                self.assertEqual(snapshot(self.h.home), before)
+                SetupBoundaryTests.assert_no_activation(self, self.h.calls())
+
+    def test_first_setup_pair_checks_catalog_again_before_staging(self):
+        store, model = self.codex_store(self.h)
+        lock = helper.locked
+
+        @contextlib.contextmanager
+        def changed_catalog(ctx, key):
+            with lock(ctx, key):
+                changed = dict(model, maxTokens=model['maxTokens'] + 1)
+                store.write_text(json.dumps({'openai-codex': {'models': [changed]}}))
+                yield
+
+        with mock.patch.object(helper, 'locked', changed_catalog):
+            code, doc, err = self.h.run('setup', options=['--public', '6.3', 'astra'])
+        self.assertNotEqual(code, 0, (doc, err))
+        self.assertEqual(doc['error']['code'], 'target_changed')
+        self.assertFalse(self.h.deploy.exists())
+        SetupBoundaryTests.assert_no_activation(self, self.h.calls())
+
+    def test_setup_pair_resolves_relative_repo_dir_once(self):
+        # Use real, nested Git repositories to catch Git applying a relative -C
+        # a second time after the child process already changed directories.
+        outer = self.h.root / 'outer'
+        inner = outer / 'inner'
+        child = inner / 'src'
+        child.mkdir(parents=True)
+        for root in (outer, inner):
+            subprocess.run(['git', 'init', '-q', str(root)], check=True)
+            subprocess.run(['git', '-C', str(root), 'remote', 'add', 'origin',
+                            f'https://github.com/example/{root.name}.git'], check=True)
+        for cwd, path in ((child, '..'), (outer, 'inner')):
+            with self.subTest(path=path):
+                ctx = helper.Context(cwd=cwd)
+                with contextlib.chdir(cwd):
+                    repo = helper.repo_identity(ctx, path)
+                self.assertEqual((repo.path, repo.full), (inner, 'example/inner'))
+
+    def test_first_setup_pair_holds_published_model_drift_before_validation(self):
+        original = helper.write_config
+        for what in ('endpoint', 'model', 'path'):
+            with self.subTest(changed=what):
+                h = Harness(Path(self.tmp.name) / what)
+                self.codex_store(h)
+
+                def replace_selection(target, repo, provider):
+                    result = original(target, repo, provider)
+                    config = target.config_path
+                    catalog = target.deploy_home / '.orbi/pi-providers.json'
+                    if what == 'endpoint':
+                        catalog.write_text(catalog.read_text().replace('chatgpt.com', 'other.example'))
+                    elif what == 'model':
+                        for path in (config, catalog):
+                            path.write_text(path.read_text().replace('gpt-6.3-astra', 'gpt-6.2-sol'))
+                    else:
+                        catalog.with_name('other.json').write_bytes(catalog.read_bytes())
+                        config.write_text(config.read_text().replace('pi-providers.json', 'other.json'))
+                    return result
+
+                with mock.patch.object(helper, 'write_config', replace_selection):
+                    code, doc, err = h.run('setup', options=['--public', '6.3', 'astra'])
+                self.assertNotEqual(code, 0, (doc, err))
+                self.assertEqual(doc['error']['code'], 'target_changed')
+                self.assertTrue(doc['error']['mutated'])
+                self.assertEqual(doc['activation'], 'none')
+                self.assertFalse(any(c['tool'] == 'orbi' and 'check' in c['argv'] for c in h.calls()))
+                SetupBoundaryTests.assert_no_activation(self, h.calls())
+
+    def test_setup_pair_never_bootstraps_from_explicit_set_or_direct_helper(self):
+        self.codex_store(self.h)
+        before = snapshot(self.h.home)
+        for words in (['--public', 'setup', 'model'], ['--public', 'set', '.', 'model'],
+                      ['setup'], ['start'], ['--public', 'start']):
+            with self.subTest(words=words):
+                result = subprocess.run([sys.executable, '-B', str(HELPER), *words, '6.3', 'astra', '--json'],
+                                        cwd=self.h.repo, env=self.h.env, capture_output=True, text=True, timeout=30)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(json.loads(result.stdout)['error']['mutated'])
+                self.assertEqual(snapshot(self.h.home), before)
+                SetupBoundaryTests.assert_no_activation(self, self.h.calls())
+
     def test_setup_writes_a_config_toml_accepts_for_an_emoji_path(self):
         h = Harness(Path(self.tmp.name) / 'repo-😀')
         catalog = h.home / 'models.json'
@@ -9474,10 +9619,11 @@ class SetTests(unittest.TestCase):
         return subprocess.run([sys.executable, '-B', str(HELPER), '--public', 'setup', *args],
                               cwd=self.h.repo, env=self.h.env, capture_output=True, text=True, timeout=60)
 
-    def test_public_setup_version_variant_maps_only_exact_pairs_to_set(self):
+    def test_public_setup_version_variant_defers_only_exact_pairs_to_discovery(self):
         for pair in (['6.3', 'astra'], ['6', 'Astra-2']):
             mapped = ['set', '.', 'model', *pair, '--json']
-            self.assertEqual(helper.public_argv(['setup', *pair, '--json']), mapped)
+            parsed = helper.parse_args(['setup', *pair, '--json'], public=True)
+            self.assertEqual((parsed.action, parsed.setup_pair), ('start', pair))
             self.assertEqual(helper.public_argv(['setup', 'model', *pair, '--json']), mapped)
         self.assertEqual(helper.public_argv(['setup', 'all']), ['start', 'all'])
         self.assertEqual(helper.public_argv(['setup', '6.3', 'astra', '--', '--extra']),
@@ -9520,7 +9666,7 @@ class SetTests(unittest.TestCase):
 
         self.codex_catalog()
         before = snapshot(self.h.home)
-        for flag, code in (('--dry-run', 'invalid_set_selection'), ('--prepare-only', 'invalid_set_selection'),
+        for flag, code in (('--prepare-only', 'invalid_set_selection'),
                            ('--resume-setup', 'invalid_set_selection'), ('--allow-metered', 'invalid_set_value')):
             with self.subTest(flag=flag):
                 result = self.public_setup('6.3', 'astra', flag, '--json')
@@ -9529,6 +9675,29 @@ class SetTests(unittest.TestCase):
                 self.assertEqual(error['code'], code)
                 self.assertFalse(error['mutated'])
                 self.assertEqual(snapshot(self.h.home), before)
+
+    def test_public_setup_pair_preview_and_matching_repeat_leave_scheduler_untouched(self):
+        self.codex_catalog()
+        PauseUpdateTests.pause_rules(self, timers={1: 'inactive'}, enabled={1: False})
+        for flags, expected in ((['--dry-run'], 'planned'), ([], 'applied'), ([], 'unchanged')):
+            self.h.clear_calls()
+            before = snapshot(self.h.home)
+            result = self.public_setup('6.3', 'astra', *flags, '--json')
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            doc = json.loads(result.stdout)
+            self.assertEqual(doc['status'], expected)
+            self.assertEqual(doc['scheduler_confirmation'], 'stopped')
+            if expected != 'applied':
+                self.assertEqual(snapshot(self.h.home), before)
+                self.assertEqual(doc['needs_change'], expected == 'planned')
+                self.assertEqual(doc['catalog_import'], expected == 'planned')
+                self.assertFalse(doc['activated'])
+                for call in self.h.calls():
+                    if call['tool'] == 'systemctl':
+                        self.assertIn(call['argv'][1], ('show', 'is-enabled', 'list-units',
+                                                        'list-unit-files', 'list-jobs'))
+                    if call['tool'] == 'orbi':
+                        self.assertNotIn(call['argv'][0], ('setup', 'install-units'))
 
     def test_public_setup_unexpected_operands_have_actionable_json_and_text_errors(self):
         before = snapshot(self.h.home)

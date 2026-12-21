@@ -568,6 +568,7 @@ Code, or `$kit:orbi` in Codex. The [Orbi skill](../skills/orbi/SKILL.md) provide
 | `insights --dry-run` | Count cached judgments. Never fetch or invoke a model. |
 | `help` | Read-only action reference, without a repository or deployment. |
 | `setup` | Start by default: map to `start`, preparing and validating if absent. |
+| `setup VERSION VARIANT` | [Select a Codex model](../skills/orbi/references/actions.md#change-slots-or-model) before first activation or preserve scheduling on an existing deployment. Use `--dry-run` to preview either case. |
 | `setup model VERSION VARIANT` | [Change the current Codex deployment's model](../skills/orbi/references/actions.md#change-slots-or-model) through `set`. Preserve scheduling and import missing verified model metadata from Pi when eligible. |
 | `setup --prepare-only` | Prepare source/configuration without scheduling or timer activation (direct helper `setup`). |
 | `start` | The command authorizes scheduling after checks. Prepare if absent, otherwise stop owned work as needed, sync, pin and validate the newest release, then repair units and start scheduling. If already current with all configured timers enabled and active, return full status without changes. |
@@ -619,7 +620,9 @@ workers or qualify delivery.
 
 Read [GitHub-native deployment](#one-repository-per-deployment)
 and the [current lifecycle reference](../skills/orbi/references/lifecycle.md) for
-prerequisites and preparation. For a first deployment, supply credential-free Pi
+prerequisites and preparation. For a first Codex deployment, preview
+`/orbi setup 6.3 astra --dry-run` with the verified local Pi model catalog.
+Other options are to supply credential-free Pi
 provider metadata with `--pi-providers PATH --pi-provider ID --pi-model ID` and
 optional `--pi-thinking LEVEL`, or reuse a verified selection from a visible
 deployment; see [provider bootstrap](../skills/orbi/references/lifecycle.md#first-deployment-provider-bootstrap).

@@ -1555,25 +1555,37 @@ def ladybird_item():
 
 
 PI_BOLT_INSTALLER = 'https://pi-bolt.opensec.in/install.sh'
+PI_BOLT_RELEASES = 'https://api.github.com/repos/opensec-git/Pi-Bolt/releases'
+PI_BOLT_VERSION = r'[0-9]+\.[0-9]+\.[0-9]+'
+PI_BOLT_TAG = rf'(?:pi-)?bolt-v({PI_BOLT_VERSION})'
+PI_BOLT_TARGET = r'(?:linux|darwin)-(?:arm64|x64)(?:-musl)?(?:-baseline|-jit)?, JIT (?:on|off)'
 
 
-def pi_bolt_version(destination):
+def pi_bolt_version(destination, expected=None):
     """Verify the linked destination executable, never another pi-bolt on PATH."""
     version = subprocess.run([str(destination / 'pi-bolt'), '--version'],
                              stdin=subprocess.DEVNULL, capture_output=True, text=True,
                              errors='replace', timeout=30)
-    if version.returncode or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+[^\n]*\n?', version.stdout):
+    banner = version.stdout.removesuffix('\n')
+    # In the older banner the first number is Pi's version, not Pi-Bolt's.
+    match = (re.fullmatch(rf'Pi-Bolt ({PI_BOLT_VERSION}), Pi {PI_BOLT_VERSION}, {PI_BOLT_TARGET}', banner)
+             or re.fullmatch(rf'{PI_BOLT_VERSION} \(Pi-Bolt ({PI_BOLT_VERSION}), {PI_BOLT_TARGET}\)', banner)
+             or re.fullmatch(rf'({PI_BOLT_VERSION})', banner))
+    if version.returncode or not match:
         raise OSError('Pi-Bolt destination version verification failed')
-    return version.stdout.strip()
+    if expected and match.group(1) != expected:
+        raise OSError(f'expected Pi-Bolt {expected}, found {match.group(1)}')
+    return banner
 
 
-PI_BOLT_RELEASES = 'https://api.github.com/repos/opensec-git/Pi-Bolt/releases'
-PI_BOLT_TAG = r'bolt-v([0-9]+\.[0-9]+\.[0-9]+)'
+def pi_bolt_version_key(version):
+    return tuple(map(int, version.split('.')))
 
 
 def pi_bolt_release(output):
     """Upstream stable latest / explicit tag / highest numeric tag in 30 beta releases."""
     requested = os.environ.get('PIBOLT_VERSION') or 'latest'
+    pin = re.fullmatch(PI_BOLT_TAG, requested)
     channel = os.environ.get('PIBOLT_CHANNEL') or 'stable'
     source = os.environ.get('PIBOLT_SOURCE') or 'auto'
     prefix = os.environ.get('PREFIX', '')
@@ -1584,21 +1596,25 @@ def pi_bolt_release(output):
             or os.environ.get('PIBOLT_NO_PATH') == '1' or os.environ.get('PIBOLT_LAUNCHER') == '1'
             or os.environ.get('PIBOLT_PASEO') not in (None, '', 'no')
             or source not in ('auto', 'npm', 'github') or channel not in ('stable', 'beta')
-            or (requested != 'latest' and not re.fullmatch(PI_BOLT_TAG, requested))):
+            or (requested != 'latest' and not pin)):
         return None
     beta_list = requested == 'latest' and channel == 'beta'
-    if requested != 'latest':
-        url = f'{PI_BOLT_RELEASES}/tags/{requested}'
-    elif beta_list:
-        url = f'{PI_BOLT_RELEASES}?per_page=30'
-    else:
-        url = f'{PI_BOLT_RELEASES}/latest'
     # GitHub includes asset metadata for every row; the 30-release listing can exceed 1 MiB.
     max_bytes = (8 if beta_list else 1) * 1024 * 1024
     # Curl before 8.4 cannot enforce --max-filesize during an unknown-length transfer.
     # Rate and time bound that transfer too; the size check rejects any oversized result.
     rate = '512K' if beta_list else '64K'
     try:
+        if pin:
+            # Match upstream release_tag(): both prefixes are accepted as input.
+            version = pin.group(1)
+            tag_prefix = 'pi-bolt-v' if pi_bolt_version_key(version) >= (1, 5, 1) else 'bolt-v'
+            requested = tag_prefix + version
+            url = f'{PI_BOLT_RELEASES}/tags/{requested}'
+        elif beta_list:
+            url = f'{PI_BOLT_RELEASES}?per_page=30'
+        else:
+            url = f'{PI_BOLT_RELEASES}/latest'
         with tempfile.TemporaryDirectory(prefix='kit-pi-bolt-check-') as directory:
             metadata = Path(directory) / 'release.json'
             metadata.touch(mode=0o600)
@@ -1624,6 +1640,9 @@ def pi_bolt_release(output):
             if not isinstance(tag, str) or not isinstance(row.get('draft'), bool) or not isinstance(row.get('prerelease'), bool):
                 raise ValueError('malformed release metadata')
             match = re.fullmatch(PI_BOLT_TAG, tag)
+            if not beta_list and not match:
+                raise ValueError(f'unrecognized Pi-Bolt release tag {ascii(tag[:80])} '
+                                 '(expected pi-bolt-vX.Y.Z or bolt-vX.Y.Z)')
             if match and not row['draft']:
                 if requested != 'latest' and tag != requested:
                     raise ValueError('release tag does not match request')
@@ -1632,7 +1651,7 @@ def pi_bolt_release(output):
                 tags.append(match.group(1))
         if not tags:
             raise ValueError('no Pi-Bolt release tag in metadata')
-        return max(tags, key=lambda version: tuple(map(int, version.split('.'))))
+        return max(tags, key=pi_bolt_version_key)
     except (OSError, ValueError, RecursionError, subprocess.SubprocessError) as exc:
         raise OSError(f'Pi-Bolt release check failed: {exc}; installation preserved; '
                       'retry ./install.sh --only pi-bolt') from exc
@@ -1736,16 +1755,17 @@ def pi_bolt_current(destination, release):
         if any(not (build / folder).is_dir() or not any((build / folder).iterdir())
                for folder in ('docs', 'examples', 'theme', 'assets')):
             return None
+        pi_version = json.loads((build / 'package.json').read_text()).get('version')
+        if not isinstance(pi_version, str) or not re.fullmatch(PI_BOLT_VERSION, pi_version):
+            return None
         banner = pi_bolt_version(destination)
-        match = re.fullmatch(r'([0-9]+\.[0-9]+\.[0-9]+) \(Pi-Bolt '
-                             + re.escape(f'{release}, {system}-{variant}, JIT {jit}') + r'\)', banner)
-        if not match:
+        target_info = f'{system}-{variant}, JIT {jit}'
+        if banner not in (f'Pi-Bolt {release}, Pi {pi_version}, {target_info}',
+                          f'{pi_version} (Pi-Bolt {release}, {target_info})'):
             return None
         manifest = (build / 'pi-bolt.txt').read_text().splitlines()
-        expected = f'Pi-Bolt {release} (Pi {match.group(1)}), {system}-{variant}, JIT {jit}, built '
+        expected = f'Pi-Bolt {release} (Pi {pi_version}), {target_info}, built '
         if not (len(manifest) == 1 and re.fullmatch(re.escape(expected) + r'[0-9]{4}-[0-9]{2}-[0-9]{2}', manifest[0])):
-            return None
-        if json.loads((build / 'package.json').read_text()).get('version') != match.group(1):
             return None
         return banner
     except (OSError, ValueError, IndexError, AttributeError, RuntimeError, subprocess.SubprocessError):
@@ -1760,6 +1780,7 @@ def install_pi_bolt(output=None):
         if not shutil.which(command):
             raise OSError(f'Pi-Bolt requires {command}; install it and retry --only pi-bolt')
 
+    release = None
     if os.path.lexists(destination / 'pi-bolt'):
         release = pi_bolt_release(output)
         current = pi_bolt_current(destination, release)
@@ -1789,10 +1810,31 @@ def install_pi_bolt(output=None):
             output.line('  Environment: ' + shlex.join(f'{key}={value}' for key, value in env.items()), 'command')
         try:
             run(['sh', str(installer)], 'Pi-Bolt upstream installer failed', env)
-            version = pi_bolt_version(destination)
+            if release is None and (pin := re.fullmatch(PI_BOLT_TAG, os.environ.get('PIBOLT_VERSION', ''))):
+                release = pin.group(1)
+            version = pi_bolt_version(destination, release)
         except (OSError, subprocess.SubprocessError) as exc:
             raise OSError(f'{exc}; upstream may have left a partial installation; no rollback performed') from exc
     return f'{destination / "pi-bolt"}: {version}'
+
+
+def pi_bolt_evidence():
+    """Track the native executables even when the link and launcher stay identical."""
+    binary = BIN.absolute() / 'pi-bolt'
+    paths = [binary]
+    if binary.is_symlink() and binary.exists():
+        target = binary.resolve()
+        if target.name == 'pi-bolt-linux-x64.start':
+            build = target.with_suffix('')
+            paths.extend((build / 'pi', build / 'pi-start'))
+        elif target.name == 'pi' and target.parent.name in ('pi-bolt-darwin-arm64', 'pi-bolt-darwin-arm64-jit'):
+            paths.extend((target.parent / 'pi-bin', target.parent / 'pi-spawn'))
+    evidence = installed_evidence(paths)
+    if len(paths) > 1 and not evidence.get('error'):
+        # Service definitions reference the public command even when only its payload changes.
+        inputs = evidence['inputs']
+        inputs[str(binary)] = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
+    return evidence
 
 
 def pi_bolt_item(output=None):
@@ -1807,7 +1849,7 @@ def pi_bolt_item(output=None):
                             f'otherwise bootstrap/repair: download {PI_BOLT_INSTALLER} privately and run the unmodified sh installer '
                             f'with PIBOLT_BIN_DIR={destination} PIBOLT_YES=1 PIBOLT_EXTENSIONS=no; '
                             f'verify {destination}/pi-bolt --version',
-                            run=lambda: install_pi_bolt(output))])
+                            run=lambda: install_pi_bolt(output))], inputs=pi_bolt_evidence)
 
 
 def skill_folders(folder):
@@ -1922,7 +1964,6 @@ def items(output=None, mode='install'):
                           'so a shipped, edited or removed skill reaches Pi; no kept copy',
                           run=lambda: install_pi_package(output, mode)),
                      Step('enable the package skills and commands in Pi settings', run=enable_pi_package)])
-    bolt.inputs = lambda: installed_evidence([BIN.absolute() / 'pi-bolt'])
     return [
         bolt,
         pi,
@@ -1969,8 +2010,14 @@ def payload_digest(path, ancestors=(), *, settings=False):
     except FileNotFoundError:
         return ['absent']
     if path.is_file():
-        return ['file', stat.S_IMODE(mode), (json.loads(path.read_text(encoding='utf-8')) if settings
-                else hashlib.sha256(path.read_bytes()).hexdigest())]
+        if settings:
+            return ['file', stat.S_IMODE(mode), json.loads(path.read_text(encoding='utf-8'))]
+        # Native builds can be hundreds of MiB. Keep the before/after checks bounded.
+        digest = hashlib.sha256()
+        with path.open('rb') as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b''):
+                digest.update(block)
+        return ['file', stat.S_IMODE(mode), digest.hexdigest()]
     if path.is_dir():
         return ['directory', [(child.name, payload_digest(child, ancestors))
                 for child in sorted(path.iterdir())
@@ -2886,7 +2933,7 @@ def installed_baseline(keys, output):
     """Read inputs before source mutation; never use this to skip a refresh."""
     keys = set(keys)
     readers = {
-        'pi-bolt': lambda: installed_evidence([BIN.absolute() / 'pi-bolt']),
+        'pi-bolt': pi_bolt_evidence,
         'tx': lambda: installed_evidence([BIN.absolute() / 'tx']),
         'ladybird': lambda: installed_evidence([BIN.absolute() / 'ladybird', BIN.absolute() / 'ladybird-driver']),
         'orbi': lambda: installed_evidence([Path(shutil.which('orbi') or
@@ -2973,6 +3020,14 @@ def run_suite(args, output, lock=None, argv=None):
         except (OSError, ValueError) as exc:
             output.line(f'FAILED: installed baseline unavailable: {exc}; rerun ./install.sh with the same options', 'failed')
             return 1
+        # Older installers tracked only the launcher. If that input survived the pull
+        # unchanged, use the richer pre-install snapshot instead of counting newly
+        # tracked executables as an upgrade. Preserve actual changes and read errors.
+        prior = baseline.get('pi-bolt', {})
+        binary = BIN.absolute() / 'pi-bolt'
+        if (not prior.get('error') and list(prior.get('inputs', {})) == [str(binary)]
+                and prior == installed_evidence([binary])):
+            del baseline['pi-bolt']
     if lock is not None:  # checkout preparation is enabled and already owns the lock
         try:
             def snapshot():

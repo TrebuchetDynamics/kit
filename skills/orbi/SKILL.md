@@ -16,12 +16,13 @@ lifecycle action run through `scripts/orbi_control.py`. For inspection, use
 [status](#status). Preserve the explicit action when a check fails. A failed
 status lookup is never a request to set up or start a deployment.
 
-**Model changes.** Pass `setup VERSION VARIANT` or `setup model VERSION VARIANT`
-unchanged. Both `setup 6.3 astra` and `setup model 6.3 astra` run
-[set model](references/actions.md#change-slots-or-model) on the current repository's
-existing Codex deployment and preserve scheduling. For `invalid_operands`, relay
-the rejected words and `error.fix`. Do not run start, edit metadata manually or
-substitute a different model.
+**Setup with a model.** Pass `setup VERSION VARIANT` unchanged. For example,
+`setup 6.3 astra` selects `openai-codex/gpt-6.3-astra`. The helper detects the
+repository's deployment. If absent, it verifies the exact local Pi entry and
+starts after checks. If present, it preserves scheduling and skips an unchanged
+selection. Use `--dry-run` to preview either case. `setup model VERSION VARIANT`
+only [changes an existing Codex deployment](references/actions.md#change-slots-or-model).
+Relay rejected words and `error.fix`. Never substitute a provider or model.
 
 ## Intent and state: fast path
 
@@ -64,7 +65,8 @@ paraphrases a routine command; extra reasoning needs a concrete unmet need.
    authorize activation; `update all` only restores previously running scheduling.
    Require verified unit and file ownership, a validated release pin and a passing
    `orbi check`; do not ask for a cutover record or separate approval.
-   Public `setup` has the same authority as `start` because it maps to it.
+   Public `setup` has the same authority as `start` when it maps to it.
+   A model change on an existing deployment only authorizes `set`.
    `setup --prepare-only` and dry-run never activate. The helper runs the
    [deployment-scoped check](references/lifecycle.md#activation-evidence) before
    activation; no separate check or dry-run validation call is needed. See
@@ -204,7 +206,9 @@ See [host inventory](references/lifecycle.md#host-inventory).
 
 ## Start and setup
 
-`start` and public `setup` share one activation path. New setup accepts installed
+`start` and plain public `setup` share one activation path. For model shorthand,
+relay the selected provider/model and the helper's scheduling decision. An
+`unchanged` result completes the request. New setup accepts installed
 `--harness {pi-bolt,pi}` (default Pi-Bolt) and complete
 `--pi-providers PATH --pi-provider ID --pi-model ID` with optional `--pi-thinking LEVEL`.
 Reuse existing selections without bootstrap flags.
