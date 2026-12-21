@@ -32,11 +32,41 @@ class CompleteBundleTests(unittest.TestCase):
         skill = (ROOT / 'skills/impeccable/SKILL.md').read_text()
         portable = (ROOT / 'adapters/skills/impeccable/SKILL.md').read_text()
         self.assertIn('../shared/UI-FINDINGS.md', skill)
-        for rule in ('take precedence', 'bare invocation', 'explicit design/edit',
-                     'Scheduled, cron or unattended'):
+        for rule in ('take precedence', 'Scheduled, cron or unattended',
+                     'Do not show the upstream\n  no-argument command menu',
+                     'UI-FINDINGS.md#issue-detail-contract'):
             self.assertIn(rule, skill)
         self.assertIn('../../../skills/impeccable/SKILL.md', portable)
         self.assertIn('canonical modes take precedence', portable)
+
+    def test_design_request_publishes_instead_of_editing(self):
+        # Regression for a `/impeccable redesign <surface>` request that edited a
+        # worktree and published no issue. Instruction coverage, not a model run.
+        skill = (ROOT / 'skills/impeccable/SKILL.md').read_text()
+        guidance = ' '.join(skill.split())
+        for rule in ('`apply` is the one wording that authorizes a UI edit',
+                     'The UI stays unchanged',
+                     '| `/impeccable redesign the controls overlay` | Detailed issues for that scope; no UI change. |',
+                     '| `/impeccable apply redesign the controls overlay` | Local edit under the existing gates. |',
+                     'A design request alone does not authorize a UI edit',
+                     'Not local repair unless the request carries `apply`'):
+            self.assertIn(rule, guidance)
+        self.assertNotIn('Requested work', skill)
+        portable = ' '.join((ROOT / 'adapters/skills/impeccable/SKILL.md').read_text().split())
+        self.assertIn('the `apply` directive authorizes the edit', portable)
+
+    def test_issue_detail_contract_is_required_per_issue(self):
+        path = ROOT / 'skills/shared/UI-FINDINGS.md'
+        guidance = ' '.join(path.read_text().split())
+        for field in ('| Subject |', '| Current evidence |', '| User cost |',
+                      '| Chosen change |', '| Preserve |', '| Acceptance |',
+                      '| Bounds and sources |'):
+            self.assertIn(field, guidance)
+        for rule in ('## Issue detail contract', 'reproduce the current state and verify the change from the body alone',
+                     'The detail gate refuses an issue',
+                     'names a check without a command or expected result',
+                     'Cut a field that cannot change the worker\'s action'):
+            self.assertIn(rule, guidance)
 
     def test_shared_keyboard_finding_contract_reuses_issue_across_skills(self):
         # Instruction coverage, not a simulation or proof of model publication.

@@ -1,6 +1,6 @@
 ---
 name: impeccable
-description: "Audit UI and publish issues, or edit on request."
+description: "Publish detailed UI issues; apply edits on request."
 disable-model-invocation: true
 ---
 
@@ -8,7 +8,9 @@ disable-model-invocation: true
 
 Read the [host contract](../COMMON.md) and the
 [Impeccable guidance](../../../skills/impeccable/SKILL.md). Its canonical modes take precedence
-over upstream routing. Load only the references for the chosen mode.
+over upstream routing: a named screen, defect or design goal publishes detailed
+issues, and the `apply` directive authorizes the edit. Load only the references for
+the chosen mode.
 Use the host's editor and browser with project conventions. Report rendered
 results only for states you observed.
 
