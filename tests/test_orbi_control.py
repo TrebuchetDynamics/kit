@@ -9480,6 +9480,8 @@ class SetTests(unittest.TestCase):
             self.assertEqual(helper.public_argv(['setup', *pair, '--json']), mapped)
             self.assertEqual(helper.public_argv(['setup', 'model', *pair, '--json']), mapped)
         self.assertEqual(helper.public_argv(['setup', 'all']), ['start', 'all'])
+        self.assertEqual(helper.public_argv(['setup', '6.3', 'astra', '--', '--extra']),
+                         ['start', '6.3', 'astra', '--', '--extra'])
         self.assertEqual(helper.public_argv(['setup', '--pi-model', '6.3', 'astra']),
                          ['start', '--pi-model', '6.3', 'astra'])
         self.assertEqual(helper.public_argv(['start', '6.3', 'astra']), ['start', '6.3', 'astra'])
@@ -9532,7 +9534,8 @@ class SetTests(unittest.TestCase):
         before = snapshot(self.h.home)
         forms = ('setup VERSION VARIANT', 'setup model VERSION VARIANT',
                  'set DEPLOYMENT model PROVIDER/MODEL [THINKING]')
-        for words in ('6.3', 'v6.3 astra', '6.3 2astra', '6.3 astra extra', 'model 6.3'):
+        for words in ('6.3', 'v6.3 astra', '6.3 2astra', '6.3 astra extra', 'model 6.3',
+                      '6.3 astra -1', 'model 6.3 astra -'):
             with self.subTest(words=words):
                 result = self.public_setup(*words.split(), '--json')
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
@@ -11076,6 +11079,7 @@ class PublicArgumentTests(unittest.TestCase):
             with self.subTest(argv=argv):
                 code, doc = self.run_public(*argv)
                 self.assertEqual((code, doc['error']['code']), (2, 'invalid_prepare_only_selection'), doc)
+                self.assertEqual(doc['action'], 'help')
         out = io.StringIO()
         with self.assertRaises(SystemExit):  # direct helper syntax has no --prepare-only
             with contextlib.redirect_stderr(io.StringIO()):

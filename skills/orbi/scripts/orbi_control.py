@@ -8974,7 +8974,11 @@ def positional_indices(argv):
         if token in VALUE_OPTIONS:
             index += 2
             continue
-        if not token.startswith('-'):
+        if token == '--':
+            yield from range(index + 1, len(argv))
+            return
+        # -h is the only short option. Count '-' and negative operands too.
+        if not token.startswith('--') and token != '-h':
             yield index
         index += 1
 
@@ -9020,8 +9024,12 @@ def main(argv=None, *, env=None, platform=None, cwd=None, stdout=None, stderr=No
     try:
         args = parse_args(public_argv(argv) if public else argv)
     except ControlError as exc:
-        # Report the requested action, not a translation such as setup -> start.
-        action = next((argv[i] for i in positional_indices(argv)), 'help')
+        if exc.code == 'invalid_operands':
+            # Report the requested action, not a translation such as setup -> start.
+            action = next((argv[i] for i in positional_indices(argv)), 'help')
+        else:
+            # Preserve the public setup/help receipts for flag refusals.
+            action = 'setup' if 'setup' in argv else 'help'
         render_error(Context(env={}, platform=platform, cwd='.', stdout=stdout, stderr=stderr),
                      action, exc, '--json' in argv)
         return exc.exit_code
