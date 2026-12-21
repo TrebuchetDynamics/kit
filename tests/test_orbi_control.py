@@ -9470,6 +9470,94 @@ class SetTests(unittest.TestCase):
                       [call['argv'] for call in self.h.calls()])
         self.assert_a_unchanged()
 
+    def public_setup(self, *args):
+        return subprocess.run([sys.executable, '-B', str(HELPER), '--public', 'setup', *args],
+                              cwd=self.h.repo, env=self.h.env, capture_output=True, text=True, timeout=60)
+
+    def test_public_setup_version_variant_maps_only_exact_pairs_to_set(self):
+        for pair in (['6.3', 'astra'], ['6', 'Astra-2']):
+            mapped = ['set', '.', 'model', *pair, '--json']
+            self.assertEqual(helper.public_argv(['setup', *pair, '--json']), mapped)
+            self.assertEqual(helper.public_argv(['setup', 'model', *pair, '--json']), mapped)
+        self.assertEqual(helper.public_argv(['setup', 'all']), ['start', 'all'])
+        self.assertEqual(helper.public_argv(['setup', '6.3', 'astra', '--', '--extra']),
+                         ['start', '6.3', 'astra', '--', '--extra'])
+        self.assertEqual(helper.public_argv(['setup', '--pi-model', '6.3', 'astra']),
+                         ['start', '--pi-model', '6.3', 'astra'])
+        self.assertEqual(helper.public_argv(['start', '6.3', 'astra']), ['start', '6.3', 'astra'])
+
+    def test_public_setup_version_variant_preserves_scheduling_and_backs_up_both_files(self):
+        for running in (False, True):
+            with self.subTest(running=running):
+                if running:
+                    self.h = self.fresh('running')
+                catalog, _, _ = self.codex_catalog()
+                before = catalog.read_bytes()
+                config = (self.h.deploy / 'orbi.toml').read_bytes()
+                PauseUpdateTests.pause_rules(self, timers={1: 'active' if running else 'inactive'},
+                                             enabled={1: running},
+                                             extra=self.h.enable_timer_rules(f'{self.prefix}@1.timer'))
+                result = self.public_setup('6.3', 'astra', '--json')
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                doc = json.loads(result.stdout)
+                self.assertEqual(doc['action'], 'set')
+                self.assertEqual(doc['scheduler_confirmation'], 'enabled_active' if running else 'stopped')
+                self.assertEqual(self.h.config(), {**tomllib.loads(config.decode()), 'pi_model': 'gpt-6.3-astra'})
+                self.assertEqual(Path(doc['change']['catalog_backup']).read_bytes(), before)
+                self.assertEqual(Path(doc['change']['backup']).read_bytes(), config)
+                self.assert_a_unchanged()
+
+    def test_public_setup_version_variant_refuses_wrong_provider_and_incompatible_flags(self):
+        before = snapshot(self.h.home)
+        result = self.public_setup('6.3', 'astra', '--json')
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        error = json.loads(result.stdout)['error']
+        self.assertEqual(error['code'], 'invalid_set_value')
+        self.assertIn('openai-codex', error['message'])
+        self.assertIn('set DEPLOYMENT model PROVIDER/MODEL', error['fix'])
+        self.assertFalse(error['mutated'])
+        self.assertEqual(snapshot(self.h.home), before)
+
+        self.codex_catalog()
+        before = snapshot(self.h.home)
+        for flag, code in (('--dry-run', 'invalid_set_selection'), ('--prepare-only', 'invalid_set_selection'),
+                           ('--resume-setup', 'invalid_set_selection'), ('--allow-metered', 'invalid_set_value')):
+            with self.subTest(flag=flag):
+                result = self.public_setup('6.3', 'astra', flag, '--json')
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                error = json.loads(result.stdout)['error']
+                self.assertEqual(error['code'], code)
+                self.assertFalse(error['mutated'])
+                self.assertEqual(snapshot(self.h.home), before)
+
+    def test_public_setup_unexpected_operands_have_actionable_json_and_text_errors(self):
+        before = snapshot(self.h.home)
+        forms = ('setup VERSION VARIANT', 'setup model VERSION VARIANT',
+                 'set DEPLOYMENT model PROVIDER/MODEL [THINKING]')
+        for words in ('6.3', 'v6.3 astra', '6.3 2astra', '6.3 astra extra', 'model 6.3',
+                      '6.3 astra -1', 'model 6.3 astra -'):
+            with self.subTest(words=words):
+                result = self.public_setup(*words.split(), '--json')
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertEqual(result.stderr, '')
+                doc = json.loads(result.stdout)
+                self.assertEqual(doc['action'], 'setup')
+                error = doc['error']
+                self.assertEqual(error['code'], 'invalid_operands')
+                self.assertIn(words, error['message'])
+                self.assertFalse(error['mutated'])
+                for form in forms:
+                    self.assertIn(form, error['fix'])
+                self.assertEqual(snapshot(self.h.home), before)
+        result = self.public_setup('wrong', 'words')
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, '')
+        self.assertNotIn('usage:', result.stderr)
+        for text in ('invalid_operands', 'wrong words', *forms):
+            self.assertIn(text, result.stderr)
+        self.assertEqual(snapshot(self.h.home), before)
+        self.assertEqual(self.h.calls(), [])
+
     def test_set_model_rejects_uncertain_pi_entries_before_mutation(self):
         catalog, store, model = self.codex_catalog()
         for rows in ([], [model, model], [dict(model, contextWindow=True)],
@@ -10991,6 +11079,7 @@ class PublicArgumentTests(unittest.TestCase):
             with self.subTest(argv=argv):
                 code, doc = self.run_public(*argv)
                 self.assertEqual((code, doc['error']['code']), (2, 'invalid_prepare_only_selection'), doc)
+                self.assertEqual(doc['action'], 'help')
         out = io.StringIO()
         with self.assertRaises(SystemExit):  # direct helper syntax has no --prepare-only
             with contextlib.redirect_stderr(io.StringIO()):

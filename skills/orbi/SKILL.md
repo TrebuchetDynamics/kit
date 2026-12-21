@@ -16,10 +16,12 @@ lifecycle action run through `scripts/orbi_control.py`. For inspection, use
 [status](#status). Preserve the explicit action when a check fails. A failed
 status lookup is never a request to set up or start a deployment.
 
-**Model changes.** Pass `setup model VERSION VARIANT` unchanged, for example
-`setup model 6.3 astra`. This is [set model](references/actions.md#change-slots-or-model)
-on the current repository's existing Codex deployment. It preserves scheduling.
-Do not run start, edit metadata manually or substitute a different model.
+**Model changes.** Pass `setup VERSION VARIANT` or `setup model VERSION VARIANT`
+unchanged. Both `setup 6.3 astra` and `setup model 6.3 astra` run
+[set model](references/actions.md#change-slots-or-model) on the current repository's
+existing Codex deployment and preserve scheduling. For `invalid_operands`, relay
+the rejected words and `error.fix`. Do not run start, edit metadata manually or
+substitute a different model.
 
 ## Intent and state: fast path
 
@@ -41,7 +43,7 @@ paraphrases a routine command; extra reasoning needs a concrete unmet need.
 1. **Resolve intent.** `/orbi [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|help]`
    and `/orbi set DEPLOYMENT ...` use
    `python3 -B <this-skill>/scripts/orbi_control.py --public <arguments>` on **every host**,
-   with public arguments unchanged. Apart from `setup model`, `--public` maps `setup` to helper
+   with public arguments unchanged. Apart from model changes, `--public` maps `setup` to helper
    `start`, `setup --prepare-only` runs non-activating helper `setup`; `--prepare-only`
    on another action and `setup --resume-setup` without `--prepare-only` are refused
    before any read with the corrected command. Never add `--allow-metered`.
