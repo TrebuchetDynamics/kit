@@ -46,15 +46,12 @@ dependent work for that decision.
    direction; hold owner-only brand/product choices rather than inventing them.
 3. **Bound the outcome.** Publish supported defects or accepted design changes,
    not unaccepted visual preferences: do not publish a new palette simply because
-   the reviewer prefers it. Each issue needs the screen location/current evidence,
-   user cost, smallest chosen change, what stays intact, and a repeatable check:
-   route template, synthetic fixture, viewport, starting state, interaction steps,
-   expected result, exact test command or manual procedure. Include keyboard,
-   contrast and reduced-motion checks where affected. Mark unrun checks explicitly.
-   Screenshot inspection is not permission to attach it to GitHub: never attach a
-   private capture by default. Use sanitized route templates, synthetic data and
-   durable source/revision links; only attach evidence with explicit publication
-   permission after privacy review. Temporary capture paths are not durable sources.
+   the reviewer prefers it. Build the [issue detail contract](#issue-detail-contract)
+   in full. Screenshot inspection is not permission to attach it to GitHub: never
+   attach a private capture by default. Use sanitized route templates, synthetic
+   data and durable source/revision links; only attach evidence with explicit
+   publication permission after privacy review. Temporary capture paths are not
+   durable sources.
 4. **Reconcile once.** Follow [finding intake](PLAN-HANDOFF.md#conversation-findings-to-issues)
    against current source, open and closed issues, linked PRs and actual ownership.
    Match the user-visible outcome, affected route/state and same fix and acceptance
@@ -75,6 +72,41 @@ dependent work for that decision.
    inconclusive write; preserve the exact error and reconcile by stable key and
    fresh readback before retrying. Publication is not implementation, pickup or
    permission to start Orbi, edit UI, commit or launch another worker.
+
+## Issue detail contract
+
+Every published issue carries each field below. A missing field makes the issue
+incomplete; it does not make it concise. The bar is a worker who cannot see this
+chat: reproduce the current state and verify the change from the body alone.
+
+| Field | Content |
+| --- | --- |
+| Subject | `<surface> — <observable defect or accepted change>`, grouped by the user-visible outcome and the fix, never by review pass. |
+| Current evidence | Entry route, state name, viewport in pixels, theme, text scale and source `path:line` at the inspected revision, separating what was rendered or interacted with from what is inferred from source. |
+| User cost | What the visitor cannot complete, or reads wrong, in one sentence. |
+| Chosen change | The smallest complete correction, naming the widget, token and line to change, with the numbers that settle it: gutters, breakpoints, wrap or row behavior, minimum 48×48 targets. |
+| Preserve | Behavior, copy, gestures, keyboard order, identity and the tests that must stay green, named. |
+| Acceptance | One criterion per check, each with starting state, steps, expected result and a repeatable check: route template, synthetic fixture, viewport, exact command or manual procedure, plus keyboard, contrast and reduced-motion where affected. Every unrun check is marked unrun. |
+| Bounds and sources | Files the worker may change, exclusions, and durable links to the governing decision, specification or revision. |
+
+The detail gate refuses an issue that says "improve the layout", names a check
+without a command or expected result, or cites a temporary capture path. Cut a
+field that cannot change the worker's action instead of adding a second paragraph
+of prose.
+
+## Shared layout case
+
+At `/viewer`, on a 390×844 phone with 1.3× text, the Controls overlay stacks Reset
+view, Reset parameters and Randomize in one full-width column. The third action
+falls below the visible panel, so a phone visitor cannot reach it without scrolling
+an overlay that has no scroll affordance. The issue records the route and state,
+390×844 at 1.0× and 1.3× text, the source line that builds the column, and the user
+cost of the missing action. The chosen change is one equal-width row that falls
+back to a column at 1.3× text. Preserve keeps the three actions, their order,
+their dialogs and the focus order. Acceptance repeats both text scales, checks
+reachability without scrolling, 48×48 targets and Tab order through the three
+actions, and names the regression command and fixture. A suggestion to restyle
+the same actions without that reachability failure stays held as a preference.
 
 ## Shared keyboard case
 

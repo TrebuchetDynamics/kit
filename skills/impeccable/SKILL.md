@@ -1,6 +1,6 @@
 ---
 name: impeccable
-description: "Audit UI and publish issues, or edit on request."
+description: "Publish detailed UI issues; apply edits on request."
 version: 4.8.0
 license: Apache 2.0
 ---
@@ -9,10 +9,11 @@ license: Apache 2.0
 
 Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
 [communication rules](../shared/COMMUNICATION.md) to user-facing text.
-Choose the [mode](#modes) before opening an upstream playbook. For an audit,
-use inline findings when the caller restricts writes. Otherwise apply the
-default publication rules below.
-An audit alone does not authorize a UI edit.
+Choose the [mode](#modes) before opening an upstream playbook. A named screen,
+defect or design goal publishes a detailed issue through the shared handoff; the
+`apply` directive is what authorizes a UI edit. For a restricted request, return
+inline findings when the caller limits writes.
+A design request alone does not authorize a UI edit.
 
 Read the [upstream Impeccable protocol](PROTOCOL.md) for the selected playbook.
 The local modes below take precedence over its menu and edit defaults. Its skill
@@ -27,28 +28,46 @@ accessibility and accepted behavior; simplicity does not mean generic design.
 
 ## Modes
 
-- **Default findings.** A bare invocation, audit or critique uses the shared
-  [UI findings handoff](../shared/UI-FINDINGS.md): analyze and publish eligible
-  outcomes, then stop. Do not show the upstream no-argument command menu. Skip the
-  critique playbook's "Persist the Snapshot", "Ask the User" and "Recommended
-  Actions" steps and its trend line; end with the UI findings receipt instead.
-- **Requested work.** An explicit design/edit request or named build/refine command
-  follows its playbook and existing ownership, review and delivery gates. Preserve
-  the requested scope instead of substituting issue publication. Setup, hooks,
-  doctor and pin tooling retain their explicit command behavior.
+- **Default findings.** Every invocation that names a screen, flow, defect or
+  design goal — a bare audit, a critique, `redesign the controls overlay`,
+  `put these three buttons in one row` — uses the shared
+  [UI findings handoff](../shared/UI-FINDINGS.md): analyze that scope, publish
+  detailed issues, then stop. The UI stays unchanged. A named playbook command
+  supplies the method and wording for the issue. Do not show the upstream
+  no-argument command menu. Skip the critique playbook's "Persist the Snapshot",
+  "Ask the User" and "Recommended Actions" steps and its trend line; end with the
+  UI findings receipt instead.
+- **Apply.** `apply` is the one wording that authorizes a UI edit: the request
+  carries it before the scope (`/impeccable apply redesign the controls overlay`).
+  Follow the selected playbook and the existing ownership, review and delivery
+  gates, and publish no findings. Setup, hooks, doctor and pin tooling retain their
+  explicit command behavior.
 - **Restricted work.** Report-only/read-only/dry-run/no-write means inline findings
   with no writes, including no `.impeccable/` snapshot and no engine download; skip
   the same critique steps as default findings. Scheduled, cron or unattended runs audit only unless their accepted
   task scope explicitly authorizes the requested writes. The shared handoff keeps
   no-dispatch and live-owner restrictions.
 
+| Request | Route |
+| --- | --- |
+| `/impeccable redesign the controls overlay` | Detailed issues for that scope; no UI change. |
+| `/impeccable apply redesign the controls overlay` | Local edit under the existing gates. |
+| `/impeccable polish this screen read-only` | Inline findings, no writes. |
+
 ## Default route
 
-`/impeccable` is Kit's default skill for UI work that names no design skill: build,
-polish, audit and audit-to-issues. Use the design skill the user names instead
-when there is one; do not load two design skills for the same task. Bare
-invocations and audits use the findings mode above. Explicit work follows its
-playbook and the Kit rules below.
+`/impeccable` is Kit's default skill for UI work that names no design skill:
+issue publication for every UI request, plus the edit an `apply` directive
+authorizes. Use the design skill the user names instead when there is one; do not
+load two design skills for the same task. Requests without `apply` use the
+findings mode above; `apply` follows its playbook and the Kit rules below.
+
+## Common Rationalizations
+
+| Rationalization | Reality |
+| --- | --- |
+| The request says "redesign", so it wants the redesign now. | The wording names the outcome. Publish it as a detailed issue; `apply` starts the edit. |
+| A shorter issue is easier to read. | A worker who cannot see this chat must reproduce the state and verify the change from the body alone. Cut noise, not evidence. |
 
 ## Kit rules
 
@@ -169,10 +188,19 @@ assets that have not finished loading. After any correction, bind fresh checks,
 captures and review to the revised source hashes; an earlier screenshot or
 approval does not qualify the new bytes.
 
+## Red Flags
+
+- A named redesign changes a file before its issue exists.
+- An issue says "improve the layout" without a source line and an expected result.
+- Publication is presented as a local repair or a visual pass.
+
 ## Boundaries
 
 - Not README art; use `/beautify-github-readme`.
+- Not local repair unless the request carries `apply`; an issue stays an issue.
 
 **Done when:** default findings have verified issue links or covered, held,
-unsaved or unknown dispositions (or no warranted changes); no-write findings are inline with
-nothing saved; explicit work has the chosen playbook's artifacts and checks.
+unsaved or unknown dispositions (or no warranted changes), and every published
+issue carries the [detail contract](../shared/UI-FINDINGS.md#issue-detail-contract)
+fields; no-write findings are inline with nothing saved; `apply` work has the
+chosen playbook's artifacts and checks.

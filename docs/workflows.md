@@ -139,7 +139,7 @@ keep their handlers; existing owners win collisions.
 | `/heurisma` | Research a question with the scientific method and write a working-paper report |
 | [`/game-review`](../skills/game-review/SKILL.md) | Review gameplay and publish actionable findings as GitHub issues for Orbi. For AAA polish, use [production quality checks](../skills/game-review/references/production-quality.md) matched to the game's style and device. Request a [technique checklist](../skills/game-review/references/techniques.md) by area for itemized coverage. Each issue includes evidence and a playtest or measurement. Use `report only` for a review without writes. |
 | `/100x <brief>` | [Build a prototype in this session](../skills/100x/SKILL.md); requires 100x CLI 0.1.1 on PATH. Kit does not install it. |
-| `/impeccable` | Default UI skill. A bare run [audits the UI and publishes fixes as GitHub issues](../skills/shared/UI-FINDINGS.md) for Orbi; explicit requests design or refine. Use `no-dispatch` to save without readiness, or `read-only` to preview. |
+| `/impeccable` | Default UI skill. Every UI request, including a named redesign, [publishes detailed GitHub issues](../skills/shared/UI-FINDINGS.md) for Orbi; `apply` authorizes the local edit. Use `no-dispatch` to save without readiness, or `read-only` to preview. |
 | `/forever-components` | Search the Forever index and retrieve only selected pinned components |
 | `/genjutsu` | Design motion for an interface's interactions |
 | `/motion-graphics` | Build and verify a seekable timeline |
@@ -544,14 +544,16 @@ successful preflight does not prove a render or a model outcome.
 
 ## UI findings
 
-Bare `/impeccable` invocations analyze the current flow and publish
-supported, uncovered outcomes through the [shared UI handoff](../skills/shared/UI-FINDINGS.md),
-then stop. They reuse existing issues whichever review found them, with screen/state evidence
-and repeatable acceptance; unaccepted visual preferences stay held. Captures are not
-attached by default. Explicit design/edit requests retain their playbooks and delivery
-gates. Read-only/dry-run/no-write returns inline findings without saving; unattended
-runs remain audit-only unless the accepted scope authorizes writes. No-dispatch
-keeps published issues undispatched.
+`/impeccable` analyzes the requested flow and publishes supported, uncovered
+outcomes through the [shared UI handoff](../skills/shared/UI-FINDINGS.md), then stops.
+A named redesign, refinement or defect report takes this route; the `apply`
+directive is what authorizes a local edit, under the selected playbook's delivery
+gates. Each issue carries the handoff's detail contract, so a worker reproduces the
+state and verifies the change without the chat. Existing issues are reused whichever
+review found them; unaccepted visual preferences stay held. Captures are not attached
+by default. Read-only/dry-run/no-write returns inline findings without saving;
+unattended runs remain audit-only unless the accepted scope authorizes writes.
+No-dispatch keeps published issues undispatched.
 
 ## Visual reference workflows
 

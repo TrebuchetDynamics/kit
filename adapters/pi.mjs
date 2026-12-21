@@ -33,7 +33,7 @@ const workflows = {
   'ponytail-debt': ['ponytail-debt', 'Publish issues for triggered shortcut debt'],
   'ponytail-gain': ['ponytail-gain', 'Show upstream benchmarks for code simplification'],
   'ponytail-help': ['ponytail-help', 'Explain Ponytail commands, levels and publishing defaults'],
-  impeccable: ['impeccable', 'Audit UI and publish issues, or edit on request'],
+  impeccable: ['impeccable', 'Publish detailed UI issues; apply edits on request'],
   'forever-components': ['forever-components', 'Search Forever and adapt a selected UI component.'],
   'procedural-drawing': ['procedural-drawing', 'Render illustrations on the CPU and check repeatability'],
   genart: ['genart', 'Create seeded browser art and check repeatability'],
