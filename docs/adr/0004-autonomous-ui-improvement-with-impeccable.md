@@ -18,21 +18,29 @@ own scope. Consulting its guidance grants no additional permissions.
 
 ## Command behavior
 
-The [current skill](../../skills/impeccable/SKILL.md#modes) already separates audits,
-explicit edits and read-only requests. The accepted design makes the scope of
-autonomous edits explicit. These examples use Codex syntax.
+**Amended after review of real use.** A design request published nothing: the
+earlier table made `improve` and `redesign` local edits, so a user who typed
+`redesign the controls overlay` received an unpublished worktree instead of a
+dispatchable issue. Publication is now the default for every UI request, and the
+single word `apply` authorizes the edit. These examples use Codex syntax.
+
+The [current skill](../../skills/impeccable/SKILL.md#modes) separates issue
+publication, `apply` edits and read-only requests. The accepted design keeps the
+scope of autonomous edits explicit.
 
 | Request | Expected outcome |
 | --- | --- |
-| `$kit:impeccable` | Audit the relevant flow, publish verified, uncovered improvements as GitHub Issues for Orbi, then stop. Zero issues is a valid result. |
+| `$kit:impeccable` | Analyze the relevant flow and publish verified, uncovered improvements as detailed GitHub Issues for Orbi, then stop. Zero issues is a valid result. |
+| `$kit:impeccable redesign the controls overlay` | Publish detailed issues for that scope. Change no UI. |
 | `$kit:impeccable read-only` | Report findings inline without writing files, downloading tools or publishing issues. |
-| `$kit:impeccable improve` | Implement and verify improvements locally within the requested screen or flow. Preserve its identity and behavior. |
-| `$kit:impeccable improve all` | Discover the application’s screens and journeys. Improve them locally in independently verifiable batches. Report any gaps in coverage. |
-| `$kit:impeccable redesign` | Develop and implement a new visual direction within the requested scope. Preserve product intent and functionality. |
+| `$kit:impeccable apply improve` | Implement and verify improvements locally within the requested screen or flow. Preserve its identity and behavior. |
+| `$kit:impeccable apply improve all` | Discover the application’s screens and journeys. Improve them locally in independently verifiable batches. Report any gaps in coverage. |
+| `$kit:impeccable apply redesign` | Develop and implement a new visual direction within the requested scope. Preserve product intent and functionality. |
 
 Local edits do not authorize publication, deployment or extra issues. Retain the
-[UI findings handoff](../../skills/shared/UI-FINDINGS.md) for audits, including
-duplicate checks, existing ownership and restrictions on unattended writes.
+[UI findings handoff](../../skills/shared/UI-FINDINGS.md) for publication, including
+its detail contract, duplicate checks, existing ownership and restrictions on
+unattended writes.
 
 ## Design judgment
 

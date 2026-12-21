@@ -234,7 +234,7 @@ Estos comandos publican los issues aptos con `ai-ready` para Orbi. Las peticione
 - [`/improve-codebase-architecture`](skills/improve-codebase-architecture/SKILL.md) Detecta límites deficientes entre módulos y verifica las correcciones solicitadas.
 - [`/ponytail-audit`](skills/ponytail-audit/SKILL.md) Audita un repositorio o una carpeta.
 - [`/ponytail-debt`](skills/ponytail-debt/SKILL.md) Detecta cuándo toca revisar un atajo. Usa `no-write` para obtener solo un informe.
-- [`/impeccable`](skills/impeccable/SKILL.md) [Audita una interfaz](docs/workflows.md#ui-findings) o diseña y edita por petición expresa. Opción predeterminada para interfaces. Prueba `/impeccable review the checkout flow on mobile`.
+- [`/impeccable`](skills/impeccable/SKILL.md) [Publica issues detallados de interfaz](docs/workflows.md#ui-findings) para cualquier petición de UI; `apply` autoriza la edición. Opción predeterminada para interfaces. Prueba `/impeccable review the checkout flow on mobile`.
 - [`/game-review`](skills/game-review/SKILL.md) Revisa la jugabilidad y los controles con pruebas de juego. Usa `report only` para evitar la publicación.
 - [`/beautify-github-readme`](skills/beautify-github-readme/SKILL.md) Audita el README. Pide la edición expresamente o usa `audit only` para evitar la publicación.
 - [`/autoresearch`](skills/autoresearch/SKILL.md) Realiza experimentos y publica hallazgos que justifican cambios. Usa `read-only` para ver los resultados en el chat.

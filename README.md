@@ -234,7 +234,7 @@ These commands publish eligible work as `ai-ready` for Orbi. Explicit edit, fix 
 - [`/improve-codebase-architecture`](skills/improve-codebase-architecture/SKILL.md) Identify weak module boundaries and verify requested fixes.
 - [`/ponytail-audit`](skills/ponytail-audit/SKILL.md) Audit a repository or folder.
 - [`/ponytail-debt`](skills/ponytail-debt/SKILL.md) Check whether shortcuts need attention. Use `no-write` for a report only.
-- [`/impeccable`](skills/impeccable/SKILL.md) [Audit a UI](docs/workflows.md#ui-findings) or request a design or edit directly. Default for general UI work. Try `/impeccable review the checkout flow on mobile`.
+- [`/impeccable`](skills/impeccable/SKILL.md) [Publish detailed UI issues](docs/workflows.md#ui-findings) for any UI request; `apply` authorizes the edit. Default for general UI work. Try `/impeccable review the checkout flow on mobile`.
 - [`/game-review`](skills/game-review/SKILL.md) Review gameplay and controls with playtest checks. Use `report only` to avoid publishing.
 - [`/beautify-github-readme`](skills/beautify-github-readme/SKILL.md) Audit the README. Request edits explicitly or use `audit only` to skip publication.
 - [`/autoresearch`](skills/autoresearch/SKILL.md) Run experiments and publish actionable findings. Use `read-only` for inline results.
