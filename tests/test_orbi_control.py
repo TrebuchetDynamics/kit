@@ -4721,8 +4721,9 @@ class InstallerFleetTests(unittest.TestCase):
         name = values['Id']
         before = snapshot(self.h.home)
         fragments = helper.fleet_fragments(ctx, manager, name, values)
-        target, runner = helper.fleet_service(ctx, manager, name, values, fragments)
+        target, runner, insights = helper.fleet_service(ctx, manager, name, values, fragments)
         self.assertTrue(runner)
+        self.assertFalse(insights)
         self.assertEqual(target.config_path, self.h.deploy / 'orbi.toml')
         unit = helper.fleet_bound_unit(manager, name, target.config_path, values, fragments, runner=runner)
         with mock.patch.object(helper, 'fleet_unit', return_value=values):

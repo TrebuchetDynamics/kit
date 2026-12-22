@@ -6555,6 +6555,39 @@ def fleet_cap_quota(manager, name, path):
             == [b'[Service]', b'CPUQuota=150%'])
 
 
+INSIGHTS_OVERRIDE = '90-kit-insights.conf'
+INSIGHTS_SERVICE = (b'[Service]\nExecStart=\n'
+                    b'ExecStart=/usr/bin/python3 -I %h/.local/libexec/orbi-insights.py\n')
+
+
+def fleet_insights_override(ctx, manager, name, values, path):
+    """Recognize only the per-user weekly calendar or the exact shipped launcher."""
+    home = home_dir(ctx)
+    template = user_unit_dir(ctx) / (name.partition('@')[0] + '@' + Path(name).suffix)
+    label = f'{manager.name}:{name}'
+    if (manager.flags != ('--user',) or manager.uid != os.getuid() or manager.home != home
+            or not re.fullmatch(r'orbi(?:-[a-z0-9-]+)?-insights@[1-9][0-9]*\.(?:timer|service)', name)
+            or values.get('FragmentPath') != str(template)
+            or path != template.with_name(template.name + '.d') / INSIGHTS_OVERRIDE):
+        fleet_refuse(f'{label}: unverified Insights override path')
+    data = fleet_owned_fragment(path, manager.uid)[-1]
+    if name.endswith('.timer'):
+        if (not re.fullmatch(rb'\[Timer\]\nOnCalendar=\nOnCalendar=Mon \*-\*-\* (?:[01][0-9]|2[0-3]):[0-5][0-9]:00\n', data)
+                or values.get('Unit') != name.removesuffix('.timer') + '.service'):
+            fleet_refuse(f'{label}: unverified Insights calendar')
+        return 'calendar'
+    wrapper = home / '.local/libexec/orbi-insights.py'
+    command = ('/usr/bin/python3', f'/usr/bin/python3 -I {wrapper}')
+    if (data != INSIGHTS_SERVICE or values.get('Type') != 'oneshot' or fleet_exec(values) != (command,)
+            or re.findall(r'^ExecStart=(.*)$', bounded_text(template), re.M) != ['%h/.local/bin/orbi insights']):
+        fleet_refuse(f'{label}: unverified Insights command')
+    binding = fleet_owned_fragment(wrapper, manager.uid)
+    if (binding[3] != manager.uid or wrapper.stat().st_nlink != 1
+            or binding[-1] != bounded_bytes(Path(__file__).with_name('orbi_insights.py'))):
+        fleet_refuse(f'{label}: installed Insights launcher differs from Kit')
+    return binding
+
+
 def fleet_fragments(ctx, manager, name, values):
     label = f'{manager.name}:{name}'
     try:
@@ -6577,6 +6610,8 @@ def fleet_fragments(ctx, manager, name, values):
         path = Path(fragment)
         if path.name == '90-local-load-limit.conf':
             item['worker_cap'] = fleet_worker_cap(ctx, manager, name, values, path)
+        if path.name == INSIGHTS_OVERRIDE:
+            item['insights_override'] = fleet_insights_override(ctx, manager, name, values, path)
         items.append((path, item))
     if not items and values.get('LoadState') != 'not-found':
         fleet_refuse(f'{label}: no readable unit fragment')
@@ -6663,10 +6698,11 @@ def fleet_service(ctx, manager, name, values, fragments):
                 for exe, argv in commands) or any(item['orbi'] or item['referenced'] for _, item in fragments)):
         return None
     capped = any('worker_cap' in item for _, item in fragments)
-    if capped:
+    guarded = any('insights_override' in item for _, item in fragments)
+    if capped or guarded:
         # The binding retains the real ExecStart and the verified wrapper inode.
         bootstrap = str(home_dir(ctx) / '.local/bin/orbi')
-        commands = ((bootstrap, bootstrap),)
+        commands = ((bootstrap, bootstrap + (' insights' if guarded else '')),)
     argv = shlex.split(commands[0][1]) if len(commands) == 1 else []
     command = host_orbi_command(argv)
     cwd = Path(values.get('WorkingDirectory', ''))
@@ -6685,7 +6721,8 @@ def fleet_service(ctx, manager, name, values, fragments):
     if exporter and not refs:
         refs.add(str(cwd / 'orbi.toml'))
     if (len(refs) != 1 or any(item['referenced'] and not item['configs'] for _, item in fragments)
-            or any(path.suffix == '.conf' and 'worker_cap' not in item and not benign_vendor_dropin(path)
+            or any(path.suffix == '.conf' and 'worker_cap' not in item and 'insights_override' not in item
+                   and not benign_vendor_dropin(path)
                    and not (capped and fleet_cap_quota(manager, name, path))
                    for path, item in fragments)):
         fleet_refuse(f'{label}: config binding or drop-in overrides are ambiguous')
@@ -6714,6 +6751,9 @@ def fleet_service(ctx, manager, name, values, fragments):
         fleet_refuse(f'{label}: engine execution and file owner must match the installing account')
     file_identity(config)
     target = deployment_from(config)
+    if guarded and (name.partition('@')[0] != target.prefix + '-insights'
+                    or str(config) not in effective_env):
+        fleet_refuse(f'{label}: Insights launcher does not match the configured deployment')
     if capped and name.partition('@')[0] != target.prefix:
         fleet_refuse(f'{label}: orbi-cap template does not match the configured deployment')
     if cwd != target.deploy_home:
@@ -6760,7 +6800,7 @@ def fleet_service(ctx, manager, name, values, fragments):
                        'For a custom or system unit, inspect and repair the named unit in its manager.')
             raise ControlError('installer_fleet_hold',
                                f'{label}: ExecStartPre differs from the pinned engine template', fix=fix)
-    return target, command['runner']
+    return target, command['runner'], insights
 
 
 @dataclasses.dataclass(frozen=True)
@@ -6816,7 +6856,9 @@ def fleet_bound_unit(manager, name, target, values, fragments, *, triggers='', r
                                       or values.get('SendSIGKILL') != 'yes'):
         fleet_refuse(f'{label}: service manager cannot verify a full worker stop')
     if name.endswith('.timer'):
-        if values.get('UnitFileState') not in {'enabled', 'enabled-runtime', 'disabled'} or len(fragments) != 1:
+        calendar = len(fragments) == 2 and fragments[1][1].get('insights_override') == 'calendar'
+        if (values.get('UnitFileState') not in {'enabled', 'enabled-runtime', 'disabled'}
+                or (len(fragments) != 1 and not calendar)):
             fleet_refuse(f'{label}: timer enablement or fragment binding is unverified')
         definition = bounded_text(fragments[0][0])
         install_targets = {target for line in re.findall(r'^[ \t]*WantedBy[ \t]*=(.*)$', definition, re.M)
@@ -6844,6 +6886,7 @@ def fleet_bound_unit(manager, name, target, values, fragments, *, triggers='', r
     # Execution status fields change when a service stops. Keep just the executable/argv.
     binding += (fleet_exec(values), fleet_exec(values, 'ExecStartPre')),
     binding += tuple(item['worker_cap'] for _, item in fragments if 'worker_cap' in item)
+    binding += tuple(item['insights_override'] for _, item in fragments if 'insights_override' in item)
     return FleetUnit(manager, name, target, binding, values['ActiveState'], values.get('UnitFileState', ''),
                      triggers, runner, values.get('Type', ''), frozenset(values.get('TriggeredBy', '').split()))
 
@@ -6949,6 +6992,7 @@ def fleet_inventory(ctx, managers, *, known_units=(), repaired=None):
         if len(names) > FLEET_CLASSIFY_LIMIT:
             fleet_refuse(f'{manager.name}: configured units exceed {FLEET_CLASSIFY_LIMIT}')
         services, timers = {}, {}
+        insights_services = set()
         for name in sorted(names):
             values = fleet_unit(ctx, manager, name)
             if name.endswith('.timer'):
@@ -6960,9 +7004,11 @@ def fleet_inventory(ctx, managers, *, known_units=(), repaired=None):
             service = fleet_service(ctx, manager, name, values, fragments)
             if service is None:
                 continue
-            target, runner = service
+            target, runner, insights = service
             targets[target.config_path] = target
             unit = bind(manager, target, values, fragments, runner=runner)
+            if insights and unit.name.partition('@')[0] == target.prefix + '-insights':
+                insights_services.add(unit.name)
             services[unit.name] = unit  # canonical Id, not an alias
             if len(services) > HOST_DETAIL_LIMIT:
                 fleet_refuse(f'{manager.name}: Orbi unit detail exceeds {HOST_DETAIL_LIMIT}')
@@ -6972,6 +7018,9 @@ def fleet_inventory(ctx, managers, *, known_units=(), repaired=None):
             if service not in services:
                 continue
             fragments = fleet_fragments(ctx, manager, name, values)
+            if (any(item.get('insights_override') == 'calendar' for _, item in fragments)
+                    and service not in insights_services):
+                fleet_refuse(f'{manager.name}:{name}: Insights calendar requires a verified Insights service')
             unit = bind(manager, targets[services[service].config], values, fragments, triggers=service)
             bound_timers[unit.name] = unit
             if len(services) + len(bound_timers) > HOST_DETAIL_LIMIT:
