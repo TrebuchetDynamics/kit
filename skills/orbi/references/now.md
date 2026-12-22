@@ -36,7 +36,7 @@ quote targets in the shell so `#` stays literal.
 | --- | --- |
 | `now` | Work through the ready queue in Orbi's order (`p0`, then `bug`, then the rest, oldest first). When it is empty, run the unblock pass and the repair pass, then pick again, until none of the three has work. |
 | `now --max N` | Stop after N issues or PRs are handed off or released. |
-| `now #N` | Do only issue N, starting at step 2. |
+| `now #N` | Do only issue N, starting at step 2. This can [release a complete plan](#boundaries). |
 | `now fix #P` or `now fix <PR link>` | Repair only PR P (the [repair pass](#repair-pass) for one PR). |
 | `now --no-repair` | Work only the ready queue, as before: no unblock or repair pass. |
 | `now --dry-run` | Preview the next action or the exact target without writing. |
@@ -45,7 +45,7 @@ For `--dry-run` or any read-only, no-write or no-push restriction, use only
 the read commands below. Show the target, link and reason to proceed or stop.
 Never claim, unblock, prepare a worktree or fall back from a named target.
 
-- `/orbi now #42 --dry-run` runs `pick '#42'`.
+- `/orbi now #42 --dry-run` runs `pick '#42'`. Report any planned `promotion` and claim.
 - `/orbi now fix #75 --dry-run` runs `pick-pr '#75'`. Naming a PR allows a
   review fix even when checks are green.
 - `/orbi now --dry-run` runs `pick`. On `empty`, unless `--no-repair` is set,
@@ -74,11 +74,11 @@ released and pass it to `pick --skip`.
 1. **Pick.** Without `#N`, run `pick --skip <released>`. If the status is
    `empty`, run the [unblock pass](#unblock-pass) and the
    [repair pass](#repair-pass); with `--no-repair`, go to the receipt.
-2. **Claim.** Run `claim N`. On `refused` or `conflict`, note `error` (or
-   `next_action`), add N to the skip list and go back to step 1; with `#N`, the run
-   ends there: report it. A `conflict` issue is Orbi's: never release or hand it
-   off. Claim only through the helper; an issue that Orbi or another session owns
-   stays theirs.
+2. **Claim.** For a queue pick, run `claim N --from-queue` even after unblocking.
+   Only when the user named issue N, run `claim N`. Report any `promotion` with
+   the claim. On `refused` or `conflict`, relay the reason and `fix` or `next_action`.
+   Stop for a named request; otherwise add N to the skip list and return to step 1.
+   A `conflict` issue is Orbi's: never release or hand it off.
 3. **Prepare.** The claim receipt's `issue_body` is the contract: its Outcome,
    Scope, Exclusions, Acceptance and Verification are all present before you
    start; if one is missing, release N (step 6) and continue. Read the repository instructions (`AGENTS.md`, `CLAUDE.md`). Create a
@@ -128,10 +128,11 @@ run whose result is no longer needed instead of letting it finish.
 ### Unblock pass
 
 Run it once each time `pick` comes back `empty`. Follow [`/unblock`](../../unblock/SKILL.md)
-for this repository only, with its act-by-default rules: answer `ai-planning` and
-Orbi questions, finish or requeue the open blocker issues, triage untriaged
-issues and requeue `ai-blocked` work whose cause is fixed. Two limits apply here:
+for this repository only: answer Orbi questions, finish or requeue open blockers,
+triage untriaged issues and requeue `ai-blocked` work whose cause is fixed.
 
+- Leave `ai-planning` in place. Report that only an explicit `/orbi now #N`
+  can release it in this workflow. Neither a scan nor this pass is that request.
 - An `ai-blocked` issue whose fix is a change to its open PR goes to the repair
   pass; do not requeue it by hand.
 - Owner-only gates stay with the owner: collect them for the receipt and keep
@@ -246,9 +247,16 @@ leave labels untouched and report what needs reconciliation.
 
 ## Boundaries
 
-- One writer per issue: claim only an unowned `ai-ready` issue with no open
-  native blocker, no delivery branch and no hold label (`ai-blocked`, `ai-epic`,
-  `ai-planning` and the other delivery states).
+- One writer per issue: claim only unowned ready work with no open native blocker
+  or delivery branch. `ai-paused`, `owner-task`, `ai-needs-detail`, `ai-blocked`,
+  `ai-epic` and other delivery states still prevent a claim.
+- Only an explicit `/orbi now #N` can release `ai-planning` on that issue. With
+  no other hold or delivery PR, the helper checks the live body for nonempty
+  Outcome, Scope, Exclusions, observable Acceptance, Verification and Sources.
+  A missing part, Pending section, TBD, open questions or “needs decision” stops
+  the claim before writes: relay `contract_incomplete` and `/kit:plan-with-me #N`.
+  Otherwise the helper replaces `ai-planning` with `ai-ready` (or the configured
+  queue label), comments once citing the request, then claims as usual.
 - One writer per PR: repair only a PR that `claim-pr` holds for this session,
   push only fast-forwards to its branch, and never review, approve or merge it.
 - The session writes only its delivery and repairs: the `orbi-now-N` branch, its

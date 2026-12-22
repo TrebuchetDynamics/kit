@@ -49,7 +49,10 @@ elif args[:2] == ['issue', 'view']:
             item['comments'][-1]['body'] += ' changed'
         if change == 'pause':
             item['labels'].append({'name': 'ai-paused'})
-    print(json.dumps(item))
+    result = dict(item)
+    if 'closedByPullRequestsReferences' in args[args.index('--json') + 1].split(','):
+        result['closedByPullRequestsReferences'] = state.get('linked_prs', [])
+    print(json.dumps(result))
 elif args[:2] == ['issue', 'edit']:
     item = issue(args[2])
     names = [l['name'] for l in item['labels']]
@@ -139,7 +142,7 @@ else:
 def issue(number, labels, created, blockers=(), comments=()):
     return {'number': number, 'title': f'Issue {number}', 'url': f'https://github.com/{REPO}/issues/{number}',
             'state': 'OPEN', 'labels': [{'name': name} for name in labels], 'createdAt': created,
-            'blockedBy': {'nodes': [{'number': n, 'state': s} for n, s in blockers]},
+            'blockedBy': {'nodes': [{'number': n, 'state': s} for n, s in blockers], 'totalCount': len(blockers)},
             'comments': list(comments)}
 
 
@@ -230,6 +233,160 @@ class OrbiNowHarness(unittest.TestCase):
 
     def writes(self):
         return [c for c in self.state()['calls'] if c[:2] in (['issue', 'edit'], ['issue', 'comment'])]
+
+
+class PlanningClaimTests(OrbiNowHarness):
+    BODY = """<!-- kit-issue:cache-limit -->
+## Outcome
+Bound the cache size.
+## Scope
+Change cache eviction.
+## Exclusions
+Keep the API.
+## Acceptance
+WHEN the cache fills, THEN the oldest entry disappears.
+## Verification
+Run the eviction test.
+## Sources
+Cache specification v1.
+"""
+
+    def setUp(self):
+        super().setUp()
+        self.item = issue(609, ['ai-planning', 'bug'], '2026-01-01T00:00:00Z')
+        self.item.update(body=self.BODY, assignees=[])
+        self.fixture = dict(self.state(), issues=[self.item])
+
+    def read_only(self, *args):
+        self.write(self.fixture)
+        result = self.run_helper(*args)
+        self.assertEqual(self.writes(), [])
+        self.assertEqual(dict(self.state(), calls=[]), self.fixture)
+        return result
+
+    def test_named_claim_promotes_then_claims(self):
+        self.write(self.fixture)
+        code, doc = self.run_helper('claim', '609')
+        self.assertEqual((code, doc['status']), (0, 'claimed'), doc)
+        self.assertEqual(doc['promotion'], {'from': 'ai-planning', 'to': 'ai-ready'})
+        self.assertEqual(self.labels(609), {'ai-in-progress', 'bug'})
+        promote, note, claim, comment = self.writes()
+        self.assertEqual([call[1] for call in (promote, note, claim, comment)],
+                         ['edit', 'comment', 'edit', 'comment'])
+        self.assertEqual([(call[call.index('--remove-label') + 1], call[call.index('--add-label') + 1])
+                          for call in (promote, claim)],
+                         [('ai-planning', 'ai-ready'), ('ai-ready', 'ai-in-progress')])
+        readiness, claimed = self.state()['issues'][0]['comments']
+        self.assertIn('/orbi now #609', readiness['body'])
+        self.assertIn('ai-ready', readiness['body'])
+        self.assertIn('<!-- kit:orbi-now claimed -->', claimed['body'])
+        self.assertIn(self.claim_marker(609), doc['pr_body_must_include'])
+        self.assertEqual(doc['issue_body'], self.BODY)
+
+    def test_named_dry_run_previews_both_steps(self):
+        code, doc = self.read_only('pick', '#609')
+        self.assertEqual((code, doc['status']), (0, 'ready'), doc)
+        self.assertEqual(doc['promotion'], {'from': 'ai-planning', 'to': 'ai-ready'})
+        self.assertIn('claim #609', doc['next_action'])
+
+    def test_observable_prose_and_repository_queue_label(self):
+        self.item['body'] = self.BODY.replace('WHEN the cache fills, THEN the oldest entry disappears.',
+                                              'The eviction log shows the oldest key. No open questions remain.')
+        self.fixture['policies'] = {'.github/orbi.toml': 'dispatch_label = "go"\n'}
+        code, doc = self.read_only('pick', '609')
+        self.assertEqual((code, doc['status']), (0, 'ready'), doc)
+        self.assertEqual(doc['promotion'], {'from': 'ai-planning', 'to': 'go'})
+
+    def test_observable_list_with_a_measurable_limit_and_fenced_verification(self):
+        self.item['body'] = self.BODY.replace('WHEN the cache fills, THEN the oldest entry disappears.',
+                                              '- The cache contains at most 10 entries.\n- Eviction tests pass.')
+        self.item['body'] = self.item['body'].replace('Run the eviction test.', '```sh\npytest test_cache.py\n```')
+        code, doc = self.read_only('pick', '609')
+        self.assertEqual((code, doc['status']), (0, 'ready'), doc)
+        self.assertEqual(doc['promotion'], {'from': 'ai-planning', 'to': 'ai-ready'})
+
+    def test_worker_taking_promoted_issue_prevents_session_claim(self):
+        self.fixture['race_on_edit'] = datetime.now(timezone.utc).isoformat()
+        self.write(self.fixture)
+        code, doc = self.run_helper('claim', '609')
+        self.assertEqual((code, doc['status']), (2, 'refused'))
+        self.assertIn('worker', doc['error'])
+        self.assertEqual(self.labels(609), {'ai-ready', 'bug'})
+        started, readiness = self.state()['issues'][0]['comments']
+        self.assertIn('orbi:comment=started', started['body'])
+        self.assertIn('/orbi now #609', readiness['body'])
+
+    def test_queue_never_releases_planning_even_after_a_pick(self):
+        code, doc = self.read_only('pick')
+        self.assertEqual((code, doc['status']), (0, 'empty'))
+        self.assertIn('only an explicit', doc['next_action'])
+        self.item['labels'].append({'name': 'ai-ready'})
+        code, doc = self.read_only('pick')
+        self.assertEqual((code, doc['status']), (0, 'empty'))
+        self.assertIn('/orbi now #609', doc['skipped'][0]['reason'])
+        code, doc = self.read_only('claim', '609', '--from-queue')
+        self.assertEqual((code, doc['status']), (2, 'refused'))
+        self.assertIn('ai-planning', doc['error'])
+
+    def test_other_holds_are_absolute(self):
+        for label in ('ai-paused', 'owner-task', 'ai-needs-detail', 'ai-epic', 'ai-blocked',
+                      'ai-in-progress', 'ai-pr-opened', 'ai-fix-needed', 'ai-awaiting-merge',
+                      'ai-merged', 'ai-release', 'ai-content-only', 'ai-ops-only'):
+            with self.subTest(label=label):
+                self.item['labels'] = [{'name': 'ai-planning'}, {'name': label}]
+                code, doc = self.read_only('claim', '#609')
+                self.assertEqual((code, doc['status']), (2, 'refused'))
+                self.assertIn(label, doc['error'])
+
+    def test_ownership_branch_pr_and_blockers_are_absolute(self):
+        started = {'body': '<!-- orbi:comment=started -->', 'createdAt': datetime.now(timezone.utc).isoformat()}
+        for reason, change, state in (
+                ('assignee', {'assignees': [{'login': 'owner'}]}, {}),
+                ('worker', {'comments': [started]}, {}),
+                ('already exists', {}, {'branches': [BRANCH.format(609)]}),
+                ('PR #7', {}, {'prs': [self.pr(609, 'Fixes #609')]}),
+                ('PR #71', {}, {'linked_prs': [{'number': 71, 'url': f'https://github.com/{REPO}/pull/71'}]}),
+                ('native blockers', {'blockedBy': {'nodes': [], 'totalCount': 1}}, {}),
+                ('ownership', {'assignees': None}, {}),
+                ('external PR #8', {'body': self.BODY + '<!-- orbi:external-pr:8 -->'}, {}),
+                ('blocked by open issue #9', {'blockedBy': {'nodes': [{'number': 9, 'state': 'OPEN'}]}}, {})):
+            with self.subTest(reason=reason):
+                self.fixture.update(issues=[dict(self.item, **change)], branches=[], prs=[], linked_prs=[])
+                self.fixture.update(state)
+                code, doc = self.read_only('claim', '609')
+                self.assertEqual((code, doc['status']), (2, 'refused'))
+                self.assertIn(reason, doc['error'])
+
+    def test_incomplete_contract_lists_defects_and_repair(self):
+        for defect, body in (
+                ('Sources', self.BODY.split('## Sources')[0]),
+                ('Scope', self.BODY.replace('Change cache eviction.', '  ')),
+                ('Verification', self.BODY.replace('Run the eviction test.', '```sh\n\n```')),
+                ('Acceptance', self.BODY.replace('WHEN the cache fills, THEN the oldest entry disappears.',
+                                                 'Looks good.')),
+                ('Acceptance', self.BODY.replace('the oldest entry disappears.', '...')),
+                ('Acceptance', self.BODY.replace('the oldest entry disappears.', 'it works.')),
+                ('Acceptance', self.BODY.replace('the oldest entry disappears.', 'the cache works as expected.')),
+                ('Acceptance', self.BODY.replace('disappears.', 'disappears. WHEN empty THEN ...')),
+                ('Acceptance', self.BODY.replace('disappears.', 'disappears.\n- Looks good.')),
+                ('Sources', self.BODY.replace('## Sources\nCache specification v1.', '```\n## Sources\nexample\n```')),
+                ('Pending', self.BODY + '## Pending\nChoose a limit.'),
+                ('Pending', self.BODY + '### **Pending**\nChoose a limit.'),
+                ('needs decision', self.BODY + 'Limit needs a\ndecision.'),
+                ('TBD', self.BODY + 'tbd'),
+                ('Open questions', self.BODY + '### Open questions\n- Which limit?'),
+                ('needs decision', self.BODY + 'Limit needs decision.')):
+            with self.subTest(defect=defect):
+                self.item['body'] = body
+                code, doc = self.read_only('claim', '609')
+                self.assertEqual((code, doc['status'], doc.get('code')), (2, 'refused', 'contract_incomplete'))
+                self.assertIn(defect, doc['error'])
+                self.assertEqual(doc['fix'], '/kit:plan-with-me #609')
+        self.item['body'] = '## Pending\nChoose a limit.'
+        code, doc = self.read_only('pick', '#609')
+        self.assertEqual((code, doc.get('code')), (2, 'contract_incomplete'))
+        for part in ('Outcome', 'Scope', 'Exclusions', 'Acceptance', 'Verification', 'Sources', 'Pending'):
+            self.assertIn(part, doc['error'])
 
 
 class OrbiNowTests(OrbiNowHarness):
