@@ -445,6 +445,22 @@ as an exact commit, and runs `orbi check` before activation. It reads back enabl
 active scheduling separately from requested service starts. No new deployment,
 unit topology, credential setup or bare Orbi tick is part of the refresh.
 
+For existing Linux user deployments the installer also recognizes optional
+`90-kit-insights.conf` drop-ins on the weekly Insights service and timer
+templates. The timer replaces the calendar with a single Monday time
+in local hours and minutes. The service runs the exact
+[Kit launcher](../skills/orbi/scripts/orbi_insights.py) installed at
+`~/.local/libexec/orbi-insights.py` via `/usr/bin/python3 -I`. The installer
+verifies these overrides and leaves their installation to the host owner.
+
+The launcher shares two locks per Linux user. Before each report it checks
+GitHub's REST and GraphQL budgets and waits if either has fewer than 1,000
+units available (or its full allowance for smaller limits). It releases
+the lock while waiting and checks again 30 seconds after the reported reset.
+A terminal primary rate limit can restart the report twice. Other report
+failures propagate. Five consecutive failed quota checks or a day spent
+waiting ends the run. Manual commands and delivery workers are unaffected.
+
 The Orbi stage shows one row per successful deployment: the configured repository
 name, result, and configured slot count. Pass `--verbose` to see the completed
 steps as well. A hold or failure always shows the available completed steps and
