@@ -102,3 +102,58 @@ class InsightsTests(unittest.TestCase):
         wrapper.write_text('unreviewed')
         with self.assertRaises(control.ControlError):
             control.fleet_insights_override(*args)
+
+    def test_calendar_must_target_the_deployments_insights_command(self):
+        ctx = control.Context(env={'HOME': str(self.home)})
+        manager = control.FleetManager('user', ('--user',), os.getuid(), self.home)
+        directory = control.user_unit_dir(ctx)
+        prefix = 'orbi-example-insights@'
+        service, timer = prefix + '1.service', prefix + '1.timer'
+        config = self.home / 'orbi.toml'
+        config.write_text('source_repos=["example/repo"]\nunit_name="example"\n')
+        template = directory / (prefix + '.timer')
+        path = directory / (template.name + '.d') / control.INSIGHTS_OVERRIDE
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b'[Timer]\nOnCalendar=\nOnCalendar=Mon *-*-* 01:15:00\n')
+        template.write_text('[Timer]\nUnit=orbi-example-insights@%i.service\n[Install]\nWantedBy=timers.target\n')
+        fragment = directory / (prefix + '.service')
+        bootstrap = self.home / '.local/bin/orbi'
+        common = dict(NeedDaemonReload='no', ActiveState='inactive', CanStart='yes', CanStop='yes',
+                      LoadState='loaded', DynamicUser='no', UnitFileState='disabled')
+        values = {
+            service: dict(common, Id=service, Type='oneshot', KillMode='control-group', SendSIGKILL='yes',
+                          WorkingDirectory=str(self.home), Environment=f'ORBI_CONFIG={config}',
+                          FragmentPath=str(fragment), TriggeredBy=timer),
+            timer: dict(common, Id=timer, Names=timer, Unit=service, Triggers=service,
+                        FragmentPath=str(template), DropInPaths=str(path)),
+        }
+        self.enterContext(mock.patch.object(control, 'fleet_listing', return_value=set(values)))
+        self.enterContext(mock.patch.object(control, 'fleet_jobs', return_value={}))
+        self.enterContext(mock.patch.object(control, 'fleet_unit', side_effect=lambda c, m, n: values[n]))
+
+        def inventory(command):
+            fragment.write_text(f'[Service]\nEnvironment=ORBI_CONFIG={config}\nExecStart={command}\n')
+            for file in (fragment, template, path):
+                file.chmod(0o600)
+            values[service]['ExecStart'] = f'{{ path={bootstrap} ; argv[]={command} ; }}'
+            return control.fleet_inventory(ctx, [manager])[0]
+
+        self.assertEqual(len(inventory(f'{bootstrap} insights')), 2)
+        with self.assertRaisesRegex(control.ControlError, 'Insights calendar'):
+            inventory(str(bootstrap))
+        config.write_text('source_repos=["example/repo"]\nunit_name="other"\n')
+        with self.assertRaisesRegex(control.ControlError, 'Insights calendar'):
+            inventory(f'{bootstrap} insights')
+        config.write_text('source_repos=["example/repo"]\nunit_name="example"\n')
+        wrapper = self.home / '.local/libexec/orbi-insights.py'
+        wrapper.parent.mkdir(parents=True)
+        wrapper.write_bytes(Path(insights.__file__).read_bytes())
+        wrapper.chmod(0o600)
+        override = directory / (fragment.name + '.d') / control.INSIGHTS_OVERRIDE
+        override.parent.mkdir()
+        override.write_bytes(control.INSIGHTS_SERVICE)
+        override.chmod(0o600)
+        fragment.write_text(f'[Service]\nEnvironment=ORBI_CONFIG={config}\nExecStart=%h/.local/bin/orbi insights\n')
+        values[service].update(DropInPaths=str(override),
+                               ExecStart=f'{{ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 -I {wrapper} ; }}')
+        self.assertEqual(len(control.fleet_inventory(ctx, [manager])[0]), 2)

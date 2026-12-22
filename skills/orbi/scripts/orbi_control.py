@@ -6800,7 +6800,7 @@ def fleet_service(ctx, manager, name, values, fragments):
                        'For a custom or system unit, inspect and repair the named unit in its manager.')
             raise ControlError('installer_fleet_hold',
                                f'{label}: ExecStartPre differs from the pinned engine template', fix=fix)
-    return target, command['runner']
+    return target, command['runner'], insights
 
 
 @dataclasses.dataclass(frozen=True)
@@ -6992,6 +6992,7 @@ def fleet_inventory(ctx, managers, *, known_units=(), repaired=None):
         if len(names) > FLEET_CLASSIFY_LIMIT:
             fleet_refuse(f'{manager.name}: configured units exceed {FLEET_CLASSIFY_LIMIT}')
         services, timers = {}, {}
+        insights_services = set()
         for name in sorted(names):
             values = fleet_unit(ctx, manager, name)
             if name.endswith('.timer'):
@@ -7003,9 +7004,11 @@ def fleet_inventory(ctx, managers, *, known_units=(), repaired=None):
             service = fleet_service(ctx, manager, name, values, fragments)
             if service is None:
                 continue
-            target, runner = service
+            target, runner, insights = service
             targets[target.config_path] = target
             unit = bind(manager, target, values, fragments, runner=runner)
+            if insights and unit.name.partition('@')[0] == target.prefix + '-insights':
+                insights_services.add(unit.name)
             services[unit.name] = unit  # canonical Id, not an alias
             if len(services) > HOST_DETAIL_LIMIT:
                 fleet_refuse(f'{manager.name}: Orbi unit detail exceeds {HOST_DETAIL_LIMIT}')
@@ -7015,6 +7018,9 @@ def fleet_inventory(ctx, managers, *, known_units=(), repaired=None):
             if service not in services:
                 continue
             fragments = fleet_fragments(ctx, manager, name, values)
+            if (any(item.get('insights_override') == 'calendar' for _, item in fragments)
+                    and service not in insights_services):
+                fleet_refuse(f'{manager.name}:{name}: Insights calendar requires a verified Insights service')
             unit = bind(manager, targets[services[service].config], values, fragments, triggers=service)
             bound_timers[unit.name] = unit
             if len(services) + len(bound_timers) > HOST_DETAIL_LIMIT:
