@@ -17,12 +17,22 @@ lifecycle action run through `scripts/orbi_control.py`. For inspection, use
 status lookup is never a request to set up or start a deployment.
 
 **Setup with a model.** Pass `setup VERSION VARIANT` unchanged. For example,
-`setup 6.3 astra` selects `openai-codex/gpt-6.3-astra`. The helper detects the
+`setup 6.3 astra` selects `openai-codex/gpt-6.3-astra`. `start VERSION VARIANT`
+is the same request. The helper also accepts `v6.3 astra`, `gpt 6.3 astra`,
+`6.3-astra`, `gpt-6.3-astra` and `openai-codex/gpt-6.3-astra`. The helper detects the
 repository's deployment. If absent, it verifies the exact local Pi entry and
 starts after checks. If present, it preserves scheduling and skips an unchanged
 selection. Use `--dry-run` to preview either case. `setup model VERSION VARIANT`
-only [changes an existing Codex deployment](references/actions.md#change-slots-or-model).
-Relay rejected words and `error.fix`. Never substitute a provider or model.
+(also `start model …` or `model …`) only
+[changes an existing Codex deployment](references/actions.md#change-slots-or-model).
+
+Map a plain-language request to the matching form. For example, "switch to
+6.3 astra" or "cambia el modelo a 6.3 astra" becomes `setup 6.3 astra`, and
+"start Orbi" becomes `start`. Ask only when the action or model is genuinely
+unclear. If the helper still refuses and `error.fix` names exactly one form
+that matches the stated request, run that form once. The original request
+already authorizes it. Otherwise relay the rejected words and `error.fix`.
+Never substitute a provider or model.
 
 ## Intent and state: fast path
 
@@ -59,7 +69,8 @@ paraphrases a routine command; extra reasoning needs a concrete unmet need.
    `update --config PATH` alone lets the config select its checkout. The helper
    verifies worktree, origin, discovery and unit ownership. If target or intent is
    genuinely ambiguous, ask one focused question before mutation. Never run bare
-   `orbi` (the Runner's one-tick entry), guess a typo alias or silently pick an action.
+   `orbi` (the Runner's one-tick entry). Never guess a typo alias or silently pick
+   an action the request does not name.
 2. **Authorize.** Preserve read-only/no-write restrictions and literal `--dry-run`.
    Explicit `/orbi start`, plain `/orbi update`, and `install.sh` with Orbi selected
    authorize activation; `update all` only restores previously running scheduling.

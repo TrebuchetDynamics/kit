@@ -39,6 +39,9 @@ keep the saved value, or pass `off`, `minimal`, `low`, `medium`, `high`, `xhigh`
 or `max`.
 
 Public `setup VERSION VARIANT` selects `openai-codex/gpt-VERSION-variant`.
+Public `start VERSION VARIANT` is the same request. Accepted spellings include
+`6.3 astra`, `v6.3 astra`, `gpt 6.3 astra`, `gpt-6.3 astra`, `6.3-astra`,
+`gpt-6.3-astra` and `openai-codex/gpt-6.3-astra`.
 Use the current repository or pass `--repo-dir PATH`. Add `--dry-run` to
 preview the selection without writes.
 
@@ -47,8 +50,10 @@ preview the selection without writes.
 - With an existing Codex deployment, the helper preserves scheduling. If the
   selection and catalog already match, it skips backups and timer changes.
   A preview reports `needs_change` and `catalog_import`.
-- `setup model VERSION VARIANT` always requires an existing Codex deployment.
-  It runs `set` and accepts neither preparation nor preview flags.
+- `setup model VERSION VARIANT` (also `start model …` or `model …`) always
+  requires an existing Codex deployment. It runs `set` and accepts neither
+  preparation nor preview flags. A selection that already matches is reported
+  `unchanged` without backups or timer changes.
 
 Neither form accepts `--resume-setup`, `--allow-metered` or bootstrap selectors.
 For a different provider on an existing deployment, use

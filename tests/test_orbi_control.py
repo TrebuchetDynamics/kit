@@ -1409,7 +1409,7 @@ class FirstDeploymentTests(unittest.TestCase):
         self.codex_store(self.h)
         before = snapshot(self.h.home)
         for words in (['--public', 'setup', 'model'], ['--public', 'set', '.', 'model'],
-                      ['setup'], ['start'], ['--public', 'start']):
+                      ['--public', 'start', 'model'], ['--public', 'model'], ['setup'], ['start']):
             with self.subTest(words=words):
                 result = subprocess.run([sys.executable, '-B', str(HELPER), *words, '6.3', 'astra', '--json'],
                                         cwd=self.h.repo, env=self.h.env, capture_output=True, text=True, timeout=30)
@@ -9632,6 +9632,28 @@ class SetTests(unittest.TestCase):
                          ['start', '--pi-model', '6.3', 'astra'])
         self.assertEqual(helper.public_argv(['start', '6.3', 'astra']), ['start', '6.3', 'astra'])
 
+    def test_public_start_and_model_spellings_match_setup_shorthand(self):
+        pair = ['6.3', 'astra']
+        for words in (['6.3', 'astra'], ['v6.3', 'astra'], ['gpt', '6.3', 'astra'], ['gpt-6.3', 'astra'],
+                      ['6.3-astra'], ['gpt-6.3-astra'], ['GPT-6.3-astra'], ['openai-codex/gpt-6.3-astra']):
+            with self.subTest(words=words):
+                self.assertEqual(helper.model_shorthand(words), pair)
+                for action in ('setup', 'start'):
+                    parsed = helper.parse_args(helper.public_argv([action, *words]), public=True)
+                    self.assertEqual((parsed.action, parsed.setup_pair, parsed.operands), ('start', pair, []))
+                for prefix in (['setup', 'model'], ['start', 'model'], ['model']):
+                    self.assertEqual(helper.public_argv([*prefix, *words, '--json']),
+                                     ['set', '.', 'model', *words, '--json'])
+        self.assertEqual(helper.model_shorthand(['6', 'Astra-2']), ['6', 'Astra-2'])
+        for words in (['6.3'], ['6.3', '2astra'], ['6.3', 'astra', 'extra'], ['gpt'], ['astra', '6.3'],
+                      ['x6.3', 'astra'], ['gpt', 'gpt', '6.3', 'astra'], ['6.3', 'astra', '-1']):
+            with self.subTest(rejected=words):
+                self.assertIsNone(helper.model_shorthand(words))
+        # Plain helper start (no --public) keeps its exact operand contract.
+        with self.assertRaises(helper.ControlError) as caught:
+            helper.parse_args(['start', '6.3', 'astra'])
+        self.assertEqual(caught.exception.code, 'invalid_operands')
+
     def test_public_setup_version_variant_preserves_scheduling_and_backs_up_both_files(self):
         for running in (False, True):
             with self.subTest(running=running):
@@ -9679,10 +9701,14 @@ class SetTests(unittest.TestCase):
     def test_public_setup_pair_preview_and_matching_repeat_leave_scheduler_untouched(self):
         self.codex_catalog()
         PauseUpdateTests.pause_rules(self, timers={1: 'inactive'}, enabled={1: False})
-        for flags, expected in ((['--dry-run'], 'planned'), ([], 'applied'), ([], 'unchanged')):
+        # Each pass uses another accepted spelling of the same request.
+        for words, flags, expected in ((['start', '6.3', 'astra'], ['--dry-run'], 'planned'),
+                                       (['setup', 'gpt-6.3-astra'], [], 'applied'),
+                                       (['model', 'v6.3', 'astra'], [], 'unchanged')):
             self.h.clear_calls()
             before = snapshot(self.h.home)
-            result = self.public_setup('6.3', 'astra', *flags, '--json')
+            result = subprocess.run([sys.executable, '-B', str(HELPER), '--public', *words, *flags, '--json'],
+                                    cwd=self.h.repo, env=self.h.env, capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             doc = json.loads(result.stdout)
             self.assertEqual(doc['status'], expected)
@@ -9703,7 +9729,7 @@ class SetTests(unittest.TestCase):
         before = snapshot(self.h.home)
         forms = ('setup VERSION VARIANT', 'setup model VERSION VARIANT',
                  'set DEPLOYMENT model PROVIDER/MODEL [THINKING]')
-        for words in ('6.3', 'v6.3 astra', '6.3 2astra', '6.3 astra extra', 'model 6.3',
+        for words in ('6.3', 'x6.3 astra', '6.3 2astra', '6.3 astra extra', 'model 6.3',
                       '6.3 astra -1', 'model 6.3 astra -'):
             with self.subTest(words=words):
                 result = self.public_setup(*words.split(), '--json')
