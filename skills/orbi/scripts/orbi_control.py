@@ -4760,9 +4760,31 @@ def new_codex_selection(ctx, deployment, pair):
     return provider, metadata
 
 
+MODEL_VERSION = r'[0-9]+(?:\.[0-9]+)?'
+MODEL_VARIANT = r'[a-zA-Z][a-zA-Z0-9-]*'
+
+
 def model_shorthand(values):
-    return (len(values) == 2 and re.fullmatch(r'[0-9]+(?:\.[0-9]+)?', values[0])
-            and re.fullmatch(r'[a-zA-Z][a-zA-Z0-9-]*', values[1]))
+    """Return the (VERSION, VARIANT) pair a Codex model shorthand names, or None.
+
+    Accepts `6.3 astra` plus the spellings people type for the same model:
+    `v6.3 astra`, `gpt 6.3 astra`, `gpt-6.3 astra`, `6.3-astra`, `gpt-6.3-astra`
+    and `openai-codex/gpt-6.3-astra`. Anything else (extra words, a missing
+    variant) is not a shorthand, so callers keep their exact refusals.
+    """
+    values = list(values)
+    if len(values) == 3 and values[0].lower() == 'gpt':
+        values = values[1:]
+    if len(values) == 2:
+        match = re.fullmatch(rf'(?i:gpt-?|v)?({MODEL_VERSION})', values[0])
+        if match and re.fullmatch(MODEL_VARIANT, values[1]):
+            return [match[1], values[1]]
+        return None
+    if len(values) == 1:
+        match = re.fullmatch(rf'(?i:openai-codex/)?(?i:gpt-?|v)?({MODEL_VERSION})-({MODEL_VARIANT})', values[0])
+        if match:
+            return [match[1], match[2]]
+    return None
 
 
 def command_set(ctx, args, *, current=None):
@@ -4770,16 +4792,21 @@ def command_set(ctx, args, *, current=None):
         raise ControlError('invalid_set_selection', 'set takes a positional deployment and does not support --dry-run',
                            fix='use ' + ' or '.join(SET_USAGE), exit_code=2)
     operands = args.operands
+    pair = model_shorthand(operands[2:]) if operands[:2] == ['.', 'model'] else None
+    if pair:
+        operands = args.operands = ['.', 'model', *pair]
     if len(operands) not in (3, 4) or operands[1] not in ('slots', 'model'):
         raise ControlError('invalid_set_selection', 'set requires a deployment and either slots or model',
                            fix='use ' + ' or '.join(SET_USAGE), exit_code=2)
     selector, key, value, *thinking = operands
     shorthand = selector == '.' and key == 'model'
     if shorthand:
-        if not model_shorthand(operands[2:]) or args.allow_metered:
+        if not pair or args.allow_metered:
             raise ControlError('invalid_set_value', 'expected a GPT version and variant',
                                fix='use /orbi setup model 6.3 astra or ' + SET_USAGE[1], exit_code=2)
-        changes = codex_selection(operands[2:])
+        changes = codex_selection(pair)
+        # Like setup VERSION VARIANT: a matching selection is reported unchanged.
+        args.setup_pair = pair
     elif key == 'slots':
         if args.allow_metered:
             raise ControlError('invalid_metered_selection', '--allow-metered does not apply to slots',
@@ -8647,7 +8674,9 @@ def command_help(ctx, args):
             '/orbi setup 6.3 astra --dry-run previews openai-codex/gpt-6.3-astra. Without --dry-run, '
             'a new deployment uses the verified Pi catalog and starts after checks. Use --prepare-only '
             'for a new deployment without scheduling. Existing Codex deployments preserve scheduling '
-            'and skip unchanged selections. /orbi setup model 6.3 astra requires an existing deployment.',
+            'and skip unchanged selections. /orbi start 6.3 astra is the same request, and gpt-6.3-astra '
+            'or v6.3 astra also work. /orbi setup model 6.3 astra (or /orbi model 6.3 astra) requires '
+            'an existing deployment.',
             'Use published provider/model IDs and a credential-free metadata path; omitted selectors '
             'reuse verified donor metadata, or report the exact missing input. No donor creation needed.',
             'Planned is a write-free preview; prepared is non-activating validation; activated is '
@@ -8987,7 +9016,7 @@ def issue_number(values, selector, fix):
 
 
 def parse_args(argv, *, public=False):
-    public_setup = public and next((argv[i] for i in positional_indices(argv)), None) == 'setup'
+    public_setup = public and next((argv[i] for i in positional_indices(argv)), None) in ('setup', 'start')
     if public:
         argv = public_argv(argv)
     parser = argparse.ArgumentParser(
@@ -9038,7 +9067,8 @@ def parse_args(argv, *, public=False):
     args = parser.parse_intermixed_args(argv)
     args.scope = None
     args.setup_pair = None
-    if public_setup and args.action in ('setup', 'start') and model_shorthand(args.operands):
+    pair = model_shorthand(args.operands) if public_setup and args.action in ('setup', 'start') else None
+    if pair:
         if args.allow_metered:
             raise ControlError('invalid_set_value', 'model shorthand selects subscription Codex only',
                                fix='omit --allow-metered or specify the full provider selection', exit_code=2)
@@ -9046,10 +9076,11 @@ def parse_args(argv, *, public=False):
             raise ControlError('invalid_set_selection', 'incompatible flags for setup VERSION VARIANT',
                                fix='use /orbi setup VERSION VARIANT [--repo-dir PATH] [--dry-run] [--prepare-only]',
                                exit_code=2)
-        args.setup_pair, args.operands = args.operands, []
+        args.setup_pair, args.operands = pair, []
     if args.action not in ('set', 'history', 'explain') and args.operands:
         if args.operands != ['all']:
-            fix = ('use /orbi setup VERSION VARIANT, /orbi setup model VERSION VARIANT, or ' + SET_USAGE[1]
+            fix = ('use /orbi setup VERSION VARIANT (start accepts the same words; gpt-6.3-astra also works), '
+                   '/orbi setup model VERSION VARIANT, or ' + SET_USAGE[1]
                    if args.action in ('setup', 'start') else 'see /orbi help; only status and update accept all')
             raise ControlError('invalid_operands', f'unexpected operands: {shlex.join(args.operands)}',
                                fix=fix, exit_code=2)
@@ -9079,7 +9110,11 @@ def positional_indices(argv):
 
 
 def public_argv(argv):
-    """Map public setup to start, non-activating preparation, or a model-only set."""
+    """Map public setup to start, non-activating preparation, or a model-only set.
+
+    `start model VERSION VARIANT` and `model VERSION VARIANT` are the same
+    model-only change as `setup model VERSION VARIANT`.
+    """
     argv = list(argv)
     positions = positional_indices(argv)
     position = next(positions, None)
@@ -9088,16 +9123,20 @@ def public_argv(argv):
     if prepare_only and action != 'setup':
         raise ControlError('invalid_prepare_only_selection', '--prepare-only applies only to public setup',
                            fix='omit --prepare-only, or use /orbi setup --prepare-only', exit_code=2)
-    if action != 'setup':
+    if action not in ('setup', 'start', 'model'):
         return argv
     operands = [argv[i] for i in positions]
-    explicit_model = argv[position + 1:position + 2] == ['model']
-    if model_shorthand(operands[1:] if explicit_model else operands):
+    explicit_model = action == 'model' or argv[position + 1:position + 2] == ['model']
+    words = operands[1:] if explicit_model and action != 'model' else operands
+    if model_shorthand(words):
         if (explicit_model and prepare_only) or '--resume-setup' in argv:
             raise ControlError('invalid_set_selection', 'setup model changes an existing deployment',
                                fix='omit preparation flags or use /orbi setup --prepare-only', exit_code=2)
         if explicit_model:
-            return [*argv[:position], 'set', '.', 'model', *argv[position + 2:]]
+            skip = 1 if action == 'model' else 2
+            return [*argv[:position], 'set', '.', 'model', *argv[position + skip:]]
+    if action != 'setup':
+        return argv
     rest = [token for token in argv if token != '--prepare-only']
     if prepare_only:
         return rest
