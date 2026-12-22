@@ -49,7 +49,10 @@ elif args[:2] == ['issue', 'view']:
             item['comments'][-1]['body'] += ' changed'
         if change == 'pause':
             item['labels'].append({'name': 'ai-paused'})
-    print(json.dumps(item))
+    result = dict(item)
+    if 'closedByPullRequestsReferences' in args[args.index('--json') + 1].split(','):
+        result['closedByPullRequestsReferences'] = state.get('linked_prs', [])
+    print(json.dumps(result))
 elif args[:2] == ['issue', 'edit']:
     item = issue(args[2])
     names = [l['name'] for l in item['labels']]
@@ -139,7 +142,7 @@ else:
 def issue(number, labels, created, blockers=(), comments=()):
     return {'number': number, 'title': f'Issue {number}', 'url': f'https://github.com/{REPO}/issues/{number}',
             'state': 'OPEN', 'labels': [{'name': name} for name in labels], 'createdAt': created,
-            'blockedBy': {'nodes': [{'number': n, 'state': s} for n, s in blockers]},
+            'blockedBy': {'nodes': [{'number': n, 'state': s} for n, s in blockers], 'totalCount': len(blockers)},
             'comments': list(comments)}
 
 
@@ -294,6 +297,14 @@ Cache specification v1.
         self.assertEqual((code, doc['status']), (0, 'ready'), doc)
         self.assertEqual(doc['promotion'], {'from': 'ai-planning', 'to': 'go'})
 
+    def test_observable_list_with_a_measurable_limit_and_fenced_verification(self):
+        self.item['body'] = self.BODY.replace('WHEN the cache fills, THEN the oldest entry disappears.',
+                                              '- The cache contains at most 10 entries.\n- Eviction tests pass.')
+        self.item['body'] = self.item['body'].replace('Run the eviction test.', '```sh\npytest test_cache.py\n```')
+        code, doc = self.read_only('pick', '609')
+        self.assertEqual((code, doc['status']), (0, 'ready'), doc)
+        self.assertEqual(doc['promotion'], {'from': 'ai-planning', 'to': 'ai-ready'})
+
     def test_worker_taking_promoted_issue_prevents_session_claim(self):
         self.fixture['race_on_edit'] = datetime.now(timezone.utc).isoformat()
         self.write(self.fixture)
@@ -334,10 +345,13 @@ Cache specification v1.
                 ('worker', {'comments': [started]}, {}),
                 ('already exists', {}, {'branches': [BRANCH.format(609)]}),
                 ('PR #7', {}, {'prs': [self.pr(609, 'Fixes #609')]}),
+                ('PR #71', {}, {'linked_prs': [{'number': 71, 'url': f'https://github.com/{REPO}/pull/71'}]}),
+                ('native blockers', {'blockedBy': {'nodes': [], 'totalCount': 1}}, {}),
+                ('ownership', {'assignees': None}, {}),
                 ('external PR #8', {'body': self.BODY + '<!-- orbi:external-pr:8 -->'}, {}),
                 ('blocked by open issue #9', {'blockedBy': {'nodes': [{'number': 9, 'state': 'OPEN'}]}}, {})):
             with self.subTest(reason=reason):
-                self.fixture.update(issues=[dict(self.item, **change)], branches=[], prs=[])
+                self.fixture.update(issues=[dict(self.item, **change)], branches=[], prs=[], linked_prs=[])
                 self.fixture.update(state)
                 code, doc = self.read_only('claim', '609')
                 self.assertEqual((code, doc['status']), (2, 'refused'))
@@ -347,12 +361,18 @@ Cache specification v1.
         for defect, body in (
                 ('Sources', self.BODY.split('## Sources')[0]),
                 ('Scope', self.BODY.replace('Change cache eviction.', '  ')),
+                ('Verification', self.BODY.replace('Run the eviction test.', '```sh\n\n```')),
                 ('Acceptance', self.BODY.replace('WHEN the cache fills, THEN the oldest entry disappears.',
                                                  'Looks good.')),
                 ('Acceptance', self.BODY.replace('the oldest entry disappears.', '...')),
                 ('Acceptance', self.BODY.replace('the oldest entry disappears.', 'it works.')),
+                ('Acceptance', self.BODY.replace('the oldest entry disappears.', 'the cache works as expected.')),
+                ('Acceptance', self.BODY.replace('disappears.', 'disappears. WHEN empty THEN ...')),
+                ('Acceptance', self.BODY.replace('disappears.', 'disappears.\n- Looks good.')),
                 ('Sources', self.BODY.replace('## Sources\nCache specification v1.', '```\n## Sources\nexample\n```')),
                 ('Pending', self.BODY + '## Pending\nChoose a limit.'),
+                ('Pending', self.BODY + '### **Pending**\nChoose a limit.'),
+                ('needs decision', self.BODY + 'Limit needs a\ndecision.'),
                 ('TBD', self.BODY + 'tbd'),
                 ('Open questions', self.BODY + '### Open questions\n- Which limit?'),
                 ('needs decision', self.BODY + 'Limit needs decision.')):

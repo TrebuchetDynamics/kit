@@ -247,8 +247,9 @@ def ineligible(issue, *, named=False):
 FIELDS = 'number,title,url,state,labels,blockedBy,createdAt,milestone,body,assignees'
 
 
-def read_issue(repo, number):
-    issue = gh_json('issue', 'view', str(number), '--repo', repo, '--json', FIELDS + ',comments')
+def read_issue(repo, number, *, linked_prs=False):
+    fields = FIELDS + ',comments' + (',closedByPullRequestsReferences' if linked_prs else '')
+    issue = gh_json('issue', 'view', str(number), '--repo', repo, '--json', fields)
     if issue['url'].casefold() != f'https://github.com/{repo}/issues/{number}'.casefold():
         raise NowError(f'#{number} resolved to {issue["url"]}', 'verify the repository and issue number')
     return issue
@@ -337,15 +338,24 @@ def issue_hold(issue, *, named=False):
 
 
 def observable_acceptance(text):
-    """Look for a Kit scenario with a result, or an explicit output or test assertion."""
-    text = ' '.join(text.casefold().split())
-    scenario = re.search(r'\bwhen\b(.*?)\bthen\b(.*)', text)
-    if scenario:
-        condition, result = scenario.groups()
-        return (re.search(r'\w', condition) and re.search(r'\w', result)
-                and not re.fullmatch(r'\W*(?:it )?(?:works(?: as expected)?|looks good|is done)\W*', result))
-    return re.search(r'\b(?:prints?|returns?|displays?|shows?|reports?|exits?|asserts?|proves?|verifies)\s+\S'
-                     r'|\b(?:tests?|checks?) (?:pass|passes)\b', text)
+    """Check each list item or WHEN/THEN scenario, not just the first result."""
+    criteria = re.split(r'(?m)^[ \t]*(?:[-*+]|\d+[.)])[ \t]+|(?<=[.!?])\s+(?=when\b)', text.casefold())
+    for criterion in criteria:
+        text = ' '.join(criterion.split())
+        if not text:
+            continue
+        scenario = re.search(r'\bwhen\b(.*?)\bthen\b(.*)', text)
+        if scenario:
+            condition, result = scenario.groups()
+            if not re.search(r'\w', condition) or not re.search(r'\w', result):
+                return False
+            if re.search(r'\b(?:works(?: as expected)?|should work|looks good|is done|is better)\W*$', result):
+                return False
+        elif not re.search(r'\b(?:prints?|returns?|displays?|shows?|reports?|exits?|asserts?|proves?|verifies)\s+\W*\w'
+                           r'|\b(?:tests?|checks?) (?:pass|passes)\b'
+                           r'|(?:\bat (?:most|least)\b|\bexactly\b|[<>=]=?)\s*\d', text):
+            return False
+    return True
 
 
 def check_contract(issue):
@@ -353,18 +363,19 @@ def check_contract(issue):
     body = issue.get('body') or ''
     visible = re.sub(r'<!--.*?-->', '', body, flags=re.S)
     # A fenced example can supply content (e.g. Verification), not section headings.
-    visible = re.sub(r'(?ms)^ {0,3}(```|~~~).*?(?:^ {0,3}\1[ \t]*\r?$|\Z)', 'code', visible)
+    visible = re.sub(r'(?ms)^ {0,3}(`{3,}|~{3,})[^\n]*\n(.*?)(?:^ {0,3}\1[ \t]*\r?$|\Z)',
+                     lambda match: 'code' if match[2].strip() else '', visible)
     parts = re.split(r'(?m)^ {0,3}##[ \t]+(.*)$', visible)
     sections = {heading.strip().casefold(): text.strip() for heading, text in zip(parts[1::2], parts[2::2])}
     required = ('Outcome', 'Scope', 'Exclusions', 'Acceptance', 'Verification', 'Sources')
-    problems = [name for name in required if not sections.get(name.casefold())]
+    problems = [name for name in required if not re.search(r'\w', sections.get(name.casefold(), ''))]
     acceptance = sections.get('acceptance', '')
-    if acceptance and not observable_acceptance(acceptance):
+    if 'Acceptance' not in problems and not observable_acceptance(acceptance):
         problems.append('Acceptance (give an observable WHEN/THEN result or test evidence)')
-    for name, pattern in (('Pending', r'^ {0,3}#{1,6}[ \t]+pending\b'),
+    for name, pattern in (('Pending', r'^ {0,3}#{1,6}[ \t]+[*_]*pending\b'),
                           ('TBD', r'\btbd\b'),
                           ('Open questions', r'^[ \t#*_>-]*open questions?\b|^[ \t]*(?:[-*+]|\d+[.)])\s+.+\?\s*$'),
-                          ('needs decision', r'\bneeds (?:a )?decision\b')):
+                          ('needs decision', r'\bneeds\s+(?:a\s+)?decision\b')):
         if re.search(pattern, body, re.I | re.M):
             problems.append(name)
     if problems:
@@ -374,7 +385,7 @@ def check_contract(issue):
 
 
 def check_issue(repo, number, *, named=True):
-    issue = read_issue(repo, number)
+    issue = read_issue(repo, number, linked_prs=named)
     if reason := issue_hold(issue, named=named):
         raise NowError(f'#{number}: {reason}; not claimed',
                        'leave active work to its owner, or use /unblock for held work')
@@ -384,7 +395,13 @@ def check_issue(repo, number, *, named=True):
                        'inspect the branch and its PR; do not start a second implementation')
     promotion = None
     if PLANNING in labels_of(issue):
-        if prs := open_prs(repo, branch):
+        # gh returns at most 50 blockedBy nodes and only open closing PRs.
+        deps = issue.get('blockedBy') or {}
+        if not isinstance(deps.get('nodes'), list) or deps.get('totalCount') != len(deps['nodes']):
+            raise NowError(f'#{number}: incomplete native blockers list', 'verify all dependencies before claiming')
+        if not all(isinstance(issue.get(key), list) for key in ('assignees', 'comments', 'closedByPullRequestsReferences')):
+            raise NowError(f'#{number}: incomplete ownership data', 'verify issue owners and open PRs before claiming')
+        if prs := issue['closedByPullRequestsReferences'] or open_prs(repo, branch):
             raise NowError(f"#{number}: delivery PR #{prs[0]['number']} already exists", 'inspect the open PR')
         check_contract(issue)
         promotion = {'from': PLANNING, 'to': ready_label()}
