@@ -5,7 +5,7 @@
 worker would, without a second implementation:
 
   pick [N]  preview issue N or show the issue Orbi would claim next (read-only)
-  claim N   take issue N: ai-ready -> ai-in-progress, plus a claim comment
+  claim N   release a complete named plan if needed, then claim; use --from-queue for picks
   publish N push this checkout's HEAD to Orbi's branch for N, open its PR (with
             `Fixes #N` and the claim's run marker) and hand it off
   handoff N after the session opened a PR from Orbi's own branch for N,
@@ -60,7 +60,9 @@ REPAIRABLE = (BLOCKED, FIX_NEEDED, PR_OPENED)
 NOT_REPAIRABLE = orbi_policy.HOLDS | {IN_PROGRESS, 'ai-merged', 'ai-awaiting-merge', 'ai-epic', 'ai-human-review'}
 # Delivery states and task types an interactive session must not take:
 # Orbi owns them, a human holds them, or they are not code deliveries.
-NOT_CLAIMABLE = orbi_policy.ACTIVE | orbi_policy.TERMINAL | orbi_policy.HOLDS | orbi_policy.SPECIAL
+PLANNING = orbi_policy.PLANNING
+ABSOLUTE = orbi_policy.ACTIVE | orbi_policy.TERMINAL | orbi_policy.ABSOLUTE_HOLDS | orbi_policy.SPECIAL
+NOT_CLAIMABLE = ABSOLUTE | {PLANNING}
 CLAIM_MARKER = '<!-- kit:orbi-now claimed -->'
 HANDOFF_MARKER = '<!-- kit:orbi-now handed-off -->'
 RELEASE_MARKER = '<!-- kit:orbi-now released -->'
@@ -85,9 +87,9 @@ TIMEOUT = 60
 
 
 class NowError(Exception):
-    def __init__(self, message, fix=''):
+    def __init__(self, message, fix='', *, code=None):
         super().__init__(message)
-        self.message, self.fix = message, fix
+        self.message, self.fix, self.code = message, fix, code
 
 
 def run(argv, *, check=True, timeout=TIMEOUT):
@@ -219,15 +221,18 @@ def remote_branch_exists(repo, branch):
     return bool(proc.stdout.strip())
 
 
-def ineligible(issue):
+def ineligible(issue, *, named=False):
     """Why this session must not claim the issue, or '' when it may."""
     if issue.get('state') != 'OPEN':
         return 'issue is not open'
     labels = labels_of(issue)
-    if ready_label() not in labels:
-        return f'issue is not {ready_label()}'
-    if held := sorted(labels & NOT_CLAIMABLE):
+    if held := sorted(labels & ABSOLUTE):
         return 'issue carries ' + ', '.join(held)
+    if PLANNING in labels:
+        if not named:
+            return f"only an explicit /orbi now #{issue.get('number', 'N')} may release {PLANNING}"
+    elif ready_label() not in labels:
+        return f'issue is not {ready_label()}'
     if issue.get('assignees'):
         return 'issue has an assignee'
     if (milestone := SETTINGS.get('milestone')) and (issue.get('milestone') or {}).get('title') != milestone:
@@ -299,8 +304,11 @@ def summary(repo, issue, **extra):
 
 def pick(repo, args):
     if args.number is not None:
-        issue, _ = check_issue(repo, args.number)
-        return {'status': 'ready', **summary(repo, issue), 'skipped': []}
+        issue, _, promotion = check_issue(repo, args.number)
+        preview = {'status': 'ready', **summary(repo, issue), 'skipped': []}
+        if promotion:
+            preview.update(promotion=promotion, next_action=f'would release {PLANNING} and claim #{args.number}')
+        return preview
     skipped = []
     tried = set(getattr(args, 'skip', None) or ())
     for issue in ready_issues(repo):
@@ -316,31 +324,84 @@ def pick(repo, args):
             continue
         return {'status': 'ready', **summary(repo, issue), 'skipped': skipped}
     return {'status': 'empty', 'repo': repo, 'skipped': skipped,
-            'next_action': f'no claimable {ready_label()} issue; run the unblock pass, then pick-pr'}
+            'next_action': f'no claimable {ready_label()} issue; run the unblock pass, then pick-pr; '
+                           f'only an explicit /orbi now #N may release {PLANNING}'}
 
 
-def issue_hold(issue):
-    if reason := ineligible(issue):
+def issue_hold(issue, *, named=False):
+    if reason := ineligible(issue, named=named):
         return reason
     if started := recent_orbi_start(issue, datetime.now(timezone.utc)):
         return f'an Orbi worker started it at {started}'
     return ''
 
 
-def check_issue(repo, number):
+def observable_acceptance(text):
+    """Look for a Kit scenario with a result, or an explicit output or test assertion."""
+    text = ' '.join(text.casefold().split())
+    scenario = re.search(r'\bwhen\b(.*?)\bthen\b(.*)', text)
+    if scenario:
+        condition, result = scenario.groups()
+        return (re.search(r'\w', condition) and re.search(r'\w', result)
+                and not re.fullmatch(r'\W*(?:it )?(?:works(?: as expected)?|looks good|is done)\W*', result))
+    return re.search(r'\b(?:prints?|returns?|displays?|shows?|reports?|exits?|asserts?|proves?|verifies)\s+\S'
+                     r'|\b(?:tests?|checks?) (?:pass|passes)\b', text)
+
+
+def check_contract(issue):
+    """Check the Kit publisher's level-two sections on the live planning issue."""
+    body = issue.get('body') or ''
+    visible = re.sub(r'<!--.*?-->', '', body, flags=re.S)
+    # A fenced example can supply content (e.g. Verification), not section headings.
+    visible = re.sub(r'(?ms)^ {0,3}(```|~~~).*?(?:^ {0,3}\1[ \t]*\r?$|\Z)', 'code', visible)
+    parts = re.split(r'(?m)^ {0,3}##[ \t]+(.*)$', visible)
+    sections = {heading.strip().casefold(): text.strip() for heading, text in zip(parts[1::2], parts[2::2])}
+    required = ('Outcome', 'Scope', 'Exclusions', 'Acceptance', 'Verification', 'Sources')
+    problems = [name for name in required if not sections.get(name.casefold())]
+    acceptance = sections.get('acceptance', '')
+    if acceptance and not observable_acceptance(acceptance):
+        problems.append('Acceptance (give an observable WHEN/THEN result or test evidence)')
+    for name, pattern in (('Pending', r'^ {0,3}#{1,6}[ \t]+pending\b'),
+                          ('TBD', r'\btbd\b'),
+                          ('Open questions', r'^[ \t#*_>-]*open questions?\b|^[ \t]*(?:[-*+]|\d+[.)])\s+.+\?\s*$'),
+                          ('needs decision', r'\bneeds (?:a )?decision\b')):
+        if re.search(pattern, body, re.I | re.M):
+            problems.append(name)
+    if problems:
+        number = issue['number']
+        raise NowError(f"#{number}: incomplete contract: {', '.join(problems)}",
+                       f'/kit:plan-with-me #{number}', code='contract_incomplete')
+
+
+def check_issue(repo, number, *, named=True):
     issue = read_issue(repo, number)
-    if reason := issue_hold(issue):
+    if reason := issue_hold(issue, named=named):
         raise NowError(f'#{number}: {reason}; not claimed',
                        'leave active work to its owner, or use /unblock for held work')
     branch = delivery_branch(repo, number)
     if remote_branch_exists(repo, branch):
         raise NowError(f'#{number}: {branch} already exists; Orbi or another session may own it',
                        'inspect the branch and its PR; do not start a second implementation')
-    return issue, branch
+    promotion = None
+    if PLANNING in labels_of(issue):
+        if prs := open_prs(repo, branch):
+            raise NowError(f"#{number}: delivery PR #{prs[0]['number']} already exists", 'inspect the open PR')
+        check_contract(issue)
+        promotion = {'from': PLANNING, 'to': ready_label()}
+    return issue, branch, promotion
 
 
 def claim(repo, args):
-    _, branch = check_issue(repo, args.number)
+    issue, branch, promotion = check_issue(repo, args.number, named=not args.from_queue)
+    if promotion:
+        run(['gh', 'issue', 'edit', str(args.number), '--repo', repo,
+             '--add-label', ready_label(), '--remove-label', PLANNING])
+        run(['gh', 'issue', 'comment', str(args.number), '--repo', repo, '--body',
+             f'Explicit `/orbi now #{args.number}` request: released `{PLANNING}` to `{ready_label()}`.'])
+        # A worker can take the newly ready issue before this session claims it.
+        ready, _, _ = check_issue(repo, args.number, named=False)
+        if ready.get('body') != issue.get('body'):
+            raise NowError(f'#{args.number}: contract changed during promotion', 'inspect the issue before claiming')
     now = datetime.now(timezone.utc)
     run(['gh', 'issue', 'edit', str(args.number), '--repo', repo,
          '--add-label', IN_PROGRESS, '--remove-label', ready_label()])
@@ -367,6 +428,7 @@ def claim(repo, args):
         raise NowError(f'#{args.number}: claim labels did not read back ({", ".join(sorted(labels))})',
                        'inspect the issue labels before doing any work')
     return {'status': 'claimed', **summary(repo, after), 'base': base_branch(repo),
+            **({'promotion': promotion} if promotion else {}),
             'pr_body_must_include': [f'Fixes #{args.number}', marker],
             'issue_body': after.get('body') or ''}
 
@@ -825,8 +887,10 @@ def main(argv=None):
     published.add_argument('number')
     published.add_argument('--body-file', required=True, help='the PR description; the required lines are added')
     published.add_argument('--title', help='PR title; default: the issue title')
-    for name, text in (('claim', 'take issue N for this session'),
-                       ('handoff', "hand N's open PR to Orbi for review and merge"),
+    claim_issue = sub.add_parser('claim', help='take issue N for this session')
+    claim_issue.add_argument('number', help='issue number or link')
+    claim_issue.add_argument('--from-queue', action='store_true', help='require ready work; never release planning')
+    for name, text in (('handoff', "hand N's open PR to Orbi for review and merge"),
                        ('release', 'give N back to Orbi without a PR')):
         sub.add_parser(name, help=text).add_argument('number', help='issue number or link')
     args = parser.parse_args(argv)
@@ -840,6 +904,8 @@ def main(argv=None):
         code = 0 if receipt['status'] != 'conflict' else 3
     except NowError as error:
         receipt, code = {'status': 'refused', 'error': error.message, 'fix': error.fix}, 2
+        if error.code:
+            receipt['code'] = error.code
     if args.json:
         print(json.dumps(receipt, indent=2))
     else:

@@ -2,7 +2,9 @@
 
 DEFAULT_QUEUE = 'ai-ready'
 READY_PRIORITIES = ('p0', 'bug')  # Ordered label scans before ordinary ready issues.
-HOLDS = frozenset({'ai-paused', 'ai-planning', 'ai-needs-detail', 'owner-task'})
+PLANNING = 'ai-planning'
+ABSOLUTE_HOLDS = frozenset({'ai-paused', 'ai-needs-detail', 'owner-task'})
+HOLDS = ABSOLUTE_HOLDS | {PLANNING}
 ACTIVE = frozenset({'ai-in-progress', 'ai-pr-opened', 'ai-fix-needed', 'ai-awaiting-merge'})
 TERMINAL = frozenset({'ai-merged', 'ai-epic', 'ai-blocked'})
 SPECIAL = frozenset({'ai-release', 'ai-content-only', 'ai-ops-only'})
