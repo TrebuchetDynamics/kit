@@ -66,7 +66,7 @@ def check_catalog(test, root):
     sources = {f'design-md/{slug}/DESIGN.md' for slug in slugs}
     test.assertEqual(set(pin['files']), sources | {'LICENSE'})
     test.assertEqual({p.relative_to(library).as_posix() for p in library.rglob('*') if p.is_file()},
-                     {'LICENSE', 'UPSTREAM.json', 'index.json',
+                     {'LICENSE', 'UPSTREAM.json', 'index.json', 'GUIDE.md', 'scripts/search.py',
                       *(f'references/{slug}/DESIGN.md' for slug in slugs)})
 
     names = {}
