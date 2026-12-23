@@ -7,7 +7,7 @@
   "transform": "LICENSE and the listed DESIGN.md files are unchanged Git blobs. The files map uses upstream source paths. Kit curates index.json locally. Files declaring the getdesign.md License prohibit redistribution in a collection and are excluded.",
   "index": {
     "path": "index.json",
-    "sha256": "ec26c31cc68c2fc04b300c50ba670ad7263ba3129a14ff316347b804e22ef725"
+    "sha256": "43daec66e154db94e6da552cfaa2f3b1bf990c0fb6a1ced2926ee79c79227667"
   },
   "files": {
     "LICENSE": {

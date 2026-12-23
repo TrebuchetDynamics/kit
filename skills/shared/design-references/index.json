@@ -115,7 +115,7 @@
         "components/inputs": "L246",
         "components/navigation": "L184",
         "appearance/light": "L4",
-        "use_cases/pricing": "L174",
+        "use_cases/pricing": "L477",
         "use_cases/product-showcase": "L4"
       }
     },
@@ -219,7 +219,7 @@
         "appearance/dark": "L4",
         "appearance/light": "L4",
         "use_cases/marketing": "L4",
-        "use_cases/trading": "L345"
+        "use_cases/trading": "L576"
       }
     },
     {
@@ -287,7 +287,7 @@
         "components/navigation": "L156",
         "components/tabs": "L200",
         "appearance/dark": "L4",
-        "use_cases/product-showcase": "L161"
+        "use_cases/product-showcase": "L407"
       }
     },
     {
@@ -320,7 +320,7 @@
         "components/inputs": "L173",
         "components/navigation": "L132",
         "appearance/dark": "L4",
-        "use_cases/product-showcase": "L141"
+        "use_cases/product-showcase": "L364"
       }
     },
     {
@@ -493,7 +493,7 @@
         "components/tables": "L182",
         "appearance/dark": "L4",
         "appearance/light": "L4",
-        "use_cases/product-showcase": "L171"
+        "use_cases/product-showcase": "L374"
       }
     },
     {
@@ -1025,7 +1025,7 @@
         "color/purple": "L5",
         "components/badges": "L88",
         "components/buttons": "L57",
-        "components/hero": "L44",
+        "components/hero": "L125",
         "appearance/light": "L5"
       }
     },
