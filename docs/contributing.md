@@ -84,6 +84,36 @@ A documentation edit is not new authority. Read the skill, its adapter, its refe
 and the tests that read them before editing, and report lines removed with the checks
 you ran.
 
+## Review a design reference update
+
+From a Kit checkout, validate the shipped pin, hashes, catalog and evidence offline:
+
+```sh
+python3 -B scripts/design_reference_refresh.py --check
+```
+
+To compare a deliberate VoltAgent pin, use a clean local checkout of
+[awesome-design-md](https://github.com/VoltAgent/awesome-design-md) at the chosen
+commit. Set `REVISION` to its full 40-character SHA, not a branch or tag. Choose a
+new directory under an existing parent outside the source and Kit’s live library.
+
+```sh
+python3 -B scripts/design_reference_refresh.py --source ../awesome-design-md \
+  --revision "$REVISION" --output ../design-review
+```
+
+The helper never fetches or promotes. It stages the root MIT `LICENSE` and eligible
+Git blobs under `references/`. A non-MIT `license:` declaration excludes the whole
+document. Compare `review.json` (also printed) with the current
+[pin](../skills/shared/design-references/UPSTREAM.json). Review the notice, exclusions,
+added, removed and changed slugs, and hashes. A shipped slug that becomes excluded
+also appears in `removed`. Re-curate new and changed entries against the staged
+lines and remove obsolete entries; `stale_evidence` lists changed and removed slugs.
+
+Only promote through a normal PR after review. Update the approved files, `index.json`,
+`UPSTREAM.json` and independent pins in `tests/test_design_catalog.py` together.
+Keep `review.json` out of the library. Run `--check` and the affected tests again.
+
 ## Portable hosts
 
 Claude Code, Codex and Pi load [portable adapters](../adapters/skills/COMMON.md).
