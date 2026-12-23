@@ -121,6 +121,17 @@ class DesignSearchTests(unittest.TestCase):
         self.assertIn('index.json', result.stderr)
         self.assertNotIn('Traceback', result.stderr)
 
+    def test_truncated_reference_cannot_back_a_match(self):
+        path = self.library / 'references/clickhouse/DESIGN.md'
+        self.addCleanup(path.write_bytes, path.read_bytes())
+        path.write_text('Only the first line remains.\n')
+        result = self.invoke('--query', 'premium developer analytics')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, '')
+        self.assertIn('references/clickhouse/DESIGN.md', result.stderr)
+        self.assertIn('L387', result.stderr)
+        self.assertNotIn('Traceback', result.stderr)
+
     def test_missing_result_file_is_not_returned(self):
         path = self.library / 'references/linear.app/DESIGN.md'
         self.addCleanup(path.write_bytes, path.read_bytes())

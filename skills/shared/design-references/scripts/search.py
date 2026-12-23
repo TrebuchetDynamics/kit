@@ -98,6 +98,25 @@ def search(entries, words, exact, filters):
     return matches[:3]
 
 
+def check_reference(match):
+    path = LIBRARY / match['path']
+    if not path.is_file() or path.resolve() != path:
+        raise ValueError('missing or unsafe reference')
+    # Only the returned facet citations point into DESIGN.md. Check both
+    # endpoints of ranges and stop as soon as the last one is accounted for.
+    required = {line for citation in match['evidence'].values() if citation.startswith('L')
+                for line in citation.split('-')}
+    if not required:
+        return
+    with path.open(encoding='utf-8') as source:
+        for number, text in enumerate(source, 1):
+            if text.strip():
+                required.discard(f'L{number}')
+            if not required:
+                return
+    raise ValueError(f'missing or blank evidence at {min(required)}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -124,9 +143,10 @@ def main():
         filters.add(f'{key}/{value}')
     matches = search(index['entries'], words, args.name is not None, filters)
     for match in matches:
-        path = LIBRARY / match['path']
-        if not path.is_file() or path.resolve() != path:
-            parser.error(f"missing or unsafe reference: {match['path']}")
+        try:
+            check_reference(match)
+        except (OSError, ValueError) as exc:
+            parser.error(f"{match['path']}: {exc}")
     print(json.dumps({'matches': matches}))
 
 
