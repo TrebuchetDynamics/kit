@@ -93,6 +93,8 @@ class RefreshTests(unittest.TestCase):
         self.document('fresh.io', b'---\nlicense: "MIT"\n---\nnew\n')
         self.document('stripe', b'---\nlicense: MIT\n  License: getdesign.md License\n---\nprivate text')
         self.document('other', b'\xef\xbb\xbfLICENSE : proprietary\r\nprivate text')
+        self.document('flow', b'---\n{name: Demo, license: proprietary}\n---\nprivate text')
+        self.document('listed', b'- license: getdesign.md License\nprivate text')
         (self.source / '.gitignore').write_text('design-md/ignored/\n')
         self.document('ignored', b'not in the commit')
         revision = self.commit()
@@ -106,7 +108,7 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(report['notice'], 'changed')
         self.assertEqual(report['added'], ['fresh.io'])
         self.assertEqual(report['changed'], ['apple'])
-        self.assertEqual(report['excluded'], ['other', 'stripe'])
+        self.assertEqual(report['excluded'], ['flow', 'listed', 'other', 'stripe'])
         current = {p.name for p in (self.library / 'references').iterdir()}
         self.assertEqual(report['removed'], sorted(current - {'notion', 'apple'}))
         self.assertEqual(report['stale_evidence'], sorted(current - {'notion'}))
@@ -127,6 +129,17 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(snapshot(self.library), before)
         self.assertEqual(self.git('status', '--porcelain'), '')
 
+    def test_directory_names_are_also_valid_slugs(self):
+        self.checkout()
+        documents = {'design-md': b'---\n{license: MIT}\n---\noriginal', 'references': b'distinct'}
+        for slug, data in documents.items():
+            self.document(slug, data)
+        report = json.loads(self.stage(self.commit()))
+        for slug, data in documents.items():
+            path = f'references/{slug}/DESIGN.md'
+            self.assertEqual(report['files'][f'design-md/{slug}/DESIGN.md']['path'], path)
+            self.assertEqual((self.output / path).read_bytes(), data)
+
     def test_requires_clean_matching_full_commit_and_mit_notice(self):
         self.checkout()
         revision = self.commit()
@@ -143,6 +156,8 @@ class RefreshTests(unittest.TestCase):
         self.assertFalse(self.output.exists())
         revision = self.commit()
         self.stage(revision, error='MIT')
+        (self.source / 'LICENSE').write_text('MIT License\n')
+        self.stage(self.commit(), error='MIT')
         (self.source / 'LICENSE').unlink()
         self.stage(self.commit(), error='LICENSE')
         self.assertFalse(self.output.exists())

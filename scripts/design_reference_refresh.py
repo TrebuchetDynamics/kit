@@ -13,6 +13,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 LIBRARY = ROOT / 'skills/shared/design-references'
 DOCUMENT = re.compile(r'design-md/([a-z0-9]+(?:[.-][a-z0-9]+)*)/DESIGN\.md')
+LICENSE_KEY = re.compile(r'''(?i)(^|^\s*[-*+>]\s|[{,])\s*["']?license["']?\s*:\s*''')
 
 
 def checked_pin():
@@ -24,9 +25,13 @@ def checked_pin():
 
 def excluded(data):
     for line in data.decode('utf-8-sig').splitlines():
-        match = re.match(r'''(?i)\s*["']?license["']?\s*:\s*(.*)''', line)
-        if match and match[1].strip() not in ('MIT', '"MIT"', "'MIT'"):
-            return True
+        # Declarations can also occur in lists and inline front-matter mappings.
+        for match in LICENSE_KEY.finditer(line):
+            value = line[match.end():]
+            if match[1] in ('{', ','):
+                value = re.split('[,}]', value, maxsplit=1)[0]
+            if value.strip() not in ('MIT', '"MIT"', "'MIT'"):
+                return True
     return False
 
 
@@ -66,8 +71,10 @@ def read_checkout(source, revision):
                 exclusions.append(match[1])
             else:
                 blobs[path] = data
-    if not re.match(rb'\s*MIT License\b', blobs.get('LICENSE', b'')):
-        raise ValueError('source must include the root MIT LICENSE notice')
+    notice = b' '.join(blobs.get('LICENSE', b'').split())
+    if (not notice.startswith(b'MIT License ') or b'Copyright' not in notice
+            or b'Permission is hereby granted, free of charge' not in notice):
+        raise ValueError('source must include the root MIT LICENSE with copyright and permission notice')
     if len(blobs) == 1 and not exclusions:
         raise ValueError('source has no design-md/<slug>/DESIGN.md documents')
     return blobs, sorted(exclusions)
@@ -86,7 +93,7 @@ def stage(pin, source, revision, output):
         raise ValueError('output must be a new directory outside the live library and source')
 
     blobs, exclusions = read_checkout(source, revision)
-    files = {path: {'path': path.replace('design-md/', 'references/'),
+    files = {path: {'path': path.replace('design-md/', 'references/', 1),
                     'sha256': sha256(data).hexdigest()} for path, data in blobs.items()}
     old = document_hashes(pin['files'])
     new = document_hashes(files)
