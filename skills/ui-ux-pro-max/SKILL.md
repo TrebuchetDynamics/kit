@@ -20,7 +20,12 @@ and `references/` paths resolve inside `upstream/`.
    `DESIGN.md` or `design-system/*/MASTER.md` first. Project choices take precedence
    over database recommendations. If a search result conflicts with an approved
    token, keep the token and explain which part of the result still applies.
-2. **Search.** For advice only, omit `--preview` as well as `--persist`.
+2. **Search.** For explicit inspiration or reference discovery, use the
+   [design reference guide](../shared/design-references/GUIDE.md#synthesis)
+   alongside the independent database below. Report reference citations separately
+   from database rows. A reference match does not authorize persistence.
+
+   For database advice only, omit `--preview` as well as `--persist`.
    Both write files. Run the [search tool](upstream/scripts/search.py) by its absolute
    path with `python3 -B` from the project root; it needs Python 3 and no packages
    or network. Follow the protocol's query contract: the smallest mode that fits,

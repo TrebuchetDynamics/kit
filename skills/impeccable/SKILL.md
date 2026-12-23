@@ -62,6 +62,28 @@ authorizes. Use the design skill the user names instead when there is one; do no
 load two design skills for the same task. Requests without `apply` use the
 findings mode above; `apply` follows its playbook and the Kit rules below.
 
+## Reference inspiration and DESIGN.md
+
+For explicit inspiration, discovery or a `DESIGN.md` request, follow
+[selection and synthesis](../shared/design-references/GUIDE.md#synthesis).
+Give one project-specific direction covering type, color, density, hierarchy,
+responsive components, accessibility and anti-patterns. Use it in the normal
+findings handoff, inline for restricted work, or in the authorized `apply`
+scope. For Linear-inspired settings with locked colors and type, change only
+compatible layout details.
+
+On this route, these rules override upstream redesign, init and
+[document](reference/document.md) writes:
+
+- Save only with `apply` and an explicit request to create or update `DESIGN.md`.
+  A UI edit alone does not qualify. Read the file if present and show the proposed
+  delta first. Get explicit replacement approval for each conflict before writing.
+  Preserve unrelated sections and locked tokens.
+- `PRODUCT.md` and `.impeccable/design.json` each need separate explicit permission.
+  A targeted patch does not regenerate companions. Check all permissions before
+  the first write. If a required companion lacks permission, return the proposed
+  draft inline without saving any files. Report what needs approval.
+
 ## Common Rationalizations
 
 | Rationalization | Reality |

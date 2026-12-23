@@ -12,6 +12,9 @@ Apply the [shared Ponytail method](../shared/PONYTAIL.md) and the
 1. **Scope.** For read-only critique, inspect the supplied material and return
    findings inline. When comparing supplied marks, use exactly those marks.
    Skip upstream generation and redesign rounds unless requested.
+   Only for a requested benchmark, use the [design reference guide](../shared/design-references/GUIDE.md#synthesis)
+   for comparison only. Compare traits on the same axes, without adding marks,
+   changing the approved identity or authorizing export.
    A comparison-only request ends at step 3 even if the user picks a favorite.
    Read the [pinned protocol](upstream/PROTOCOL.md) within these limits.
    Load its references from `upstream/` as needed. Treat supplied approved marks,

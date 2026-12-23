@@ -580,6 +580,25 @@ workflow checks its own prerequisites and reports missing ones without installin
 anything. The linked wrappers identify the commands, repair paths, source pins and
 license notices.
 
+### Design inspiration
+
+Ask for traits, not a copy of a brand. The selected skill checks the local brief,
+assets and tokens before it searches the [offline references](../skills/shared/design-references/GUIDE.md#synthesis).
+It cites the product slug and section or reports missing evidence. No other skill starts.
+
+| Request | Result |
+| --- | --- |
+| `/impeccable read-only: Stripe typography + Linear density + Vercel restraint for settings` | One inline direction with sources, tradeoffs and exclusions. No writes. |
+| `/impeccable apply Linear-inspired settings density; keep our colors and type` | Only compatible layout changes. Without `apply`, the [UI findings](#ui-findings) rules apply. |
+| `/ui-ux-pro-max discover design references for a developer dashboard` | Reference matches by brief, separate from the UI/UX database results. |
+| `/brand-identity compare our palette against Stripe; comparison only` | A requested benchmark, not a redesign or export. |
+
+Use `/impeccable apply update DESIGN.md with the approved settings layout` to
+request a file change. You see the proposed delta first. Conflicts need explicit
+replacement approval. Locked tokens and unrelated sections stay intact.
+`PRODUCT.md` and `.impeccable/design.json` each need separate permission. If a
+required write is not authorized, you get the draft inline with no files saved.
+
 ## Motion workflows
 
 | Command | Example | Result |
