@@ -54,6 +54,10 @@ class WorkflowContractTests(unittest.TestCase):
             for target in re.findall(r'\[[^\]]*\]\(([^)]+)\)', source.read_text()):
                 if '://' in target or target.startswith('#'):
                     continue
+                # The pinned Ollama analysis quotes a mail link, not a bundled file.
+                if (source == ROOT / 'skills/shared/design-references/references/ollama/DESIGN.md'
+                        and target == 'mailto:'):
+                    continue
                 # Ponytail's UPSTREAM.json pins this report as attribution;
                 # docs/dependencies.md#bundled-ponytail excludes benchmark execution.
                 # Only its original harness link is upstream-only, not active content.

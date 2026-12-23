@@ -55,7 +55,9 @@ class PortablePackageTests(unittest.TestCase):
         import shutil
         import subprocess
         import sys
+        import tarfile
         import tempfile
+        from test_design_catalog import NOTICE, check_catalog
 
         with tempfile.TemporaryDirectory(prefix='portable inference ') as temporary:
             base = Path(temporary)
@@ -76,6 +78,13 @@ class PortablePackageTests(unittest.TestCase):
             packed = subprocess.run(['npm', 'pack', '--ignore-scripts', '--offline', '--json'],
                                     cwd=source, check=True, capture_output=True, text=True)
             archive = source / json.loads(packed.stdout)[0]['filename']
+            # Check member multiplicity before extraction can overwrite duplicates.
+            prefix = f'package/{NOTICE.parent.as_posix()}/'
+            with tarfile.open(archive) as bundle:
+                self.assertCountEqual(
+                    (m.name for m in bundle if m.name.startswith(prefix) and not m.isdir()),
+                    (f'package/{p.relative_to(ROOT).as_posix()}'
+                     for p in (ROOT / NOTICE.parent).rglob('*') if p.is_file()))
             subprocess.run(['tar', '-xzf', str(archive), '-C', str(base)], check=True)
             installed = base / 'package'
             self.assertFalse((installed / 'src').exists())
@@ -145,6 +154,7 @@ class PortablePackageTests(unittest.TestCase):
             self.assertIn('](skills/100x/SKILL.md)', (installed / 'README.md').read_text())
             self.assertRegex((installed / 'skills/ask-kit/SKILL.md').read_text(), r'\| `/100x` \|')
 
+            check_catalog(self, installed)
             self.check_visual_reference_packs(installed)
             self.check_open_3d(installed)
             self.check_forever_discovery(installed, foreign)
