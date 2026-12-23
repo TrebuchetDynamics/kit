@@ -52,7 +52,7 @@ class WorkflowContractTests(unittest.TestCase):
             if 'accepted-plan-support' in source.parts:
                 continue
             for target in re.findall(r'\[[^\]]*\]\(([^)]+)\)', source.read_text()):
-                if '://' in target or target.startswith('#'):
+                if '://' in target or target.startswith(('#', 'mailto:')):
                     continue
                 # Ponytail's UPSTREAM.json pins this report as attribution;
                 # docs/dependencies.md#bundled-ponytail excludes benchmark execution.

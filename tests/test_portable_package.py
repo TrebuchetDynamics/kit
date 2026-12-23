@@ -145,6 +145,8 @@ class PortablePackageTests(unittest.TestCase):
             self.assertIn('](skills/100x/SKILL.md)', (installed / 'README.md').read_text())
             self.assertRegex((installed / 'skills/ask-kit/SKILL.md').read_text(), r'\| `/100x` \|')
 
+            from test_design_catalog import check_catalog
+            check_catalog(self, installed)
             self.check_visual_reference_packs(installed)
             self.check_open_3d(installed)
             self.check_forever_discovery(installed, foreign)
