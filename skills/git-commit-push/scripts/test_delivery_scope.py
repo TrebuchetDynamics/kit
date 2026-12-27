@@ -95,41 +95,41 @@ class DeliveryScopePolicyTests(unittest.TestCase):
         self.assertIn('committed is not deployed', self.reference)
         self.assertIn('held/asked, not no-op', self.main)
 
-    def test_push_saves_ordinary_invoking_checkout_work_without_completion_marker(self):
+    def test_push_covers_all_branches_and_worktrees_and_here_stays_local(self):
         push = normalized(ROOT / 'skills/push/SKILL.md')
         docs = normalized(ROOT / 'docs/workflows.md')
         for text in (push, docs):
-            self.assertIn('invoking checkout only', text)
-            self.assertNotIn('verified idle worktrees', text)
             self.assertIn('no separate completion note or marker', text)
-            self.assertIn('staged, unstaged, deleted', text)
-            self.assertIn('ordinary non-ignored untracked', text)
-        self.assertNotIn('the completed changes in idle dirty worktrees', push)
+            self.assertIn('staged, unstaged, deleted and ordinary non-ignored untracked', text)
+        self.assertIn('every local branch and worktree of this repository', push)
+        self.assertIn('scripts/push_inventory.py --base', push)
+        self.assertIn('the invoking checkout only: skip step 3, and never read or change another worktree', push)
+        self.assertIn('other worktrees were not inspected', push)
         self.assertIn('head, index bytes and file contents', push)
         self.assertIn('save pending', push)
-        for exclusion in ('private runtime state', 'ignored untracked output',
-                          'active or uncertain ownership', 'pause or recovery hold'):
+        for exclusion in ('private runtime state', 'ignored untracked output', 'nested worktrees',
+                          'active or uncertain ownership', 'pause or recovery hold', 'without exposing contents'):
             self.assertIn(exclusion, push)
-        self.assertIn('without exposing contents', push)
-        self.assertIn('remote `main`', push)
         self.assertIn('otherwise push the candidate branch', push)
         self.assertIn('exact publication blocker', push)
+        self.assertIn('../../../skills/push/skill.md', normalized(ROOT / 'adapters/skills/push/SKILL.md'))
 
-    def test_push_local_scope_does_not_invoke_the_explicit_all_sweep(self):
+    def test_push_leaves_unsafe_work_and_deletes_only_its_own_branch(self):
         push = normalized(ROOT / 'skills/push/SKILL.md')
+        self.assertIn('`stale`, `busy`, `orbi`, `locked`, `detached`, `missing`: leave them', push)
+        self.assertIn('ask once, at the end', push)
+        self.assertIn('delete only the temporary branches that this run created', push)
+        self.assertIn('never force-push', push)
+        self.assertIn('never take over an orbi pr', push)
+        # An approval of one checkpoint must not turn into a repository-wide merge.
+        lgtm = normalized(ROOT / 'skills/lgtm/SKILL.md')
+        self.assertIn('`/push` only when the checkpoint offered all branches and worktrees', lgtm)
         sweep = normalized(SKILL / 'references/worktree-sweep.md')
         self.assertIn('explicit `/git-commit-push all`', sweep)
-        self.assertIn('does not call this helper or integrate sibling tips', sweep)
         self.assertIn('dirty work stays with its owner', sweep)
-        self.assertNotIn('references/worktree-sweep.md', push)
-        self.assertIn('git rev-parse --show-toplevel', push)
-        self.assertIn('exclude nested registered roots and their descendants', push)
-        self.assertIn('other worktrees were not inspected', push)
         self.assertIn('the checked-out branch, then its upstream', self.main)
         self.assertIn('completed eligible scope', self.main)
         self.assertIn('a dirty worktree is reported for its owner', self.main)
-        adapter = normalized(ROOT / 'adapters/skills/push/SKILL.md')
-        self.assertIn('../../../skills/push/skill.md', adapter)
 
     def test_push_rechecks_for_released_work_after_pr_wait(self):
         push = normalized(ROOT / 'skills/push/SKILL.md')
@@ -144,7 +144,7 @@ class DeliveryScopePolicyTests(unittest.TestCase):
         for folder in ('skills', 'adapters/skills'):
             for skill, expected in (
                     ('git-commit-push', 'Commit current branch, sync and push its upstream.'),
-                    ('push', 'Commit all changes here, pull, merge and push to main.')):
+                    ('push', 'Commit, push and merge all branches and worktrees to main.')):
                 text = (ROOT / folder / skill / 'SKILL.md').read_text()
                 description = re.search(r'^description: "([^"]+)"$', text, re.M).group(1)
                 self.assertEqual(description, expected)

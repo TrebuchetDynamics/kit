@@ -9,14 +9,15 @@ or branch naming. A clean tree is a mechanical condition, not delivery eligibili
 Orbi-owned PRs/checkouts, live or unknown owners, failed/blocked/paused and
 closed-unmerged work stay with their coordinator. Report their URL, reason and next
 action; a passing check does not release ownership. Use [/push](../../push/SKILL.md)
-for remote issue/PR discovery and already-landed upstream changes.
+to commit, merge and push every branch and worktree.
 
 ## Explicit sweep only
 
-Use this procedure for explicit `/git-commit-push all`. Default `/push` saves only
-its invoking checkout and does not call this helper or integrate sibling tips.
-Its [local scope](../../push/SKILL.md#fast-path) propagates through supporting
-references; reading shared delivery rules does not authorize a sweep.
+Use this procedure for explicit `/git-commit-push all`. It merges finished
+clean worktrees and never commits for their owners. `/push` has its own inventory and also
+covers uncommitted work and branches without a worktree. `/push here`
+[does neither](../../push/SKILL.md#scope-and-limits); reading shared delivery rules does not
+authorize a sweep.
 
 ## States
 

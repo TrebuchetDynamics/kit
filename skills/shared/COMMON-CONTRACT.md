@@ -61,7 +61,7 @@ supporting skills and delegates.
 | Read-only / audit / questions / dry-run | Read local refs and permitted remote metadata. Never fetch (it writes `.git`), pull, create worktrees or change Git. Report the revision and freshness gaps. |
 | Writable planning | Save planning artifacts and publish issues. Never commit the checkout. Only standalone Plan With Me / Plan For Me may fast-forward, under [planner freshness](PLANNER-FRESHNESS.md#standalone-planner-freshness). |
 | Authorized implementation | Verify the baseline, repository and ownership before edits. If the checkout is stale or shared, isolate from a verified base. If the base cannot be verified, hold dependent edits and name the missing evidence. Do not refresh another writer's checkout. |
-| Delivery/sync | Follow [/push](../push/SKILL.md) for this checkout to `main` or [/git-commit-push](../git-commit-push/SKILL.md) for its scope. Only authorized sync may fetch. |
+| Delivery/sync | Follow [/push](../push/SKILL.md) to deliver every idle branch and worktree to `main` (`/push here`: this checkout only) or [/git-commit-push](../git-commit-push/SKILL.md) for its scope. Only authorized sync may fetch. |
 | Non-repository | Not applicable. Do not require Git or GitHub. |
 
 **Verify identity, not names.** Resolve the repository, base, upstream and push

@@ -8,12 +8,10 @@ merge gates. Merged PRs and GitHub history retain delivery evidence.
 ## Freshness and delivery ownership
 
 The [shared mode contract](../skills/shared/COMMON-CONTRACT.md#source-freshness-and-delivery-ownership)
-applies to every skill. `/push` saves eligible changes in the invoking checkout
-only, pulls verified `main` and delivers to `main`. Other local worktrees are not
-inspected, saved or integrated; minimal Git metadata supports boundaries and safe
-landing. Explicit `/git-commit-push all` retains its sweep. `/push` still inventories
-paginated issue/PR evidence, synchronizes already-merged upstream Orbi changes, and
-reports unfinished remote work by URL, owner, reason and next action. A clean local
+applies to every skill. `/push` commits idle worktrees, merges every
+unlanded local branch and pushes `main`. It lists live, stale, Orbi-owned and conflicting
+work with reasons instead of merging it. `/push here` covers the invoking checkout only.
+Explicit `/git-commit-push all` merges finished clean worktrees without committing for their owners. A clean local
 checkout does not prove remote `main` is current. Names and bot authors are hints, not ownership proof;
 default-branch ancestry proves inclusion.
 An open Orbi-owned PR stays with its coordinator even if checks pass. No worker-head

@@ -205,7 +205,7 @@ class SkillStandardTests(unittest.TestCase):
         for category in ('merged upstream', 'open/owned', 'failed/blocked',
                          'closed-unmerged', 'already included/equivalent', 'unavailable/unknown'):
             self.assertIn(category, push)
-        self.assertIn('pagination', push)
+        self.assertIn('unavailable/unknown | Evidence is missing', push)
 
     def test_sync_recipes_preserve_restrictions_and_live_checkout_isolation(self):
         delivery = (ROOT / 'skills/git-commit-push/SKILL.md').read_text()

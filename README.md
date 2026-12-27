@@ -168,7 +168,7 @@ Other planning paths and explicit no-pull or no-sync requests skip Git synchroni
 - [`/goal`](skills/goal/SKILL.md) Track one objective and verify each completion criterion.
 - [`/lgtm`](skills/lgtm/SKILL.md) Say yes to the latest recommendation and continue.
 - [`/git-commit-push`](skills/git-commit-push/SKILL.md) Commit, sync and push the current branch to its verified upstream. `pull`, `sync` or `merge` only integrate. Explicit `all` includes finished worktrees.
-- [`/push`](skills/push/SKILL.md) Commit eligible changes in this checkout only, pull verified `main` and deliver to `main`.
+- [`/push`](skills/push/SKILL.md) Commit, merge and push all branches and worktrees to `main`; `/push here` does this checkout only.
 - [`/apk-get`](skills/apk-get/SKILL.md) Find the app, build an ARM64 release APK and upload it with `s3upload`.
 - [`/playstore-listing`](skills/playstore-listing/SKILL.md) Draft Google Play copy and images in every listing language. Publish listings only on explicit request.
 - [`/autonomous-codebase-improver`](skills/autonomous-codebase-improver/SKILL.md) Improve the repository in small, independently reviewed changes.

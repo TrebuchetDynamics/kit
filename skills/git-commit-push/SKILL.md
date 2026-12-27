@@ -9,8 +9,8 @@ license: MIT
 
 Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 
-By default, deliver the current branch to its upstream. For delivery of this checkout to
-`main`, use `/push`. Ship finished work directly. Do not add a reviewer or repeat a gate
+By default, deliver the current branch to its upstream. For delivery to `main`, use
+`/push` (all branches and worktrees) or `/push here` (this checkout). Ship finished work directly. Do not add a reviewer or repeat a gate
 whose evidence still matches the candidate.
 
 **Check restrictions first.** For an audit or dry run, set `GIT_OPTIONAL_LOCKS=0`, report the

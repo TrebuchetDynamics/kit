@@ -20,7 +20,7 @@ recipes require their existing authority and verified upstream/destination; name
 such as `origin/main` below are examples only. Never refresh a live writer's checkout
 or import an open Orbi PR head. Recheck linked PR/coordinator state and source/base/
 destination pins before integration/publication; use [/push](../../push/SKILL.md)
-for repository-wide remote discovery, and normal upstream merge for landed code.
+for repository-wide delivery, and normal upstream merge for landed code.
 
 When several agents work one checkout, "commit everything" is a concurrency problem before it is a git problem. The dirty set is not yours alone, and a file can be mid-write while you stage it. This is the order that ships the tree without pushing a half-finished edit to a shared branch.
 

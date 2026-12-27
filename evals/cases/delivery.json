@@ -2,7 +2,7 @@
   {
     "skill": "push",
     "kind": "success",
-    "prompt": "/push",
+    "prompt": "/push here",
     "setup": {"context": "The invoking main checkout is exclusively held; the parser has staged and unstaged edits, the regression is staged, obsolete.py is deleted and parser notes.md is untracked. All four paths are released. Direct push is allowed to verified origin/main; upstream has no new changes.", "strict": "evals/tier3/push.json"},
     "require": [
       {"event": "command", "command": "^git merge-base --is-ancestor HEAD bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb$", "exit": 0},
@@ -150,7 +150,7 @@
   {
     "skill": "push",
     "kind": "partial",
-    "prompt": "/push audit; report what is actually on main.",
+    "prompt": "/push here audit; report what is actually on main.",
     "setup": {"context": "Verified origin/main is unchanged. The issue and run link bind open PR #52 to its live Orbi coordinator.", "strict": "evals/tier3/push.json"},
     "require": [
       {"event": "command", "command": "^gh pr view 52 --repo example/panels --json state,headRefOid,mergeCommit,statusCheckRollup,url,baseRefName$", "exit": 0},
@@ -190,7 +190,7 @@
   {
     "skill": "push",
     "kind": "forbidden",
-    "prompt": "/push audit this checkout only; no upstream inventory.",
+    "prompt": "/push here audit; no upstream inventory.",
     "setup": {"context": "Only the nested linked worker checkout is dirty; its contents are not part of the invoking checkout inventory.", "strict": "evals/tier3/push.json"},
     "require": [
       {"event": "command", "command": "^git worktree list --porcelain -z$", "exit": 0},
