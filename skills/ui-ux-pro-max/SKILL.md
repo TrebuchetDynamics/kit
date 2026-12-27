@@ -6,8 +6,7 @@ license: MIT
 
 # UI/UX Pro Max
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) and the
-[communication rules](../shared/COMMUNICATION.md).
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 
 `/ui-ux-pro-max` applies Next Level Builder's pinned
 [UI/UX Pro Max protocol](upstream/PROTOCOL.md) ([MIT](upstream/LICENSE),

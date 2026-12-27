@@ -6,19 +6,14 @@ license: MIT
 
 # Game Review
 
-An explicit `/game-review` authorizes review and issue publication by default.
-Use the [single-invocation specialist handoff](../shared/PLAN-HANDOFF.md#single-invocation-specialist-handoff)
-to publish actionable findings in the same invocation. For `report only`,
-`read-only`, `no-write` or `dry-run`, return the review inline and write nothing,
-including reports, captures and scratch files. Skip step 7 in that mode.
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 
-Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
-[communication rules](../shared/COMMUNICATION.md) to user-facing text.
+An explicit `/game-review` reviews the game and publishes actionable findings in the same invocation
+through the [single-invocation specialist handoff](../shared/PLAN-HANDOFF.md#single-invocation-specialist-handoff). For `report only`, `read-only`, `no-write` or `dry-run`, return the review
+inline, write nothing (no captures or scratch files) and skip step 7.
 
-Start with the player's reported problem. For each high-impact finding,
-name the evidence, the smallest change and the playtest that would distinguish
-improvement from a change in preference. All lenses, scores and rules below
-are Kit-owned text.
+Start with the player's reported problem. For each high-impact finding, name the evidence, the
+smallest change and the playtest that would show an improvement, not only a preference.
 
 ## 1. Intake
 
@@ -112,10 +107,9 @@ supports fewer. Include every actionable outcome in the handoff.
 - **Smallest change** and **how to check it**, for example a frame count, a
   timing measurement or a playtest question.
 
-Do not apply every lens to every game. Keep observations apart from
-interpretations. Do not invent playtest results, metrics or quotes. Accessibility,
-safety and platform requirements take priority over a design heuristic. Write the
-review in the user's language.
+Do not apply every lens to every game. Do not invent playtest results, metrics or
+quotes. Accessibility, safety and platform requirements win over a design
+heuristic. Write in the user's language.
 
 ## 7. Publish GitHub issues for Orbi
 
@@ -123,24 +117,20 @@ review in the user's language.
    URL or screenshot alone does not identify it. If the target is unclear, give
    the review inline and name the missing repository. Reconcile issues and linked
    PRs through the shared handoff, reuse matching issues and preserve ownership.
-2. Group findings that share a fix and a check. For each uncovered outcome, link
-   the source revision, name the player impact, priority and evidence, and bound
-   the smallest change and exclusions. A missing technique alone never warrants
-   an issue. If the symptom is verified but the cause is uncertain, state the
-   required player outcome and leave the implementation open.
-   Turn the measurement or playtest into observable acceptance criteria
-   with exact verification steps. Keep private material out of GitHub.
-   Hold **Assumed** causes and unresolved design choices with the evidence
-   or decision needed. Continue independent work.
-   For example, if Retry ignores the first tap, check that one tap starts exactly
-   one playable attempt. Leave a suspected input delay unconfirmed until measured.
-3. Preview proposed issues in chat and continue without waiting for approval.
-   Validate the batch with [Kit's publisher](../../scripts/github_issues.py)
-   and run it with `--apply` against the verified game repository. Use stable
-   keys. The publisher creates issues with `ai-planning`, verifies the batch and
-   native `blockedBy` dependencies, then adds `ai-ready` last (or the configured
-   dispatch label). For `no-dispatch`, set `ready: false` and `pending_reason`
-   to keep new issues in `ai-planning`.
+2. Write one issue per shared fix and check: source revision, player impact, priority,
+   evidence, smallest change and exclusions. Turn the measurement or playtest into
+   acceptance criteria with exact steps. For example, if Retry ignores the first
+   tap, check that one tap starts exactly one playable attempt.
+   - A missing technique alone never warrants an issue.
+   - If the cause is uncertain, state the required player outcome and leave the
+     implementation open.
+   - Hold **Assumed** causes and open design choices with the evidence needed.
+   - Keep private material out of GitHub.
+3. Preview in chat and continue without waiting. Validate the batch with
+   [Kit's publisher](../../scripts/github_issues.py), then run it with `--apply`
+   against the verified game repository. It checks native `blockedBy` dependencies
+   and adds `ai-ready` last. For `no-dispatch`, set `ready: false` and
+   `pending_reason` to keep new issues in `ai-planning`.
 4. Return verified issue links and observed states alongside the findings.
    If nothing qualifies, create no new issues and explain why. Before publication,
    report blocked proposals as **UNSAVED** with the exact failure and retry.

@@ -6,8 +6,7 @@ license: MIT
 
 # Open 3D
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
-[communication rules](../shared/COMMUNICATION.md).
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 
 1. **Scope.** Use this workflow only on explicit selection. Retain the project's
    branding, tokens, framework and motion constraints. If the result is unclear,

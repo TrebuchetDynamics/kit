@@ -56,11 +56,27 @@ The body reads as an ordered sequence. Material only some branches need moves in
 `references/` behind a live link, and the pointer names the branch that should load it.
 Inline what every branch needs. A file that mixes both without pointers is sprawl.
 
+**Size budget.** A `SKILL.md` has at most 1,800 words, and most need fewer than 700. The
+four files that every invocation can load (`adapters/skills/COMMON.md`, `COMMON-CONTRACT.md`,
+`PONYTAIL.md` and `COMMUNICATION.md`) have at most 2,400 words together.
+`tests/test_skill_standard.py` checks both. When a skill exceeds the budget, cut what the
+model already knows, then move rare branches to `references/`. Do not raise the number.
+Put the most important rules first, because hosts can truncate a loaded skill when they
+compact context. Keep references one level below `SKILL.md`, and start a long one with a
+list of its sections.
+
+*Source:* Anthropic's [skill authoring best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices)
+and the [Agent Skills specification](https://agentskills.io/specification), read 2026-12-26. Both
+advise under 500 lines or 5,000 tokens; Kit's word budget is stricter.
+
 ## 5. One meaning, one home
 
 State a rule once, in the owner file, and point from elsewhere. Pinned upstream bytes
 stay byte-exact; local policy lives in the adapter. Do not restate a sibling skill's
-mechanic: load it.
+mechanic: load it. Use one line for the shared rules:
+`Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).`
+A test that checks a rule reads the file that owns it, so prose can shrink without
+losing the contract.
 
 ## 6. Positive instruction with a leading word
 
@@ -129,8 +145,9 @@ package as well as the checkout.
 ## 13. Name the excuses and warning signs
 
 High-risk skills carry `## Common Rationalizations` and `## Red Flags` before
-`## Boundaries`. The table names the excuses that skip the process and the reality
-that rejects them. The list names observable signs that the skill is being violated.
+`## Boundaries`. These are the skills in `PILOT` in `tests/test_skill_standard.py`; other
+skills omit both sections. The table names the excuses that skip the process and the reality
+that rejects them. Keep only excuses that the steps do not already answer. The list names observable signs that the skill is being violated.
 Keep `**Done when:**` as the single completion line; do not add a second checklist.
 Link the [Definition of Done](../skills/shared/DEFINITION-OF-DONE.md) where the skill
 closes or reviews work.
@@ -196,6 +213,7 @@ The wrapper preserves this caveat and attribution without implying endorsement.
 - [ ] `## Boundaries` names the real siblings by command.
 - [ ] `**Done when:**` is checkable from the conversation or the repository.
 - [ ] Steps are in order; branch-only reference sits behind a live pointer.
+- [ ] The skill is within the [size budget](#4-steps-first-reference-behind-a-pointer), with its key rules first.
 - [ ] No rule is stated twice in the repository, and no sibling's mechanic is restated.
 - [ ] Handoffs name a command the host exposes.
 - [ ] Claims stop at executed evidence.
@@ -203,7 +221,7 @@ The wrapper preserves this caveat and attribution without implying endorsement.
 - [ ] A dispatching skill says to start the child in a fresh context window.
 - [ ] The router (`ask-kit`) lists the skill, and the skill's Boundaries name
       the sibling a confused caller should use instead.
-- [ ] High-risk skills carry `## Common Rationalizations` and `## Red Flags`,
+- [ ] High-risk (`PILOT`) skills carry `## Common Rationalizations` and `## Red Flags`,
       and link the Definition of Done.
 - [ ] The standing Definition of Done is separate from task acceptance and names
       local commit, integration, push, deployment and live qualification separately.

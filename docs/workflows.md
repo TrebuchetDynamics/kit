@@ -15,7 +15,7 @@ stays with the named person. The skill triages owner tasks
 and issues with no `ai-*` label toward `ai-ready`: it closes finished ones, converts
 agent-doable ones, splits mixed ones and keeps only owner-only actions as owner
 tasks. It reports the count and oldest open `owner-task` separately. It
-[cleans stale labels on closed worker issues and rechecks base-red blocks after a base advance](../skills/unblock/SKILL.md#stale-issue-state).
+[cleans stale labels on closed worker issues and rechecks base-red blocks after a base advance](../skills/unblock/references/stale-state.md#stale-issue-state).
 Base-red recovery requeues the existing delivery with `ai-fix-needed`. Other
 eligible `ai-planning` or `ai-blocked` issues use `ai-ready` only after the plan
 is complete or the blocker is repaired (both when both labels apply). It verifies
@@ -24,11 +24,11 @@ existing PR ownership and human gates remain binding; the skill does not grant
 GitHub access or activate Orbi. `/unblock all` starts with the
 [read-only inventory of repositories in local Orbi deployment configs](../skills/unblock/references/inventory.md).
 
-When requirements change, [hand the retained work back on the same issue](../skills/unblock/SKILL.md#changed-requirements-hand-back-on-the-same-issue).
+When requirements change, [hand the retained work back on the same issue](../skills/unblock/references/handoffs.md#changed-requirements-hand-back-on-the-same-issue).
 Name the commit, the missing behavior, and how to verify it. A handoff is not
 evidence of resumed work. See [ADR 0002](adr/0002-hand-back-incomplete-work-on-the-same-issue.md).
 
-Its [PR phase](../skills/unblock/SKILL.md#blocked-prs-owner-first-repair-records)
+Its [PR phase](../skills/unblock/references/blocked-prs.md#blocked-prs-owner-first-repair-records)
 accounts for every scoped open PR, including those without linked issues. It reuses
 the exact repair's existing issue, owner and branch, with deduplicated evidence
 comments for live workers. [PR delivery](../skills/unblock/references/pr-delivery.md)
@@ -69,7 +69,7 @@ available as `kit:ponytail` and `kit:ponytail-review` (and the other names).
 All workflows inherit the [shared freshness and ownership contract](../skills/shared/COMMON-CONTRACT.md#source-freshness-and-delivery-ownership).
 Read-only/audit/questions/dry-run never fetch or mutate Git. Standalone writable
 Plan With Me / Plan For Me apply the shared
-[planner freshness exception](../skills/shared/COMMON-CONTRACT.md#standalone-planner-freshness).
+[planner freshness exception](../skills/shared/PLANNER-FRESHNESS.md#standalone-planner-freshness).
 Other planning routes read permitted remote source without syncing. Planning never commits.
 Implementation verifies baseline/ownership and isolates stale/shared source;
 delivery/sync follows the invoked command's scope and caller restrictions.

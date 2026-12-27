@@ -356,7 +356,7 @@ Apply this check to each draft, even if it needs no separate builder review.
 
 1. **Baseline.** If the draft adds or widens a guard, gate, ratchet or check, run
    its declared Verification read-only on current `main`. Use the
-   [freshness rules](COMMON-CONTRACT.md#standalone-planner-freshness) to verify
+   [freshness rules](PLANNER-FRESHNESS.md#standalone-planner-freshness) to verify
    the revision; do not substitute a dirty tree or stale ref. Inspect the command
    for side effects and bound its runtime with a timeout. Record the revision,
    command and result in Sources, or the exact reason it could not run. Mark the

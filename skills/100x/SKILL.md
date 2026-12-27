@@ -7,8 +7,7 @@ disable-model-invocation: true
 
 # 100x
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
-[communication rules](../shared/COMMUNICATION.md). Read the owner's
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md). Read the owner's
 `AGENTS.md` and `CLAUDE.md` rules first. Run only on explicit invocation;
 Kit's limits below override the pinned upstream text.
 
@@ -69,20 +68,8 @@ Kit's limits below override the pinned upstream text.
    keep it read-only except for its scoped findings. Keep all work in this session
    and follow the [Definition of Done](../shared/DEFINITION-OF-DONE.md) within scope.
    When the mode calls for `100x finish`, use its output as the receipt; if it
-   refuses, report the missing evidence rather than inventing a report.
-
-## Common Rationalizations
-
-| Excuse | Rule |
-| --- | --- |
-| “The upstream guide can install the missing tool.” | Stop at preflight and give the owner the pinned instructions. |
-| “A self-review counts as a second model.” | Name who actually reviewed, or report the failed attempt. |
-
-## Red Flags
-
-- Project files changed before preflight passed.
-- A timer, watchdog or helper would outlive this session.
-- A finish claim has no saved evidence or successful CLI receipt.
+   refuses, report the missing evidence rather than inventing a report. A self-review is
+   not a second model: name who reviewed.
 
 ## Boundaries
 

@@ -52,7 +52,7 @@ to the relevant conversation, including prior interviews, audits and design revi
 ## Investigate and decide
 
 1. **Choose the source.** Read project instructions and apply
-   [standalone planner freshness](../shared/COMMON-CONTRACT.md#standalone-planner-freshness)
+   [standalone planner freshness](../shared/PLANNER-FRESHNESS.md#standalone-planner-freshness)
    before scoped source/tests. Use the chosen revision and receipt throughout.
    Check the relevant implementation, tests, docs and accepted decisions.
 2. **Reconcile.** Complete [open-issue reconciliation](../shared/PLAN-HANDOFF.md#open-issue-reconciliation)

@@ -6,8 +6,7 @@ license: MIT
 
 # Ask Kit
 
-Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
-[communication rules](../shared/COMMUNICATION.md) to user-facing text.
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 
 ## Choose one command
 

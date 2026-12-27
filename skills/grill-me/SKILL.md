@@ -9,8 +9,7 @@ platforms: [linux, macos, windows]
 
 # Grill Me
 
-Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
-[communication rules](../shared/COMMUNICATION.md) to user-facing text.
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 
 Use this branch for an existing plan in `/plan-with-me` challenge mode
 (`/grill-me` on Pi). For a raw idea, use `/grilling`. For code, use

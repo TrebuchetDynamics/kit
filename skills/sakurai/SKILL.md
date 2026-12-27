@@ -6,17 +6,13 @@ license: MIT
 
 # Sakurai
 
-Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
-[communication rules](../shared/COMMUNICATION.md) to user-facing text.
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 
 This is a pointer-only skill for [kociden/sakurai-skill](https://github.com/kociden/sakurai-skill).
-No written redistribution grant is available, so Kit includes no upstream skill text
-or references. The MIT license above covers only this Kit-owned wrapper.
-See the [source and license note](UPSTREAM.json) for checked evidence and the
-unresolved requested commit. External links below point to upstream commit
-`913dc46`, which Kit checked on the date in the source note. They are links, not a
-vendored snapshot. Reading them requires network access or a user-provided copy
-that the user is authorized to share.
+No written redistribution grant is available, so Kit includes no upstream text. The
+MIT license above covers only this wrapper. Links point to upstream commit `913dc46`
+(see the [source and license note](UPSTREAM.json)). Reading them needs network access or
+a copy that the user is authorized to share.
 
 ## 1. Intake
 

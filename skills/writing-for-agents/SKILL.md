@@ -6,8 +6,7 @@ license: MIT
 
 # Writing For Agents
 
-Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
-[communication rules](../shared/COMMUNICATION.md) to user-facing text.
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 
 Read the pinned [writing reference](upstream/PROTOCOL.md) before writing or editing a
 skill, an `AGENTS.md`/`CLAUDE.md`, or a document an agent reaches through a pointer.
@@ -40,6 +39,10 @@ relying on the claim.
   branches need it.
 - Each step ends on a completion criterion the agent can check. State the positive
   target; keep a prohibition only as a guardrail you cannot phrase positively.
+- The host already knows how to code, use Git and write prose. Keep only what it cannot
+  know: this project's rules, exact commands and real gotchas.
+- Keep a `SKILL.md` short, with the rules that matter most first. A long skill loses its
+  tail when the host compacts context.
 - One meaning, one home. The environment is a source of truth, so do not cache a
   one-command lookup; cache the convention, reason or gotcha it cannot show.
 - Delete instructions that cannot change an action or a claim. Replace vague
@@ -59,9 +62,8 @@ For read-only requests, return advice inline and write nothing, including scratc
 files or issues.
 
 Example: “Plan a Kit skill that another workflow needs; do not edit.” Return the
-proposed design inline: name the proposed skill's explicit host-command handoff,
-or recommend a plain shared reference if only instructions need reuse. Retain the
-Kit metadata rules above if a portable skill is needed. No file writes are needed.
+proposed design inline: the explicit host-command handoff, or a plain shared reference
+if only instructions need reuse.
 
 ## Editing an existing skill
 

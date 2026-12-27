@@ -39,7 +39,7 @@ changes through verified upstream and reports outstanding issue/PR candidates
 without taking coordinator-owned heads or bypassing review.
 Read-only/audit and restricted planning never fetch or sync Git. Standalone writable
 Plan With Me / Plan For Me apply the shared
-[pre-analysis fast-forward exception](../skills/shared/COMMON-CONTRACT.md#standalone-planner-freshness)
+[pre-analysis fast-forward exception](../skills/shared/PLANNER-FRESHNESS.md#standalone-planner-freshness)
 and record the chosen source revision. Other planning routes keep no-sync behavior.
 Authorized edits inspect ownership and isolate stale/shared baselines. Delivery retains caller scope.
 

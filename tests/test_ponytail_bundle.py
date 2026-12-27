@@ -157,6 +157,18 @@ class PonytailBundleTests(unittest.TestCase):
     def test_audit_single_invocation_modes_and_finding_dispositions(self):
         # Source contracts, not simulated model choices or live issue publication.
         text = ' '.join((ROOT / 'skills/ponytail-audit/SKILL.md').read_text().split())
+        # The skill links the handoff, which owns these publication rules.
+        handoff = ' '.join((ROOT / 'skills/shared/PLAN-HANDOFF.md').read_text().split())
+        for contract in (
+                'all supported, buildable, uncovered outcomes',
+                'Group findings that share a fix and acceptance check',
+                'Hold only uncertain findings with the reason and resume condition',
+                'continue independent qualifying work',
+                'covered, completed, owned and unsupported findings create no duplicate issue',
+                'Zero qualifying findings means zero new issues',
+                'preview in chat without waiting', 'report verified issue links and stop'):
+            with self.subTest(handoff=contract):
+                self.assertIn(contract, handoff)
         cases = {
             'bare invocation': (
                 'single-invocation specialist handoff',
@@ -171,15 +183,7 @@ class PonytailBundleTests(unittest.TestCase):
                 'A badge, unread area or preference alone is not actionable',
             ),
             'mixed actionable and held': (
-                'all supported, buildable, uncovered outcomes',
-                'Group findings that share a fix and acceptance check',
-                'Hold only uncertain findings with the reason and resume condition',
-                'continue independent qualifying work',
                 'open and closed issues, linked PRs and actual ownership',
-                'covered, completed, owned and unsupported findings create no duplicate issue',
-            ),
-            'zero qualifying findings': (
-                'Zero qualifying findings means zero new issues',
             ),
             'explicit report-only': (
                 'Explicit report-only, read-only, no-write or dry-run means no writes',
@@ -192,9 +196,7 @@ class PonytailBundleTests(unittest.TestCase):
                 'Default publication does not implement findings locally or activate services',
             ),
             'publication and failure receipt': (
-                'preview in chat without waiting',
                 'native `blockedBy` dependencies and `ai-ready` last',
-                'report verified issue links and stop',
                 'Preserve explicit no-dispatch, pauses and live ownership',
                 'concrete error, missing input and safe resume action',
                 'unknown coverage, not an empty backlog',

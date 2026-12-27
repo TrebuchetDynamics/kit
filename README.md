@@ -148,7 +148,7 @@ Examples below use Pi commands. In Claude Code use `/kit:` and in Codex use `$ki
 Invoke a skill directly or through a workflow. Agents can load [`/ladybird`](skills/ladybird/SKILL.md) automatically when they need a rendered page.
 
 **Git safety** · [Read-only requests](skills/shared/COMMON-CONTRACT.md#source-freshness-and-delivery-ownership) never fetch or sync Git.
-Only standalone writable `/plan-with-me` and `/plan-for-me` can [pull once before analysis](skills/shared/COMMON-CONTRACT.md#standalone-planner-freshness).
+Only standalone writable `/plan-with-me` and `/plan-for-me` can [pull once before analysis](skills/shared/PLANNER-FRESHNESS.md#standalone-planner-freshness).
 This requires a clean checkout under exclusive control, the intended branch, a verified upstream and a fast-forward with no local-only commits.
 Other planning paths and explicit no-pull or no-sync requests skip Git synchronization.
 

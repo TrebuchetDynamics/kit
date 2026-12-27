@@ -1,7 +1,7 @@
 # Repair and merge the existing PR
 
 Apply this procedure to standalone `/unblock` after the
-[ownership and evidence checks](../SKILL.md#blocked-prs-owner-first-repair-records).
+[ownership and evidence checks](blocked-prs.md#blocked-prs-owner-first-repair-records).
 In read-only mode return the proposed route inline. In a supporting pass,
 return to the calling coordinator. A no-merge instruction also excludes
 queueing or enabling automatic merge. A no-push instruction precludes
@@ -46,7 +46,7 @@ ordinary branch or a stalled Orbi delivery you successfully claim.
 
 1. Bind work to the current head and base. Check the latest failing logs,
    reproduction and unresolved review findings against acceptance. Fix a
-   [red base](../SKILL.md#base-red-blocks) first. For a confirmed transient
+   [red base](stale-state.md#base-red-blocks) first. For a confirmed transient
    failure, retry the affected check once if authorized. For an absent check,
    restore its expected trigger. Keep required checks and review rules intact.
 2. For a code or conflict repair, use an [isolated checkout](../../shared/WORKTREE-ISOLATION.md)

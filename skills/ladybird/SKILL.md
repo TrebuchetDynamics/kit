@@ -6,8 +6,7 @@ license: MIT
 
 # Ladybird
 
-Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
-[communication rules](../shared/COMMUNICATION.md) to user-facing text.
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 
 Use headless [Ladybird](https://ladybird.org/) for rendered text, computed
 layout, screenshots or interaction. Pick the smallest mode that answers the

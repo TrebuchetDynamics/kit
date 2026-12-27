@@ -24,7 +24,7 @@ unknown/partial coverage, never an empty queue. Independent verified delivery ca
 continue, but required unavailable gates still hold dependent publication.
 Read-only and restricted planning never fetch or sync Git. Only standalone writable
 Plan With Me / Plan For Me use the shared
-[planner freshness exception](../skills/shared/COMMON-CONTRACT.md#standalone-planner-freshness).
+[planner freshness exception](../skills/shared/PLANNER-FRESHNESS.md#standalone-planner-freshness).
 None of this activates Orbi or qualifies live delivery.
 
 ## Support boundary

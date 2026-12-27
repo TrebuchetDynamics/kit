@@ -13,8 +13,8 @@ and released work by other authors. No separate completion note or marker
 is required. Continue through the merge without asking again.
 Editing this skill does not invoke it.
 
-Apply [Ponytail](../shared/PONYTAIL.md), [communication](../shared/COMMUNICATION.md)
-and the [freshness and ownership contract](../shared/COMMON-CONTRACT.md#source-freshness-and-delivery-ownership).
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
+Follow the [freshness and ownership contract](../shared/COMMON-CONTRACT.md#source-freshness-and-delivery-ownership).
 Use this workflow directly. Load only the linked procedures whose conditions apply.
 
 ## Restrictions

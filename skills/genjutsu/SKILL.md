@@ -6,8 +6,7 @@ license: MIT
 
 # Genjutsu
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
-[communication rules](../shared/COMMUNICATION.md). Load the playbooks only
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md). Load the playbooks only
 when the user selects `/genjutsu`.
 
 1. **Ground.** Identify the triggering action, the state change it communicates

@@ -29,7 +29,7 @@ Supporting protocols are bundled and loaded only when needed.
 All hosts inherit the [shared mode-aware freshness and ownership contract](../skills/shared/COMMON-CONTRACT.md#source-freshness-and-delivery-ownership)
 through canonical Ponytail and the portable common entry point. No automatic
 fetch/sync is added to skill loading. Standalone writable Plan With Me / Plan For Me
-use the shared [pre-analysis freshness check](../skills/shared/COMMON-CONTRACT.md#standalone-planner-freshness).
+use the shared [pre-analysis freshness check](../skills/shared/PLANNER-FRESHNESS.md#standalone-planner-freshness).
 Read-only/audit, restricted and coordinator substeps retain no-sync behavior. `/push` includes already-merged Orbi changes through verified upstream
 and reports open Orbi issues/PRs without taking over their coordinator/review route.
 Caller restrictions and host permissions propagate across every handoff.

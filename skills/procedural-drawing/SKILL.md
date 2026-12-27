@@ -6,8 +6,7 @@ license: MIT
 
 # Procedural Drawing
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
-[communication rules](../shared/COMMUNICATION.md).
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 
 1. **Select.** Only run on explicit selection. Search the [style index](styles.md)
    for the requested look. Open the matching library and scene example only.

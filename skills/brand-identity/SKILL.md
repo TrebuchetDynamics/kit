@@ -6,8 +6,7 @@ license: MIT
 
 # Brand Identity
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) and the
-[communication rules](../shared/COMMUNICATION.md).
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 
 1. **Scope.** For read-only critique, inspect the supplied material and return
    findings inline. When comparing supplied marks, use exactly those marks.

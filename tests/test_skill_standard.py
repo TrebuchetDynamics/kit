@@ -168,9 +168,10 @@ class SkillStandardTests(unittest.TestCase):
             self.assertTrue((ROOT / f'skills/impeccable/references/{name}.md').is_file(), name)
 
     def test_planning_fast_forward_exception_is_narrow_and_source_bound(self):
-        text = ' '.join((ROOT / 'skills/shared/COMMON-CONTRACT.md').read_text().split())
-        section = text.split('### Standalone planner freshness', 1)[1].split(
-            '**Verify identity, not names.**', 1)[0]
+        self.assertIn('](PLANNER-FRESHNESS.md#standalone-planner-freshness)',
+                      (ROOT / 'skills/shared/COMMON-CONTRACT.md').read_text())
+        text = ' '.join((ROOT / 'skills/shared/PLANNER-FRESHNESS.md').read_text().split())
+        section = text.split('## Standalone planner freshness', 1)[1]
         for rule in ('Plan With Me and Plan For Me only', 'before scoped code analysis',
                      'canonical repository', 'intended analysis branch', 'fetch URL',
                      'branch.<branch>.remote', 'branch.<branch>.merge',
@@ -218,6 +219,36 @@ class SkillStandardTests(unittest.TestCase):
         self.assertNotIn('Empty means merge', safety)
         self.assertIn('isolate even when incoming paths are disjoint', pull)
         self.assertIn('isolate even when incoming paths are disjoint', safety)
+
+    def test_skills_and_shared_preamble_stay_within_the_size_budget(self):
+        def words(path):
+            return len((ROOT / path).read_text().split())
+        for path in self.skills('skills') + self.skills('adapters/skills'):
+            with self.subTest(skill=path.relative_to(ROOT)):
+                self.assertLessEqual(words(path), 1800, 'move rare branches to references/')
+        preamble = ('adapters/skills/COMMON.md', *(f'skills/shared/{name}.md' for name in (
+            'COMMON-CONTRACT', 'PONYTAIL', 'COMMUNICATION')))
+        self.assertLessEqual(sum(map(words, preamble)), 2400)
+
+    def test_shortened_skills_keep_authority_limits(self):
+        """Limits that a 2026-12-26 shortening pass dropped while every other test passed."""
+        for path, rules in {
+            'skills/git-commit-push/SKILL.md': (
+                'When sync is authorized (not for a commit-only or local-slice request)',
+                'only when local sync is authorized. It must be on the default branch'),
+            'skills/shared/COMMON-CONTRACT.md': (
+                'these workflows do not provide it', 'Stop and resolve conflicting requirements',
+                'If the base cannot be verified, hold dependent edits',
+                'Do not loop retries or switch credentials'),
+            'skills/autoresearch/SKILL.md': ('In `fix` mode, `--fix` and `--chain fix`',),
+            'skills/unblock/SKILL.md': ('A recommendation alone is no grant',
+                                        'unaccepted proposal (it keeps `ai-planning`)'),
+            'skills/orbi/SKILL.md': ('the engine is unchanged but scheduling stays paused',),
+        }.items():
+            text = ' '.join((ROOT / path).read_text().split())
+            for rule in rules:
+                with self.subTest(path=path, rule=rule):
+                    self.assertIn(rule, text)
 
     def test_descriptions_are_summaries_within_the_index(self):
         for path in self.skills('skills') + self.skills('adapters/skills'):

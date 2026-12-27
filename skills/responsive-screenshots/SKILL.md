@@ -6,26 +6,16 @@ license: MIT
 
 # Responsive Screenshots
 
-Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
-[communication rules](../shared/COMMUNICATION.md) to user-facing text.
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 
-Use the [capture script](scripts/capture.py) for the requested matrix.
-Track each page, viewport and color scheme separately. If one capture fails,
-keep the other results and identify the missing combination before retrying.
-See [sources](SOURCES.md) for provenance.
-
-## Scope first
-
-Name the pages and the widths before capturing. A repository file, a local dev server
-or a staging URL is the normal case. Standard widths are `375x667`, `768x1024` and
-`1440x900`; add `1920x1080` only when desktop density matters. Capture `both` color
-schemes when the surface supports a dark theme, and one scheme otherwise.
-
-Say plainly what a capture cannot show: interaction states, animation, data-driven
-variants, authenticated pages and anything behind a login. For a design judgement use
-`/impeccable`; this workflow only records what rendered.
+Use the [capture script](scripts/capture.py) for the requested matrix. Track each page, viewport
+and color scheme separately: one failed capture does not discard the others. This workflow records what rendered. It
+cannot show interaction states, animation or pages behind a login.
 
 ## Capture
+
+Name the pages and widths first. The default sizes are `375x667`, `768x1024` and `1440x900`. Add
+`1920x1080` only when desktop density matters, and use `--scheme both` when the page has a dark theme.
 
 ```sh
 python3 "<skill-dir>/scripts/capture.py" URL [URL ...] \
@@ -36,68 +26,38 @@ python3 "<skill-dir>/scripts/capture.py" URL [URL ...] \
   --fail-on-overflow
 ```
 
-- The script needs the Playwright Python package and Playwright's Chromium. It installs
-  nothing. When it reports the package or browser missing, use the host's MCP browser
-  tools, `playwright screenshot --viewport-size W,H --full-page`, or the Ladybird that
-  `./install.sh` installs: `ladybird --headless --screenshot-path /abs/out.png
-  --window-width W --window-height H --temporary-profile URL`, where a PNG wider than W
-  means horizontal overflow (see [`/ladybird`](../ladybird/SKILL.md)). Say which path
-  you used.
-- Each capture sets a fixed viewport, `device_scale_factor=1`, the requested color
-  scheme and reduced motion, then waits for network idle, the optional selector and
-  `document.fonts`, plus a short settle floor. Waits come from page state, not sleeps.
-- Output is `{page}-{sha256}-{class}-{width}x{height}-{scheme}.png` plus `report.md`
-  and `captures.json` in the output directory. The readable path-derived page prefix
-  is at most 48 characters and excludes query text. The SHA-256 hex digest uses the
-  complete original URL string, including scheme, host/port, path, query and fragment.
-  Different URL strings retain distinct artifacts even when their content matches.
-- Exact repeated URL strings and viewport size pairs are deduplicated in first-seen
-  order within one invocation: one result per unique URL/size/color-scheme combination.
-  Rerunning the same inputs in the same directory may replace those same captures;
-  this is not cross-run version storage.
-- Use an ignored directory, or a task-scoped path, so captures never land in a commit
-  by accident. Hashing is identity, not anonymization: report URLs and diagnostics
-  remain potentially sensitive.
+- **Requirements:** the Playwright Python package and its Chromium. It installs nothing. If they
+  are missing, use the host's browser tools, `playwright screenshot --viewport-size W,H --full-page`
+  or [`/ladybird`](../ladybird/SKILL.md), and say which one you used. A PNG wider than the window means horizontal overflow.
+- **Output:** one PNG per URL, size and scheme, plus `report.md` and `captures.json`. File names contain a
+  hash of the full URL, so different URLs never collide. A rerun in the same directory
+  replaces its captures.
+- **Location:** use an ignored or task-scoped directory. Reports can contain sensitive URLs.
 
 ## Verify before reporting
 
-Apply the [shared GUI decision](../shared/COMMON-CONTRACT.md#gui-actions-and-visual-evidence)
-when making visual claims. Scripted capture and measured overflow diagnostics
-need no interaction or snapshot; keep this capture-only scope.
+For visual claims, apply the
+[shared GUI decision](../shared/COMMON-CONTRACT.md#gui-actions-and-visual-evidence).
 
 1. Read the exit status: `0` all captured, `1` a capture failed, `2` a usage refusal or
-   horizontal overflow under `--fail-on-overflow`. Browser diagnostics alone do not
-   change the exit status. `captured` means completion, not page or visual correctness;
-   completed captures with diagnostics say `captured with diagnostics`.
-2. Read `report.md`: each row states capture status, real pixel size, overflow and
-   console-error/failed-request counts. Per-capture details associate recorded diagnostics
-   with the URL, viewport and color scheme; the summary gives totals and exit limits.
-   `captures.json` retains raw diagnostic lists and actual artifact paths. Markdown
-   escapes untrusted values as plain text. A full-page capture is wider than the viewport
-   only when the page overflows; a narrower capture is truncated and failed.
-3. Check capture failures (a bad URL, a timeout or a missing selector) and recorded
-   console errors or failed requests. Fix the cause or report it; never present a
-   failed capture as a pass or a completed capture as a page-clean result.
-4. Look at one image per breakpoint yourself when the claim is visual. A file that exists
-   proves a render happened, not that the layout is correct.
+   horizontal overflow under `--fail-on-overflow`.
+2. Read `report.md` for each capture's status, real pixel size, overflow and console or request errors.
+   `captured` means completion, not a correct page.
+3. Fix or report each failure. Never present a failed capture as a pass.
+4. Look at one image per breakpoint when the claim is visual.
 
 ## UI review handoff
 
-After verification, return a concise inline handoff for `/impeccable`.
-Use `report.md` and `captures.json` as the evidence sources, not a new artifact.
-Keep one entry per relevant route/state, requested viewport and color scheme:
+Return a concise inline handoff for `/impeccable`. Its evidence is `report.md` and
+`captures.json`, not a new artifact. Give one entry per relevant route, viewport and scheme:
 
-- Give the sanitized route/state and safe steps to reproduce it, including readiness
-  selector or session source when used. Remove credentials and private data from paths,
-  query text, fragment text, diagnostics and evidence references. If safe reproduction
-  context is missing, name that gap instead of exposing it or inventing a state.
-- Include requested viewport, color scheme, actual pixel dimensions, horizontal overflow
-  (`yes`, `no` or `unknown`), capture status, diagnostics and command exit status.
-  Give local evidence paths for the report, JSON record and image when available.
-- Separate **Observed** measurements and inspected image findings from **Unverified**
-  visual quality, interactions, states or schemes not checked. Captured does not mean visually correct.
-  A failed capture is not defect proof: name the cause and repair action. Keep unmeasured
-  dimensions and overflow unknown, and do not present a failed image as usable evidence.
+- The sanitized route/state and steps to reproduce it. Remove credentials and private data from paths,
+  query text, fragment text and diagnostics. If safe context is missing, name that gap.
+- The requested viewport, color scheme, actual pixel dimensions, horizontal overflow (`yes`, `no` or
+  `unknown`), capture status, diagnostics, exit status and local evidence paths.
+- **Observed** measurements apart from **Unverified** quality, interactions and states.
+  Captured does not mean visually correct. A failed capture is not defect proof: name
+  the cause and repair action.
 
 Example handoff (illustrative measurements, not a live result):
 
@@ -112,29 +72,17 @@ and overflow unknown if not measured. Unverified: layout and visual quality.
 Repair action: check authorized route availability and any readiness selector, then
 rerun the same matrix. Report partial observations separately from the failure.
 
-Preserve user restrictions and existing live owners. This handoff does not authorize
-review edits or publication. Do not create GitHub issues or attachments.
+Preserve user restrictions and existing live owners. Do not create GitHub issues or attachments.
 Do not upload captures or raw reports.
 
-## Safety and delivery
-
-- Open only pages the request authorizes: local files, a dev server, or staging the owner
-  named. Screenshots can expose private data, so treat the output as potentially
-  sensitive and keep it out of Git unless the request says to publish it.
-- Never put credentials in a URL. The script refuses them. Use the host's own browser
-  session for an authenticated page, and record that the capture came from that session.
-- Do not install browsers, drivers or dependencies to make a capture work, and do not
-  change page content, cookies or host settings.
-- Captures are evidence, not delivery: commit, push and deployment keep their own
-  authority.
 
 ## Boundaries
 
-- Not a design review; use `/impeccable` for design review and design work.
-- Not README artwork or README capture checks; use `/beautify-github-readme`.
-- Not a visual-regression baseline service: it captures and reports, and stores no
-  reference set.
+- Open only pages the request authorizes. Never put credentials in a URL: use the host's own
+  browser session for an authenticated page and say so.
+- Do not install browsers or change page content, cookies or host settings. Keep captures out of Git.
+- Use `/impeccable` for design review and `/beautify-github-readme` for README artwork. This is not a
+  visual-regression baseline service.
 
-**Done when:** every requested page and breakpoint has a capture whose real size and
-overflow result are reported, or each failure names its cause, with an inline UI review
-handoff that separates observed evidence from unverified behavior.
+**Done when:** every requested page and breakpoint has a capture with its real size and overflow
+result, or a named failure cause, with a handoff that separates observed from unverified.

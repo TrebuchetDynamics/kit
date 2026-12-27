@@ -148,7 +148,7 @@ Los ejemplos usan comandos de Pi. Sustituye la barra inicial por `/kit:` en Clau
 Puedes invocar una skill directamente o desde otro flujo. Los agentes pueden cargar [`/ladybird`](skills/ladybird/SKILL.md) automáticamente cuando necesitan renderizar una página.
 
 **Seguridad de Git** · Las [solicitudes de solo lectura](skills/shared/COMMON-CONTRACT.md#source-freshness-and-delivery-ownership) nunca hacen fetch ni sincronizan Git.
-Solo `/plan-with-me` y `/plan-for-me` con permiso de escritura e invocados directamente pueden [hacer un único pull antes del análisis](skills/shared/COMMON-CONTRACT.md#standalone-planner-freshness).
+Solo `/plan-with-me` y `/plan-for-me` con permiso de escritura e invocados directamente pueden [hacer un único pull antes del análisis](skills/shared/PLANNER-FRESHNESS.md#standalone-planner-freshness).
 Se exige una copia limpia y de uso exclusivo, la rama correcta, un upstream verificado y un avance fast-forward sin commits exclusivamente locales.
 Los demás flujos de planificación y las solicitudes explícitas de no hacer pull o no sincronizar omiten la sincronización de Git.
 

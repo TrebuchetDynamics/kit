@@ -6,8 +6,7 @@ license: MIT
 
 # Forever Components
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
-[communication rules](../shared/COMMUNICATION.md) within this workflow's scope.
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 
 ## Find and adapt a component
 

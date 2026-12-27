@@ -6,8 +6,7 @@ license: MIT
 
 # Grill With Docs
 
-Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
-[communication rules](../shared/COMMUNICATION.md) to user-facing text.
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 
 The [pinned protocol](upstream/PROTOCOL.md) calls two upstream skills.
 Use the interview and documentation steps below on Kit hosts.

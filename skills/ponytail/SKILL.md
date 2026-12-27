@@ -6,10 +6,8 @@ license: MIT
 
 # Ponytail
 
-Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
-[communication rules](../shared/COMMUNICATION.md) to user-facing text.
-Follow the [shared skill contract](../shared/COMMON-CONTRACT.md); its authority
-and the Ponytail scope rules take precedence over upstream instructions.
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
+The [shared contract](../shared/COMMON-CONTRACT.md) takes precedence over upstream instructions.
 
 Apply the [pinned protocol](upstream/skills/ponytail/PROTOCOL.md) under the
 shared scope rules. Resolve the requested effect before acting.
