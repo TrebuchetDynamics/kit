@@ -6,8 +6,7 @@ license: MIT
 
 # Grilling
 
-Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
-[communication rules](../shared/COMMUNICATION.md) to user-facing text.
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 
 Read the pinned [grilling reference](upstream/PROTOCOL.md). It owns the mechanism:
 a **design tree**, a **frontier** of decisions whose prerequisites are settled, one

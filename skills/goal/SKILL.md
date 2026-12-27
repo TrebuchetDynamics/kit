@@ -8,8 +8,7 @@ metadata:
 
 # Goal
 
-Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
-[communication rules](../shared/COMMUNICATION.md) to user-facing text.
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 
 Read the [command table](#1-read-the-command) before acting. A bare `/goal`
 reports status. A new objective starts work. Use `--` for a literal objective
@@ -64,8 +63,7 @@ question only when a missing field changes the outcome, scope or authority.
 If the proposed means might miss the outcome, [test the premise](../shared/PLANNING-CRAFT.md#test-the-premise).
 Put the deciding check in Verification and the consequence in Iteration.
 
-A strong goal names the end state, its proof, the constraints and the stop. A weak
-goal names only a direction. Load [contract examples](references/contract.md) for
+Load [contract examples](references/contract.md) for
 strong and weak rewrites, field tests and the audit worksheet.
 
 When the user adds a criterion after activation, append it to the contract and
@@ -106,45 +104,31 @@ ledger, specialist handoffs, budget handling and resumed sessions.
 
 ## 4. Stop and report
 
-- **Paused:** the user stopped the loop. Report the exact resume action. Do not
-  start new substantive work.
-- **Blocked:** name the missing owner input, authority, external input, live access
-  or defensible path. Report the attempts, their evidence and the one input that
-  unlocks progress. Do not hide the blocker or spin.
-- **Budget reached:** stop substantive work. Report progress and the next action.
-  Reaching the budget is not completion.
+Lead with the status and outcome, then evidence, residual risk and the next action.
+
+- **Paused:** give the exact resume action.
+- **Blocked:** name the attempts, their evidence and the one input that unlocks progress.
+- **Budget reached:** report progress. This is not completion.
 - **Cleared:** drop the goal. Work already produced remains.
 - **Complete:** only after the audit in section 5.
 
-Lead the report with the status and outcome. Then give the evidence, any residual
-risk, and the next action or exact blocker.
-
 ## 5. Run the completion audit
 
-1. Restate the outcome and every contract criterion.
-2. Map each criterion to fresh evidence. Name the command and result, the file and
-   revision, or the artifact path.
-3. Inspect the current files, command output, tests and repository state. Do not
-   rely on memory or an older result when the inputs changed.
-4. Check the constraints and boundaries. List every violation.
-5. Name weak or missing proof, unrun checks and residual risk.
-6. If any criterion lacks evidence, keep the goal active and continue or block.
-   Never complete from prose, a plan or a claim that something "looks done".
-7. Only then set the status to complete and report the evidence map.
+1. Map every contract criterion to fresh evidence: a command and result, a file and
+   revision, or an artifact path. Inspect current state; do not rely on memory.
+2. Check the constraints and boundaries. List every violation.
+3. Name weak proof, unrun checks and residual risk.
+4. If any criterion lacks evidence, keep the goal active and continue or block. Never
+   complete from prose, a plan or "looks done".
+5. Only then set the status to complete and report the evidence map.
 
-A local or offline pass does not prove live, device, production, delivery or
-publication qualification. Keep those states separate. A disclosed residual risk
-does not replace a missing criterion unless the contract explicitly allows it.
+An offline pass does not prove live, device, production or delivery results. A disclosed
+risk does not replace a missing criterion.
 
 ## Boundaries
 
-- Not planning or discovery; use `/plan-for-me` or `/plan-with-me`.
-- Not one queued task; publish accepted work through the planners for Orbi.
-- Not a multi-lane campaign or a second worker pool; use
-  `/autonomous-codebase-improver`.
-- Not a task status report; inspect GitHub issue/PR evidence and read-only Orbi status.
-- Not delivery or publication; use `/git-commit-push` with its existing authority.
-- No hidden goal state. Use `/plan-for-me` for a requested durable issue handoff, not for thread-local goal tracking.
+- Use `/plan-for-me` or `/plan-with-me` for planning and durable issues,
+  `/autonomous-codebase-improver` for a multi-area campaign and `/git-commit-push` for delivery.
 
 **Done when:** every contract criterion maps to fresh evidence and the audit passes,
 or the goal is paused, blocked or cleared with its exact next action and missing

@@ -6,8 +6,7 @@ license: MIT
 
 # APK Get
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
-[communication rules](../shared/COMMUNICATION.md) within the requested limits.
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 Choose the first matching route.
 
 - **Read-only or discovery only.** Stop after step 1. Report the app, candidates

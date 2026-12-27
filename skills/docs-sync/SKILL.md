@@ -7,180 +7,92 @@ license: MIT
 
 # Docs Sync
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) within this workflow's scope.
-Use the [communication rules](../shared/COMMUNICATION.md) and follow the
-[shared contract](../shared/COMMON-CONTRACT.md).
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md). Follow the [shared contract](../shared/COMMON-CONTRACT.md).
 
-Keep docs accurate and distinguish intent from implementation. Reuse owners.
-GitHub Issues are the authoritative backlog; Orbi owns delivery. The
-[GitHub handoff](../shared/PLAN-HANDOFF.md) owns executable work, not a local queue.
+Keep docs accurate, and keep intent distinct from implementation. GitHub Issues are the
+authoritative backlog, Orbi owns delivery and the [GitHub handoff](../shared/PLAN-HANDOFF.md)
+owns executable work.
 
 ## 1. Choose mode and scope
 
-- **Bootstrap/Maintain:** inspect the requested scope, build missing applicable
-  document roles and correct affected owners from source evidence.
+- **Bootstrap/Maintain:** build missing applicable document roles and correct affected
+  owners from source evidence.
 - **Audit/read-only/questions-only/dry-run:** read and report; no files, scratch,
   GitHub Issues, labels or service mutations.
 - **docs:** document maintenance only; no issue publication.
-- **tasks:** reconcile GitHub Issues, native dependencies and linked PR evidence.
-  Explicit legacy pruning follows the separate safe reconciliation in
-  [legacy record preservation](references/pruning.md);
-  never delete recovery state or infer completion from an empty store.
+- **tasks:** reconcile GitHub Issues, native dependencies and linked PR evidence. Legacy
+  pruning follows [legacy record preservation](references/pruning.md).
 
-A bare invocation maintains applicable docs and evidenced missing work; it does not
-prune legacy records or start execution services. Newly published complete issues
-default to `ai-ready` through [Plan Handoff](../shared/PLAN-HANDOFF.md), so an existing
-Orbi deployment may pick them up. Explicit no-dispatch requests keep `ai-planning`.
-Keep incomplete/proposed work undispatched. Do not invent requirements, acceptance
-or completion to fill a queue. A document-only request does not change code, install
-software or deploy production.
+A bare invocation maintains applicable docs and publishes evidenced missing work. It does not prune
+legacy records or start services. Complete new issues default to `ai-ready`, so an existing
+Orbi deployment may pick them up; an explicit no-dispatch request keeps `ai-planning`. Do not
+invent requirements, acceptance or completion. A document-only request does not change code.
 
 ## 2. Discover and coordinate
 
-Read repository instructions, accepted decisions, source/tests/CI, Git status and
-the current GitHub issues/PRs within scope. Inspect staged, unstaged and untracked
-inputs. Reuse the caller's verified findings instead of restarting research.
-Check actual writers and preserve unrelated changes. Before updating an issue,
-reread its current body, labels, dependencies and linked PR; do not replace a live
-worker's contract or replay a stale snapshot. A refused update requires narrow
-reconciliation, not a new blanket approval.
+- Read repository instructions, accepted decisions, source, tests, CI, Git status and the
+  issues and PRs in scope. Reuse the caller's verified findings.
+- Check actual writers and preserve unrelated changes. Reread an issue before you update it,
+  and do not replace a live worker's contract.
+- Resolve completed and partial work against PR, check and review evidence. Keep remaining
+  qualification and the next action on the same issue.
+- Use the repository's normal PR process for document edits.
 
-Resolve completed and partially delivered work against PR/check/review evidence.
-Preserve remaining live qualification and exact next actions on the same issue.
-Do not create completed-task reports or duplicate issue/PR history in local files.
-Use the existing document owner and normal repository PR process for document edits;
-there is no local-main task-store admission gate.
-
-## 2a. Targeted relationship analysis
-
-Routine link, wording and task-metadata repairs use direct source evidence.
-For cross-component changes, follow [repository analysis](../shared/COMMON-CONTRACT.md#repository-analysis).
-Use native search for specific callers and a scoped Repomix pack for wider
-context when authorized. Audit reads existing evidence only. Verify each claim
-against accepted intent, current source and tests. Report paths, checks and
-material omissions. A code relationship alone establishes neither a requirement
-nor a native `blockedBy` dependency.
+Routine link, wording and task-metadata repairs use direct source evidence. For
+cross-component changes, follow [repository analysis](../shared/COMMON-CONTRACT.md#repository-analysis).
+A code relationship alone establishes neither a requirement nor a `blockedBy` dependency.
 
 ## 3. Intent and evidence
 
-Requirements/accepted decisions own intent; code/tests show implementation; release
-records show delivery. Investigate mismatches rather than changing intent to match
-code. Distinguish Proposed, Planned and Implemented. Ground claims in paths/symbols/
-checks; never invent approval, owners, metrics, history or validation. Bind
-historical receipts to their tested revision: old untested wording does not prove
-current absence. Before retaining a “local-only” or “not on main” claim, check
-`git merge-base --is-ancestor <reviewed-commit> <target>` and the relevant current
-source blobs; integration can advance independently of an old receipt. Correct
-CHANGELOG and test-plan together while keeping packaging, deployment and live
-qualification separate.
+- Requirements and accepted decisions own intent. Code and tests show implementation. Release
+  records show delivery. Investigate a mismatch; do not rewrite intent to match code.
+- Distinguish Proposed, Planned and Implemented. Ground each claim in a path, symbol or check.
+- Before you describe a changed behavior as current, trace its accepted WHEN/THEN scenario
+  (or linked native OpenSpec scenario) to merged code and the relevant behavioral test. If
+  either is missing, report the evidence gap.
+- Bind a receipt to its tested revision. A failed, interrupted or waived check is not a pass.
+- Preserve holds, exact commands, IDs and user state. Never copy secrets or production data.
 
-Before describing a changed behavior as current, trace its accepted WHEN/THEN
-scenario (or linked native OpenSpec scenario) to merged code and the relevant
-behavioral test. If either is missing, report the evidence gap; do not promote
-an accepted scenario to implemented behavior or rewrite it to fit the code.
-
-Reconcile retained checks by reading the receipt, result inventory and actual
-runner liveness together. If the runner is gone but its receipt lacks a terminal
-exit or full aggregate, record the attempt as incomplete/unqualified, not running
-or passed; failed batches do not establish an invented whole-suite total. Before
-promoting a retained full-gate receipt, verify its declared log and owned-source
-hashes, then reconcile the selected inventory with unique recorded test/project
-identities across every batch in code. Preserve retry, flaky and skip classifications;
-summed batch counters can double-count attempts or conceal missing identities.
-Record a completed focused check with its source/tools, selected-versus-recorded inventory,
-setup-versus-product cases, skip reasons and cleanup evidence. Keep its duration
-out of full-gate speedup claims. Put the detailed result in one existing evidence
-owner and link it from the live task's `Evidence:` note and the plan; update the next
-action without resetting ownership or acceptance. For paired visual evidence, retain baseline and
-candidate observations separately: a defect present in both is an outstanding
-acceptance gap, not proof that the candidate introduced it. State fixture limits
-such as substituted fonts or a blank renderer alongside the claim, because painted
-widget chrome does not establish production typography or device/GPU rendering.
-Record an owner-permitted acceptance waiver with its exact
-criterion, authority, residual risk and remaining checks; it is never an executed
-pass and does not extend to other criteria or tasks. When scope changes, reconcile
-the authority owner, active task records and operational guidance together.
-
-Trace owner corrections through dependent contracts and tasks; distinguish policy
-changes from implementation. Preserve security/user state, historical receipts,
-exact commands, IDs and holds. Read/pin source reports; retain reusable scratch
-findings in existing owners. Withdraw unsupported reference claims, not invent
-replacement evidence. Notice-only edits must reproduce original bytes after removing
-only this pass's notices; preserve pre-existing annotations. Label authorized redaction; no rewritten history or reactivated proposals.
-Keep public skills profile-independent, operational receipts private and fixtures
-neutral. Relocation does not purge Git history. Never copy secrets/production data.
-When asked to save supplied operational notes, preserve the source under a short
-provenance notice and link it from existing documentation navigation. Keep its
-host/version qualifications and distinguish reported measurements from checks you
-actually repeated. Saving a runbook does not authorize its install/configuration
-commands or convert its checklist into executable tasks.
+For retained receipts, waivers, owner corrections, saved notes or repeat passes, read
+[evidence cases](references/evidence-cases.md).
 
 ## 4. Core document owners
 
-For a narrow repair, update the affected owners only. For bootstrap or unclear
-ownership, use the [role templates](references/document-scaffold.md#baseline-role-templates)
-and [conditional documents](references/document-scaffold.md#conditional-documents).
-Map all applicable roles to existing equivalents first. Several roles may share
-one file. A missing default filename alone never rules out a role.
+For a narrow repair, update the affected owners only. For bootstrap or unclear ownership, use
+the [role templates](references/document-scaffold.md#baseline-role-templates) and
+[conditional documents](references/document-scaffold.md#conditional-documents). Map roles to
+existing equivalents first: several roles may share one file, and a missing default filename
+does not mean a missing role.
 
-Record path and maintained, created, unchanged_verified, created_with_open_questions,
-conditional_not_applicable, or not_applicable with boundary reason. "Blocked" is not
-an applicable-role outcome. Build substantive supported content despite unknowns;
-label questions/defaults and book real question tasks, not fabricated intent/history.
-README links detailed owners; reuse requirement IDs without duplicated schemas.
-When the repository has a [role manifest](references/document-scaffold.md#optional-role-manifest),
-keep it synchronized with these outcomes, run `python3 -B <skill-dir>/scripts/docs.py stale <repo>`
-(`<skill-dir>` is this skill's folder) to scope Maintain and
-`python3 -B <skill-dir>/scripts/docs.py check <repo>` before reporting; fix or report every
-finding. A pass does not prove content accuracy.
-Its optional [profile](references/document-scaffold.md#repository-type-profiles) sets
-the baseline roles for the repository type; choose it from what the repository ships.
-
-For ADRs, service contracts, storage plans, operations or release records,
-check the [rules for that document](references/document-scaffold.md#updating-specialized-documents).
-For client API delivery also load the [client contract handoff](references/client-contract-handoff.md).
-
-On repeat passes, check newly landed scoped commits and update CHANGELOG and the
-affected test-plan together without rewriting earlier entries. Reconcile partial
-delivery explicitly: record implemented behavior under the actual Unreleased/version
-section, replace blanket “all checks planned” wording with existing versus remaining
-coverage, and give the same live task one concrete next action. Keep its original
-acceptance and open status when qualification remains; documentation reconciliation
-is not a rerun of historical tests. Anchor changelog edits to the enclosing release
-section and a unique neighboring entry, because headings such as `### Fixed` recur
-across versions. Stop on a failed replacement or preservation assertion.
-Use `&&` or checked subprocess calls so later success cannot hide a failure. Inspect the affected
-bytes and resume only the unapplied work.
+- Record each path as maintained, created, unchanged_verified, created_with_open_questions,
+  conditional_not_applicable, or not_applicable with a boundary reason.
+- Write the supported content despite unknowns, and label the open questions.
+- With a [role manifest](references/document-scaffold.md#optional-role-manifest), run
+  `python3 -B <skill-dir>/scripts/docs.py stale <repo>` to scope Maintain and
+  `python3 -B <skill-dir>/scripts/docs.py check <repo>` before reporting, and fix or report every finding. A pass does not
+  prove content accuracy. Its optional [profile](references/document-scaffold.md#repository-type-profiles)
+  sets the baseline roles.
+- For ADRs, service contracts, storage plans, operations or release records, check the
+  [rules for that document](references/document-scaffold.md#updating-specialized-documents).
+  For client API delivery, load the [client contract handoff](references/client-contract-handoff.md).
 
 ## 5. Goal gaps and publication
 
-Fix in-scope supported docs now. Route behavior to requirements/spec/tests, decisions
-to ADR/spec, setup to README/runbook and verification to test-plan. Investigate
-intent/code mismatches rather than silently changing acceptance to match code.
-Use `/plan-for-me` for consequential engineering decomposition and `/plan-with-me`
-only for genuinely missing intent; reuse settled answers.
+Fix supported docs in scope now. Route behavior to requirements, decisions to ADRs, setup to
+the README or runbook and verification to the test plan. Use `/plan-for-me` for consequential
+engineering decomposition and `/plan-with-me` only for missing intent.
 
-For each evidenced unmet requirement, find an existing open or closed issue and its
-PRs before creating anything. Reconcile in place where safe. New executable issues
-follow [Plan Handoff](../shared/PLAN-HANDOFF.md): observable outcome, bounded scope,
-exclusions, acceptance, exact verification commands and governing source links.
-Use an `ai-epic` for a large coordinated outcome and native `blockedBy` relationships,
-never local task-store edges or free-text substitutes. Preserve legacy IDs as
-provenance during migration and do not re-execute completed or currently owned work.
-
-Create the whole batch under `ai-planning`, validate/read back content and edges,
-then add `ai-ready` as the final publication phase. All issue authors receive the
-same default. Epics remain non-executable. Before publication starts, report a
-GitHub/auth/network failure as **UNSAVED** with complete proposed changes and an
-exact retry. After publication starts, use Plan Handoff's per-issue receipt
-(published, held, UNSAVED or UNKNOWN); never call an inconclusive write unsaved.
+For each evidenced unmet requirement, look for an existing open or closed issue and its PRs.
+Publish the rest through [Plan Handoff](../shared/PLAN-HANDOFF.md): the whole batch under
+`ai-planning`, read back, then `ai-ready` last. Use native `blockedBy` edges and an `ai-epic`
+for a large outcome. Report a failure before publication as **UNSAVED** with an exact retry,
+and an inconclusive write as **UNKNOWN**.
 
 ## 6. Validate and report
 
-Run proportional document, reference and contract checks once on the affected
-batch. Read back remote changes and name issue/PR URLs, decisions, checks and exact
-remaining inputs. A saved issue, label or document check is not evidence of Orbi
-pickup, model execution, independent review, merge or live qualification.
+Run proportional document, reference and contract checks once on the affected batch. Read back
+remote changes. A saved issue or a document check is not evidence of Orbi pickup, review,
+merge or live qualification.
 
 ## Common Rationalizations
 
@@ -192,21 +104,14 @@ pickup, model execution, independent review, merge or live qualification.
 
 ## Red Flags
 
-- Preparing a new `tasks/` store or restarting legacy execution.
-- Replacing active contracts or weakening acceptance to mark work complete.
-- Publishing readiness before the batch and dependencies exist.
-- Claiming live delivery from instruction changes.
+- A new `tasks/` store, or acceptance weakened to mark work complete.
+- Readiness published before the batch and its dependencies exist.
 
 ## Boundaries
 
-- Not product invention; use `/plan-with-me` for missing intent.
-- Not implementation; Orbi delivers published issues through PR and review gates.
-- Not a read-only queue query; inspect GitHub issue/PR evidence and read-only Orbi status.
-- No legacy scheduler, archive migration or pruning unless explicitly scoped.
+- Use `/plan-with-me` for missing intent. Orbi implements published issues.
+- No archive migration or pruning unless explicitly scoped.
 
-Apply the [Definition of Done](../shared/DEFINITION-OF-DONE.md) to verification claims.
-
-**Done when:** the report ties each scoped document to inspected evidence or
-an unresolved discrepancy. For authorized edits, verify the changed text. For each
-required issue, give its verified link, UNSAVED before publication or UNKNOWN for
-an inconclusive write. Separate checks run from remaining obligations.
+**Done when:** the report ties each scoped document to inspected evidence or an unresolved
+discrepancy, edits are verified, and each required issue has a verified link, UNSAVED or
+UNKNOWN under the [Definition of Done](../shared/DEFINITION-OF-DONE.md).

@@ -4,6 +4,14 @@ import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+REFERENCES = ROOT / 'skills/unblock/references'
+
+
+def reference(name):
+    """Read a branch procedure, and require the main path to link it."""
+    if f'](references/{name}.md' not in (ROOT / 'skills/unblock/SKILL.md').read_text():
+        raise AssertionError(f'SKILL.md does not route to references/{name}.md')
+    return (REFERENCES / f'{name}.md').read_text()
 
 
 class UnblockSkillTests(unittest.TestCase):
@@ -25,9 +33,7 @@ class UnblockSkillTests(unittest.TestCase):
         self.assertIn('A planning closure or an evidenced wait is not recovery', text)
 
     def test_changed_requirements_handback_contract(self):
-        text = (ROOT / 'skills/unblock/SKILL.md').read_text()
-        phase = ' '.join(text.split('## Changed requirements:', 1)[1]
-                         .split('## Recover, verify, continue', 1)[0].split())
+        phase = ' '.join(reference('handoffs').split('## Changed requirements:', 1)[1].split())
         for contract in ('retained commit SHA, the missing behavior, and the test',
                          'existing delivery owner on the same issue or linked PR',
                          'required for delivery, not for handoff',
@@ -49,8 +55,8 @@ class UnblockSkillTests(unittest.TestCase):
     def stale_state_phase(self):
         text = (ROOT / 'skills/unblock/SKILL.md').read_text()
         repair = text.split('3. **Repair.**', 1)[1].split('4. **Verify.**', 1)[0]
-        self.assertIn('(#stale-issue-state)', repair)
-        return text.split('## Stale issue state', 1)[1].split('## Changed requirements:', 1)[0]
+        self.assertIn('(references/stale-state.md#stale-issue-state)', repair)
+        return reference('stale-state').split('## Stale issue state', 1)[1]
 
     def test_closed_cleanup_reads_back_state_and_limits_label_removal(self):
         phase = self.stale_state_phase().split('### Base-red blocks', 1)[0]
@@ -87,25 +93,26 @@ class UnblockSkillTests(unittest.TestCase):
 
     def test_base_red_blocks_do_not_fall_through_to_other_requeues(self):
         text = ' '.join((ROOT / 'skills/unblock/SKILL.md').read_text().split())
+        stale = ' '.join(reference('stale-state').split())
         self.assertIn('With `owner-task` issues set aside, route base-red blocks only to '
-                      '[base-red recovery](#base-red-blocks), even when `ai-planning` also applies', text)
+                      '[base-red recovery](references/stale-state.md#base-red-blocks), even when `ai-planning` also applies', text)
         self.assertIn('A held or failed base-red recheck does not fall through to '
-                      '`ai-ready` or another repair record for the same blocker', text)
+                      '`ai-ready` or another repair record for the same blocker', stale)
 
     def test_owner_tasks_are_triaged_and_kept_out_of_worker_repairs(self):
         text = (ROOT / 'skills/unblock/SKILL.md').read_text()
         inventory = ' '.join(text.split('**Bind and inventory.**', 1)[1].split('**Diagnose.**', 1)[0].split())
         self.assertRegex(inventory, r'timeout [1-9]\d* gh api --paginate')
-        self.assertIn("`owner_tasks` items and `untriaged_issues` for [triage](#owner-tasks-and-untriaged-issues)",
+        self.assertIn("`owner_tasks` items and `untriaged_issues` for [triage](references/owner-triage.md#owner-tasks-and-untriaged-issues)",
                       inventory)
         self.assertIn('Keep them out of the worker repairs (requeue, base-red and PR repair)', inventory)
-        triage = ' '.join(text.split('## Owner tasks and untriaged issues', 1)[1].split('## Stale issue state', 1)[0].split())
+        triage = ' '.join(reference('owner-triage').split('## Owner tasks and untriaged issues', 1)[1].split())
         for contract in ('end the run `ai-ready`, delivered, closed with evidence, or holding only an owner-only action',
                          '**Already done.**', 'post that evidence and close the issue',
                          '**Agent-doable.**', 'replace `owner-task` (if present) with `ai-planning`',
                          'restoring `owner-task` reverses it', '**Mixed.** Split it.',
                          'Reduce the owner task to the human-only action', '**Owner-only.**',
-                         'stay `owner-task`, never `ai-ready`', '[batched question](#decide-dont-defer)',
+                         'stay `owner-task`, never `ai-ready`', '[batched question](../SKILL.md#decide-dont-defer)',
                          'Keep epics, explicit pauses and `ai-paused` issues out of dispatch'):
             with self.subTest(contract=contract):
                 self.assertIn(contract, triage)
@@ -125,10 +132,9 @@ class UnblockSkillTests(unittest.TestCase):
         self.assertIn('No Pi extension', (ROOT / 'adapters/skills/unblock/SKILL.md').read_text())
 
     def pr_phase(self):
-        text = (ROOT / 'skills/unblock/SKILL.md').read_text()
+        text = reference('blocked-prs')
         self.assertIn('## Blocked PRs: owner-first repair records', text)
-        return ' '.join(text.split('## Blocked PRs: owner-first repair records', 1)[1]
-                        .split('## Common Rationalizations', 1)[0].split())
+        return ' '.join(text.split('## Blocked PRs: owner-first repair records', 1)[1].split())
 
     def test_pr_inventory_includes_unlinked_prs_and_head_bound_evidence(self):
         phase = self.pr_phase()
@@ -200,11 +206,12 @@ class UnblockSkillTests(unittest.TestCase):
             with self.subTest(contract=contract):
                 self.assertIn(contract, phase)
         workflow = (ROOT / 'docs/workflows.md').read_text()
-        self.assertIn('../skills/unblock/SKILL.md#blocked-prs-owner-first-repair-records', workflow)
+        self.assertIn('../skills/unblock/references/blocked-prs.md#blocked-prs-owner-first-repair-records', workflow)
 
     def test_decides_routine_choices_and_asks_owner_gates_once(self):
         text = (ROOT / 'skills/unblock/SKILL.md').read_text()
-        phase = ' '.join(text.split("## Decide, don't defer", 1)[1].split('## Stale issue state', 1)[0].split())
+        phase = ' '.join(text.split("## Decide, don't defer", 1)[1].split('## Recover, verify', 1)[0].split()
+                         + reference('orbi-questions').split())
         for contract in ('makes this session the decision-maker for routine choices',
                          'a read-only request still wins', 'starts with `Decision:`',
                          'how to reverse it', 'Only these stay with a person: credentials and secrets',
@@ -217,10 +224,10 @@ class UnblockSkillTests(unittest.TestCase):
                 self.assertIn(contract, phase)
         done = ' '.join(text.split('**Done when:**', 1)[1].split())
         self.assertIn('every routine decision is made and recorded', done)
-        self.assertIn('(#decide-dont-defer)', text)
+        self.assertIn('(../SKILL.md#decide-dont-defer)', reference('owner-triage'))
 
     def test_decision_only_issue_and_unconsumed_answer_have_distinct_outcomes(self):
-        text = ' '.join((ROOT / 'skills/unblock/SKILL.md').read_text().split())
+        text = ' '.join(((ROOT / 'skills/unblock/SKILL.md').read_text() + reference('orbi-questions')).split())
         for rule in ('including choices filed as `owner-task`', 'delegated decision',
                      'If the decision itself completes the issue', 'close it with evidence',
                      'latest trusted question', 'actual authenticated login',
@@ -242,7 +249,7 @@ class UnblockSkillTests(unittest.TestCase):
 
     def test_pr_repair_precedes_gap_publication_and_routes_by_ownership(self):
         phase = self.pr_phase()
-        link = '](references/pr-delivery.md)'
+        link = '](pr-delivery.md)'
         self.assertLess(phase.index(link), phase.index('**Cover gaps.**'))
         delivery = ' '.join((ROOT / 'skills/unblock/references/pr-delivery.md').read_text().split())
         for rule in ('standalone `/unblock`', 'read-only', 'no-merge',
@@ -256,7 +263,8 @@ class UnblockSkillTests(unittest.TestCase):
 
     def test_workflow_reference_links_exist(self):
         for name in ('skills/unblock/SKILL.md', 'skills/unblock/references/services.md',
-                     'skills/unblock/references/pr-delivery.md', 'adapters/skills/unblock/SKILL.md'):
+                     'adapters/skills/unblock/SKILL.md',
+                     *(str(path.relative_to(ROOT)) for path in REFERENCES.glob('*.md'))):
             source = ROOT / name
             for link in re.findall(r'\[[^\]]*\]\(([^)]+)\)', source.read_text()):
                 if '://' not in link and not link.startswith('#'):

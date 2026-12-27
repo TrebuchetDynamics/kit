@@ -46,7 +46,7 @@ Classify each proposed write by **artifact role**, not filename or extension:
 | Temporary research notes/results | Only bounded, allowed scratch; never implementation disguised as a spike. No scratch in no-write mode. |
 | Production code, tests, fixtures, executable instructions (including Markdown `SKILL.md`), CI, manifests and lockfiles | Implementation: describe future changes in tasks; do not write them during planning. |
 
-Apply [standalone planner freshness](COMMON-CONTRACT.md#standalone-planner-freshness)
+Apply [standalone planner freshness](PLANNER-FRESHNESS.md#standalone-planner-freshness)
 only for the two eligible standalone planners. All other investigation uses reads
 and safe checks. Inspect commands for generated files,
 cache writes and live effects before running them; a command called “dry-run” may
@@ -75,7 +75,7 @@ who answers consequential intent. It does not change the sequence.
    existing backlog and the evidenced gaps before adding anything. A clear one-line
    task still gets a complete saved record; “no interview” means no unnecessary
    questions, not “implement now”.
-2. **Source.** Apply [planner freshness](COMMON-CONTRACT.md#standalone-planner-freshness)
+2. **Source.** Apply [planner freshness](PLANNER-FRESHNESS.md#standalone-planner-freshness)
    before scoped analysis. Coordinate existing reads with the check; use source/tests
    at the chosen revision and retain its source receipt. Other planning routes and
    restricted/coordinator invocations keep their no-sync contract.

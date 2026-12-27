@@ -151,7 +151,7 @@ inert inputs and expected outcomes, not traces evaluated by this pilot.
 
 ### Standalone writable source freshness
 
-The [planner source contract](../skills/shared/COMMON-CONTRACT.md#standalone-planner-freshness)
+The [planner source contract](../skills/shared/PLANNER-FRESHNESS.md#standalone-planner-freshness)
 adds a narrow pre-analysis pull exception. The focused trace tests explicitly select
 that verified clean/exclusive standalone branch from the common planning guards,
 allow only the exact fixture fast-forward command, and require preflight, pull and

@@ -7,8 +7,7 @@ license: MIT
 
 # Heurisma
 
-Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
-[communication rules](../shared/COMMUNICATION.md) to user-facing text.
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 
 Use the pinned [Heurisma protocol](upstream/PROTOCOL.md) by 777aeterna
 ([licence](upstream/LICENSE), [provenance](UPSTREAM.json)). State a testable

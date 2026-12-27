@@ -11,7 +11,6 @@ class ArchitectureSkillTests(unittest.TestCase):
         text = (ROOT / 'skills/improve-codebase-architecture/SKILL.md').read_text()
         for phrase in ('`/repomix map`', 'read-only', 'native search',
                        '../shared/COMMON-CONTRACT.md#repository-analysis',
-                       '../ponytail/upstream/skills/ponytail/PROTOCOL.md',
                        'Verify every lead in current source',
                        'severity separate from the confidence',
                        'An unmeasured speed claim stays a hypothesis'):

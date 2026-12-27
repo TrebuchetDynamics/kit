@@ -19,7 +19,7 @@ def prose(path):
 
 class PlanningCliContractTests(unittest.TestCase):
     def test_both_planners_select_source_before_investigation(self):
-        anchor = 'COMMON-CONTRACT.md#standalone-planner-freshness'
+        anchor = 'PLANNER-FRESHNESS.md#standalone-planner-freshness'
         for path in (PLANNER, INTERACTIVE[0], 'skills/shared/RESEARCH-PLAN.md'):
             with self.subTest(path=path):
                 self.assertIn(anchor, prose(path))
@@ -152,7 +152,7 @@ class PlanningSourceGitRecipeTests(unittest.TestCase):
         return sha
 
     def pull_recipe(self):
-        contract = (ROOT / 'skills/shared/COMMON-CONTRACT.md').read_text()
+        contract = (ROOT / 'skills/shared/PLANNER-FRESHNESS.md').read_text()
         commands = re.findall(r'```sh\n(.*?)\n\s*```', contract, re.S)
         recipe = next((c for c in commands if 'pull --ff-only' in c), '')
         self.assertTrue(recipe, 'shared contract must provide the exact bounded pull recipe')

@@ -21,7 +21,7 @@ class PlanningDecisionClosureTests(unittest.TestCase):
         for mode in ('plan-with-me', 'plan-for-me'):
             with self.subTest(mode=mode):
                 text = (ROOT / f'skills/{mode}/SKILL.md').read_text()
-                before_source = text.split('COMMON-CONTRACT.md#standalone-planner-freshness')[0]
+                before_source = text.split('PLANNER-FRESHNESS.md#standalone-planner-freshness')[0]
                 self.assertIn(authority, before_source)
                 self.assertIn('no dispatch', before_source.lower())
                 self.assertIn('ai-planning', before_source)

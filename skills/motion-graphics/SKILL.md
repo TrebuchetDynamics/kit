@@ -6,8 +6,7 @@ license: MIT
 
 # Motion graphics
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
-[communication rules](../shared/COMMUNICATION.md). Load the recipes and
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md). Load the recipes and
 capture procedure only when the user selects `/motion-graphics`.
 
 1. **Brief.** Agree on the subject, viewport, duration, loop or hold, deliverable

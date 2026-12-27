@@ -6,8 +6,7 @@ license: MIT
 
 # Repomix
 
-Apply the [Ponytail method](../shared/PONYTAIL.md) and the
-[communication rules](../shared/COMMUNICATION.md).
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 
 ## Boundaries
 
@@ -32,10 +31,9 @@ this table in the host's command spelling.
 
 Only the default review may publish. For an unknown mode, missing argument or
 ambiguous combination, show help and stop. Never fall through to publication.
-Accept `hel` for help and `pack` for report. `pack only` or `pack-only` ends
-after coverage. A single HTTPS GitHub repository URL is allowed only for
-the default review or `report`. For example, `/repomix report https://github.com/orbi-build/orbi`
-compares upstream with the invoking project.
+`pack` means report, and `pack-only` ends after coverage. The default review and
+`report` also accept one HTTPS GitHub repository URL to compare with this project,
+for example `/repomix report https://github.com/orbi-build/orbi`.
 
 Preserve explicit restrictions. For `report only`, `report-only`, dry-run,
 read-only or no-write, skip step 2, create no files and publish nothing. These limits
@@ -138,21 +136,8 @@ affected behavior, tests to run and unresolved references. Stop here.
    cannot establish a finding or its uniqueness, hold it with the missing
    evidence. Zero qualifying findings means zero new issues.
 
-Return the review's coverage, ranked findings, checks run and skipped areas.
-For publication, include each verified issue link and status or the reason
-the finding was held.
+Hold publication if the only evidence is generated text, the source has changed
+since verification or the issue inventory is incomplete.
 
-## Common Rationalizations
-
-| Rationalization | Reality |
-| --- | --- |
-| “The pack contains everything.” | Compare its paths with the tracked inventory. |
-| “No title matches.” | Check outcomes and linked changes before creating an issue. |
-
-## Red Flags
-
-Hold publication if the only evidence is generated text, the source has
-changed since verification or the issue inventory is incomplete. Apply the
-[Definition of Done](../shared/DEFINITION-OF-DONE.md) within this scope.
-
-**Done when:** the selected mode has returned its requested outputs and disclosed coverage gaps.
+**Done when:** the selected mode has returned its requested outputs, its coverage gaps and the checks
+run. For publication, include each verified issue link or the reason the finding was held.

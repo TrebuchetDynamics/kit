@@ -6,147 +6,75 @@ license: MIT
 
 # Autonomous Codebase Improver
 
-Apply the [Ponytail method](../shared/PONYTAIL.md) within scope and the
-[communication rules](../shared/COMMUNICATION.md) to user-facing text.
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md). Read the
+[host and authority adaptations](../shared/PI-TOOLSET.md), then the pinned
+[campaign protocol](upstream/PROTOCOL.md) and the references it needs. The rules below win over
+its Pi-only worker requirement, repeated approvals and conversation-only task state.
 
-Start with the requested outcome. For open-ended improvement, compare the
-evidence for competing changes and choose one independently verifiable slice.
-A known defect, fixed plan or audit-only request keeps its narrower workflow.
-Orbi retains automatic delivery.
-
-Read the [host and authority adaptations](../shared/PI-TOOLSET.md), then the pinned
-[campaign protocol](upstream/PROTOCOL.md) and relevant selection/recovery references.
-This adapter overrides their Pi-only worker requirement, repeated approval
-ceremonies and separate conversation-only task-state convention. GitHub Issues
-own the backlog; this authorized campaign preserves its scope, actual ownership,
-independent review, PR gates and acceptance.
+For open-ended improvement, compare the evidence for competing changes and choose one
+independently verifiable slice. A known defect, fixed plan or audit keeps its narrower workflow.
 
 ## Local authority rules
 
-User instructions and repository policy still govern. These rules take precedence
-over conflicting upstream instructions:
-
 | Area | Rule for this adapter |
 | --- | --- |
-| Execution | Use discovered host-native capabilities. In-session implementation without a delegated worker is allowed only when repository policy permits it and independent review is available. |
-| Review | Require fresh independent review of the actual slice delta. Missing review capability keeps discovery read-only. Never self-approve or install tools to bypass this gate. |
-| Decisions | Reuse accepted scope and routine local implementation authority. Ask only for genuinely missing product, risk or external-action authority. |
-| Task state | The coordinator reconciles GitHub Issues through supported issue tools. Workers report results without changing owned contracts or preserved legacy `tasks/`. Missing capability means read-only discovery and an exact blocker report. |
-| Limits | Continue within this session by default. Explicit one-improvement, read-only, time, budget and pause/stop limits win. |
-| Delivery | Follow existing local commit and integration authority; an issue claimed through `/orbi now` is delivered by its publish step, and Orbi reviews and merges it. Push, deployment and live qualification remain separate and need their corresponding authority. |
+| Execution | Use the host's own capabilities. Implement in-session only when repository policy permits it and independent review is available. |
+| Review | Require fresh independent review of each slice. Without it, stay read-only. Never self-approve or install tools to bypass this gate. |
+| Decisions | Reuse accepted scope. Ask only for missing product, risk or external-action authority. |
+| Task state | GitHub Issues own the backlog. The coordinator updates them; workers report results. Never edit legacy `tasks/`. |
+| Limits | Continue within this session. One-improvement, read-only, time, budget and stop limits win. |
+| Delivery | Follow existing commit and integration authority. Orbi reviews and merges an issue claimed through `/orbi now`. Push and deployment need their own authority. |
 
 ## Current-session campaign
 
-1. Orient on repository tasks, actual source, ownership and checks. Establish scope,
-   non-goals, explicit limits and prior authorization. Default to continuous work
-   **within this session**; an explicit one-improvement request stops after one.
-2. Rank at most three evidenced candidates by consequence, confidence, reversibility
-   and validation cost across applicable lanes. Record coverage and deferred leads
-   in the receipt, or as an issue comment once a task is chosen (see below). Refresh an underexplored lane after at
-   most two accepted slices or investigation-only steps. Urgent security/data-loss
-   work may defer this exploration: record the consequence, deferred seam and next
-   revisit point at each refresh. This exception does not override scope or limits.
-   Do not manufacture edits for coverage.
-3. Choose one bounded task with acceptance and checks. For new or refined records,
-   follow the [GitHub issue contract](../shared/PLAN-HANDOFF.md). Never implement an
-   issue Orbi can also take: claim an `ai-ready` issue first through
-   [`/orbi now #N`](../orbi/references/now.md) and deliver it through that workflow's
-   steps 3–5. Keep a new issue you will implement here under `ai-planning` until the
-   PR that says `Fixes #N` merges; never add `ai-ready` to it, because Orbi would
-   implement it again from its own branch.
-   Reuse accepted decisions and routine local implementation authority. Park genuinely gated work with an exact
-   missing decision; continue independent authorized work rather than retrying a hold.
-4. Check [pre-slice capacity](#pre-slice-capacity) before mutation. Establish a
-   recoverable baseline and sole-writer ownership. Use the host's supported execution
-   path and discovered capabilities, not assumed Pi agent names. If independent
-   review cannot be obtained, keep discovery read-only and report the blocker.
-5. Validate the actual slice delta, obtain fresh independent review and apply the
-   [acceptance checklist](#acceptance-and-recovery). Worker success is not acceptance.
-   Unknown active writer status retains ownership. Stop rather than launch a
-   replacement or reset files.
-6. Emit a progress receipt, refresh candidates/coverage and continue within limits.
-   An empty shortlist triggers bounded discovery with a named seam and question.
-   Claim exhaustion only after a fresh evidence-backed pass across applicable
-   scoped lanes and coverage of each explicit task or collection member. Record
-   evidence and reasons for non-applicable lanes. One clean seam is not exhaustion.
-   If no actionable candidates remain, report "no further actionable candidates
-   found." All useful work gated produces a blocked report. Pause/stop, an explicit
-   one-improvement limit or insufficient resources produces a checkpoint with
-   remaining coverage and next action, not completion of the whole objective.
+1. **Orient.** Establish scope, non-goals, limits, ownership and checks from source.
+2. **Rank** at most three evidenced candidates by consequence, confidence, reversibility and
+   validation cost. After two slices, refresh an underexplored area. Urgent security or
+   data-loss work may defer that: record what was deferred. Do not make edits for coverage.
+3. **Choose one task** with acceptance and checks, under the
+   [issue contract](../shared/PLAN-HANDOFF.md).
+   - Claim an `ai-ready` issue first through [`/orbi now #N`](../orbi/references/now.md) and
+     deliver it through that workflow's steps 3–5.
+   - Keep a new issue you will implement here under `ai-planning` until the PR that says
+     `Fixes #N` merges. With `ai-ready`, Orbi would implement it again.
+   - Park blocked work with its exact missing decision and continue independent work.
+4. **Prepare.** Check [capacity](references/acceptance.md#pre-slice-capacity) for the
+   implementation, checks, review and recovery. Record a recoverable baseline and be the
+   only writer. If capacity is short, narrow the slice or checkpoint before mutation.
+5. **Validate and accept.** Apply the
+   [acceptance checklist](references/acceptance.md#acceptance-and-recovery):
+   - compare checks with the baseline and resolve every review finding;
+   - recheck after each fix, for at most three review rounds;
+   - at the cap, reject the slice and remove only its own delta.
 
-Ordinary child workers never inherit this controller or delegate. Tools that write
-caches or test outputs also need exclusive ownership. Missing delegation alone is
-not a requirement to install pi-subagents: follow the shared host translation.
+   Worker success is not acceptance, and a timed-out check is not a pass. If a writer's status
+   is unknown, keep ownership and stop. Do not launch a replacement or reset files.
+6. **Report and continue** within limits. An empty shortlist triggers one bounded search
+   with a named question. Say "no further actionable candidates found" only after a fresh
+   pass across the areas in scope. If everything useful is gated, report blocked.
 
-## Pre-slice capacity
-
-Inspect available time, context, token/spend and delegation limits before starting
-or resuming a slice. Estimate the bounded implementation, required checks, fresh
-review and room for fixes or safe recovery. Reviewer availability alone is not
-sufficient when the remaining allocation cannot support that path.
-
-Use exposed limits and observed costs. Label unavailable measurements rather than
-inventing precise capacity. If a feasible path cannot be established, narrow the
-slice within accepted scope or checkpoint before mutation. Do not increase budgets,
-switch models or start another session to evade limits. Recheck before a fix round.
-If capacity is lost mid-slice, retain ownership and hand off the unaccepted delta
-and recovery state. Never bypass review or presume rollback is safe.
-
-## Acceptance and recovery
-
-Before accepting a slice:
-
-- Compare focused checks with the recorded baseline. Classify pre-existing
-  failures separately. Introduced regressions block further implementation until
-  repaired or safely removed.
-- Resolve each review finding. Revalidate substantive fixes and obtain focused
-  independent follow-up review. A passing generic suite does not dismiss a finding.
-- Confirm current slice-owned contents and path state match the reviewed state.
-  Reconcile unexpected changes. If validation or fixes change reviewed content,
-  refresh the actual delta, rerun affected checks and obtain review before acceptance.
-- Apply the default cap of three review rounds per slice, including follow-ups.
-  Earlier explicit limits still win. Unresolved blockers at the cap mean rejection,
-  not acceptance or a reset of the round count. Safely remove only the rejected
-  slice's attributable delta before continuing independent work. If safe recovery
-  cannot be proved, stop with a blocked handoff and preserve existing work.
-
-Use the pinned [compare-before-rollback procedure](upstream/references/delegation-and-recovery.md#lightweight-baseline-and-compare-before-rollback).
-A timed-out validation command can leave mutating subprocesses alive, even after
-its worker has ended. Retain exclusive ownership until those processes are
-quiescent and their effects are reconciled. Do not start replacement checks,
-rollback or another writer meanwhile. Use supported controls only on attributable
-processes. If status remains unknown, hand off blocked with process/run identities
-and the missing evidence. A timed-out check is not a pass.
+Child workers never become the controller or delegate. A pause prevents new launches.
 
 ## Progress notes and evidence
 
-A campaign progress receipt is a report, not an engine verification receipt.
-The coordinator saves progress, coverage and deferred leads as a comment on the
-relevant issue through [the GitHub handoff](../shared/PLAN-HANDOFF.md); never edit
-the issue body, which is the worker contract Orbi reads. Read the issue and
-ownership again before commenting.
-Do not create a second backlog. In read-only/no-write mode, report in conversation
-only: do not change task records or write report files.
+Save progress, coverage and deferred leads as a comment on the relevant issue, never in its
+body: the body is the worker contract. In read-only mode, report in conversation only. If
+GitHub is unavailable, report the unsaved update.
 
-Use linked PRs, checks and independent review as delivery evidence. If GitHub is unavailable, report the unsaved update; leave legacy task records untouched.
+**Receipt:** task and reason; baseline and result; paths, checks and review; accepted and
+rejected slices; coverage and blocked leads; next action or stop reason; commit, push and
+live evidence separately.
 
-**Receipt contents:** task/title and selection reason; baseline → actual result; paths,
-checks and review disposition; accepted/rejected slices; ownership/run status;
-coverage and blocked leads with revisit conditions; next action or stop reason;
-commit/integration/push/live evidence separately.
-
-**Example:** after accepted A, continue authorized independent B. If the user said
-“one improvement,” checkpoint after A with B pending. A pause prevents new launches.
-Upstream evaluation results are not evidence that this adapted campaign ran.
-Use the [adapter evaluation scenarios](references/adapter-evaluation.md) when
-checking these local rules. Offline checks validate packaging, not model behavior.
+**Example:** after accepted A, continue authorized independent B. If the user said “one
+improvement”, checkpoint after A with B pending. Use the
+[adapter evaluation scenarios](references/adapter-evaluation.md) to check these rules.
 
 ## Boundaries
 
-- Not one known fix; publish ready work through the planners for Orbi.
-- Not an architecture report; use `/improve-codebase-architecture`.
-- Not test-suite reduction; use `/test-optimizer`.
+- Use `/bug-harvest` for one known defect, `/improve-codebase-architecture` for an architecture
+  review and `/test-optimizer` for test-suite reduction.
 
-**Done when:** the receipt accounts for accepted slices and their checks, or reports the bounded search, blocker or stop limit with remaining work. A checkpoint is not completion of the whole campaign.
+**Done when:** the receipt accounts for accepted slices and their checks, or reports the bounded
+search, blocker or stop limit with the remaining work. A checkpoint is not the whole campaign.
 
 [Source and hashes](UPSTREAM.json) · [MIT license](upstream/LICENSE).

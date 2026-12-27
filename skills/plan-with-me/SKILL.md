@@ -38,7 +38,7 @@ Already-loaded sources need no reread. Do not invoke Plan For Me as a second coo
    held work, [check saved decisions and attempts](references/special-cases.md#blockers-and-recovery).
    Use [challenge mode](#challenge-mode) when requested.
    Preserve accepted answers on resume. Reopen only with contradictory evidence.
-2. **Verify facts.** Read project instructions and apply [standalone planner freshness](../shared/COMMON-CONTRACT.md#standalone-planner-freshness)
+2. **Verify facts.** Read project instructions and apply [standalone planner freshness](../shared/PLANNER-FRESHNESS.md#standalone-planner-freshness)
    before scoped source/tests. Keep the chosen revision and receipt. Check
    the relevant docs, glossary, decisions and actual behavior. Complete
    [open-issue reconciliation](../shared/PLAN-HANDOFF.md#open-issue-reconciliation)

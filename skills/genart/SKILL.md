@@ -6,8 +6,7 @@ license: MIT
 
 # Genart
 
-Apply the [shared Ponytail method](../shared/PONYTAIL.md) and
-[communication rules](../shared/COMMUNICATION.md).
+Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 
 1. **Select.** Only run on explicit selection. Use the pinned
    [protocol](upstream/PROTOCOL.md) for design guidance. For seeding, read
