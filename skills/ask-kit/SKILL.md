@@ -32,7 +32,8 @@ Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICAT
 | [Accept the latest recommendation or answer round and continue](../lgtm/SKILL.md) | `/lgtm` |
 | [Improve several areas in reviewed steps](../autonomous-codebase-improver/SKILL.md) | `/autonomous-codebase-improver` |
 | [Commit, sync and push the current branch to its upstream](../git-commit-push/SKILL.md) | `/git-commit-push` |
-| [Deliver only this checkout to `main`](../push/SKILL.md) | `/push` |
+| [Commit, merge and push all branches and worktrees to `main`](../push/SKILL.md) | `/push` |
+| [Deliver only this checkout to `main`](../push/SKILL.md) | `/push here` |
 | [Integrate eligible completed work across checkouts](../git-commit-push/SKILL.md) | `/git-commit-push all` |
 
 ## On-ramps

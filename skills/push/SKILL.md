@@ -1,161 +1,131 @@
 ---
 name: push
-description: "Commit all changes here, pull, merge and push to main."
+description: "Commit, push and merge all branches and worktrees to main."
 license: MIT
 ---
 
 # Push
 
-An explicit `/push` authorizes the whole sequence in this run. **Commit all
-eligible changes, pull and merge verified upstream `main`, then push all
-eligible commits through to remote `main`.** Include existing local commits
-and released work by other authors. No separate completion note or marker
-is required. Continue through the merge without asking again.
-Editing this skill does not invoke it.
+`/push` means: commit everything, merge every branch and worktree of this repository
+into `main`, and push `main`. The command authorizes the whole sequence, including
+finished work by other sessions and agents. No separate completion note or marker is
+required, and you do not ask again between steps. Editing this skill does not invoke it.
+
+Be quick: inventory once with the script, test the combined result once, and put
+everything you left out in one short list at the end.
 
 Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICATION.md).
 Follow the [freshness and ownership contract](../shared/COMMON-CONTRACT.md#source-freshness-and-delivery-ownership).
-Use this workflow directly. Load only the linked procedures whose conditions apply.
 
-## Restrictions
+## Scope and limits
 
-Apply caller limits before probing. The scope is the **invoking checkout only**,
-even for “push all”. A path or topic limit also restricts candidate history.
-Isolate attributable changes or hold an inseparable candidate.
-
-- For audit, questions only, dry run or read-only, set `GIT_OPTIONAL_LOCKS=0`.
-  Inspect existing refs and permitted remote evidence only. No writes or fetch.
-- With `no commit`, deliver only existing commits. With that limit, `no merge`
-  or `ff-only`, allow only fast-forward integration.
-- With `no pull` or `no sync`, skip fetch and integration. Require proof of
-  current destination ancestry before pushing. With `no push`, omit remote writes.
-
-## Fast path
-
-1. **Inventory once.** Bind commands to `git rev-parse --show-toplevel`.
-   Use `git worktree list --porcelain -z` only for boundaries and placement.
-   Exclude nested registered roots and their descendants before enumeration,
-   reads and staging. Verify repository, main ref, fetch and push URLs and
-   mappings from configuration and policy. Never guess a remote. Check branch
-   policy before creating any branch. For GitHub publication check both classic
-   protection and effective rulesets. Hold conflicting or unknown routes.
-
-   Batch independent reads in parallel. Serialize Git writes.
-   - Locally pin HEAD, index bytes and file contents. Inspect staged and
-     unstaged diffs, submodules, ownership and unpublished history. Use
-     NUL-delimited status with all untracked files. Account for both sides
-     of renames, staged, unstaged, deleted and ordinary non-ignored untracked files.
-   - On GitHub complete issue and PR pagination once, including remote-only
-     work. Follow relevant links through merged and closed PRs. Use bodies,
-     comments, labels, checks, reviews and coordinator/run evidence to bind
-     candidates to owners. Deduplicate by repository and number. Record URLs,
-     observation time and base/head/merge SHAs. Classify with the table below.
-     Partial API coverage stays unknown. Continue independent verified work.
-
-2. **Commit every eligible path before pulling.** Verify provenance, scope
-   and actual writer inactivity under project rules. Exclude secrets, credentials,
-   private runtime state, ignored untracked output, active or uncertain ownership
-   and any path under a pause or recovery hold.
-   Report excluded paths and reasons without exposing contents. For shared
-   state or mixed eligibility use [isolation](../git-commit-push/references/shared-worktree-safety.md)
-   before mutation. Preserve excluded staged entries and live edits.
-
-   Recheck HEAD, index bytes and file contents immediately before staging.
-   On drift report `Save pending`, refresh affected evidence and continue when safe.
-   Stage explicit paths together with `git --literal-pathspecs add -- <paths>`.
-   Include the final eligible edits to partially staged files. Keep already
-   staged deletions in the expected set without adding absent paths again.
-   Verify staged paths and bytes, pin `git write-tree`, scan outgoing history
-   and staged changes for secrets and run `git diff --cached --check` and
-   required commit checks. Recheck HEAD, paths and tree before committing.
-   Commit coherent changes with their tests and docs. Verify the parent and
-   tree after hooks. On drift, revalidate before continuing.
-   If policy allows, save local-only work on a separate checkpoint branch
-   outside outgoing history. A pending PR gate alone never blocks a safe local save.
-
-3. **Pull once.** After saving, run `git fetch <verified-upstream>` even on a
-   clean checkout. Pin the mapped upstream main SHA. Compare it with the
-   selected local tip using `git rev-list --left-right --count <local>...<upstream>`.
-   Before any in-place merge or final sync, refresh pins and require exclusive
-   ownership, a clean index and no dirty, untracked or ignored file collisions.
-   Otherwise isolate under policy or hold. Never update another checkout.
-   - **Behind only.** Use `git merge --ff-only --no-autostash --no-overwrite-ignore <upstream>`.
-   - **Diverged.** Reuse the fetch and [merge](../git-commit-push/references/pull-merge.md)
-     both histories without rebase or autostash. Resolve only mechanical conflicts
-     with clear intent. Abort an unresolved merge you started, retain saved
-     commits and report `Merge pending` with affected paths and the decision needed.
-   - **Ahead or equal.** Keep the local tip. A clean checkout can still need a push.
-
-   Verify both tips and every eligible commit are included, with no unresolved
-   merge or held history. If the tip already matches destination main,
-   skip publication and duplicate checks. Run any required checks on incoming
-   changes, then go to step 5. Reuse the fetch as readback only for the same
-   verified destination.
-
-4. **Check and publish.** Run required checks and independent review on the
-   assembled change, including incoming changes. Reuse passing evidence only
-   for matching tree, dependencies, tools and scope. Run independent checks
-   concurrently. Use [candidate gates](../git-commit-push/references/candidate-gates.md)
-   for combined slices, isolated exports or failed checks.
-
-   Refresh destination, upstream and relevant PR ownership just before writing.
-   Prove each existing target ref is an ancestor of the outgoing SHA before
-   pushing. Use only a verified, permitted route. Push that SHA to the explicit
-   main ref when allowed, otherwise push the candidate branch and open or reuse
-   its PR. Verify its head and files. Watch required checks only. Merge that
-   exact head once reviews and policy allow.
-   On a moving upstream or rejected race, reconcile once through step 3
-   and rerun affected gates. Hold a second advance. Never force or bypass gates.
-
-5. **Prove delivery and finish.** Read back remote `main` after publication.
-   Prove inclusion of each selected commit by ancestry or verified equivalent
-   content for squash merges. Check the merged PR state when applicable.
-   Recheck invoking checkout status including all untracked files and
-   remaining local-only commits, even after waiting for CI.
-   If new eligible work arrived, run **one follow-up pass** through steps 2–5
-   with fresh ownership and baselines. Save before local sync and keep the
-   previous candidate immutable. Report any further arrivals as pending.
-   Fast-forward a clean invoking main when safe. Say `NO-OP` only when no work
-   was needed, coverage is complete and nothing remains outstanding.
-
-## Remote evidence
-
-| Classification | Action |
+| Request | Scope |
 | --- | --- |
-| merged upstream | Verify merge ancestry on main and take it through the pull. |
-| already included/equivalent | Cite the ancestry or content proof and skip duplicate work. |
-| closed-unmerged | Preserve it and report the owner decision needed. |
-| failed/blocked | Preserve recovery inputs and name the failed gate or pause and repair. |
-| open/owned | Leave the PR with its coordinator even when green. Report the next gate. |
-| unavailable/unknown | Identify missing pages or evidence. Hold dependent publication if ownership, protection or required review is unknown. |
+| `/push` | every local branch and worktree of this repository |
+| `/push here`, "this checkout only" | the invoking checkout only: skip step 3, and never read or change another worktree |
+| `/push <paths or topic>` | only that work, in the invoking checkout; hold it if you cannot separate it |
+
+- **Audit, dry run, read-only:** set `GIT_OPTIONAL_LOCKS=0`, run the inventory against
+  existing refs, report the plan and stop. No fetch and no writes.
+- **No commit:** deliver existing commits only. **No merge / ff-only:** fast-forward only.
+- **No pull / no sync:** skip fetch; first prove that the current remote `main` is an
+  ancestor of what you push. **No push:** stop after the local merge.
+
+## Steps
+
+1. **Look once.** Bind Git to `git rev-parse --show-toplevel`. Get the remote, main branch
+   and landing route from configuration and repository policy; never guess a remote. On
+   GitHub check branch protection and rulesets. Fetch, then run:
+
+   ```sh
+   python3 -B <this-skill>/scripts/push_inventory.py --base <remote>/main
+   ```
+
+   It is read-only and prints one action per worktree and per branch that is not on `main`.
+   For `here`, skip the script and use `git status --porcelain=v1 -z --untracked-files=all`.
+
+2. **Commit** in the invoking checkout and in each worktree marked `commit`, on the branch
+   it has checked out. If policy forbids commits on `main`, create a branch first.
+   - Include staged, unstaged, deleted and ordinary non-ignored untracked files.
+   - Leave out secrets, credentials, private runtime state, ignored untracked output, nested
+     worktrees, work of active or uncertain ownership, and paths under a pause or recovery
+     hold. Report those paths without exposing contents.
+   - Read the diff. Recheck HEAD, index bytes and file contents just before staging. If they
+     changed, someone is writing: report `Save pending` and leave that worktree alone.
+   - Stage explicit paths with `git --literal-pathspecs add -- <paths>`, run
+     `git diff --cached --check`, and commit coherent changes with a real message.
+   - For a shared index or mixed ownership, read
+     [isolation](../git-commit-push/references/shared-worktree-safety.md) first.
+
+3. **Merge.** Run the inventory again and pin the listed SHAs. Create a temporary branch
+   `push/<date-time>` from the fetched `main`. Use the invoking checkout if it is yours and
+   has no uncommitted tracked changes, otherwise a new worktree under repository policy.
+   Merge each `merge` branch in listed order with `git merge --no-ff <sha>`, local `main` first.
+   Files that you left uncommitted in step 2 do not hold back the commits on that branch.
+   - `conflict`: try it last. Resolve only when both intents are clear. Otherwise run
+     `git merge --abort` and report `Merge pending` with the files.
+   - Skip a branch whose diff plainly breaks a test, and say why.
+   - A branch whose PR is a draft, has changes requested or was closed without merging:
+     leave it. One `gh pr list --state all --head <branch>` per branch is enough.
+   - `stale`, `busy`, `orbi`, `locked`, `detached`, `missing`: leave them. The table below
+     says why.
+
+   If only the invoking checkout has work, skip the temporary branch:
+   fast-forward with `git merge --ff-only --no-autostash --no-overwrite-ignore <remote>/main`,
+   or [merge](../git-commit-push/references/pull-merge.md) both histories if they diverged.
+
+4. **Check once and publish.** Run the repository's required checks on the combined result.
+   If one branch breaks them, create a second temporary branch without it and report it. Scan
+   outgoing commits for secrets.
+   - Fetch again. Remote `main` must be an ancestor of the outgoing SHA. If it moved, merge
+     it and rerun affected checks once; hold after a second move.
+   - Push that SHA to `main` when policy allows it. Otherwise push the candidate branch, open
+     its PR, wait for required checks and merge that exact head. Reviews still apply.
+   - If the remote already has everything, skip publication and duplicate checks.
+
+5. **Prove it.** Read remote `main` with `git ls-remote` and check that every selected SHA
+   is an ancestor (for a squash merge, compare content). Fast-forward a clean, idle local
+   `main`. Delete only the temporary branches that this run created
+   (`git branch -D` is fine for a rejected one). If new eligible work
+   arrived meanwhile, do one follow-up pass, then report the rest.
+
+## What stays out
+
+| State | Why, and what to say |
+| --- | --- |
+| stale | No commit for 14 days. Old branches often bring back removed code. List them and ask once, at the end, whether to merge, keep or delete them. |
+| busy | A program is running there or files just changed. Name it; the next `/push` takes it. |
+| open/owned by Orbi | Its coordinator reviews and merges it, even when green. |
+| detached with changes | No branch to merge. Give the path and offer to save it on a branch. |
+| failed/blocked | Name the failing check or pause and the next action. |
+| closed-unmerged | Someone rejected it. The owner decides. |
+| unavailable/unknown | Evidence is missing, for example an API failure. Hold only what depends on it. |
+| already included/equivalent, merged upstream | Nothing to do. Give the count. |
 
 ## Common Rationalizations
 
 | Rationalization | Reality |
 | --- | --- |
-| “All means every ref.” | Account for every eligible path and commit here. Push one explicit destination. |
-| “The PR is green.” | Wait for merge and verify inclusion on main. |
+| "All means every ref, so merge the stale ones too." | A clean merge of an old branch can still undo later work. Ask once. |
+| "The PR is green." | Wait for the merge and verify `main`. |
 
 ## Red Flags
 
-Empty status with unpushed commits, a staged subset, blanket staging, repeated
-full inventories or a missing final readback require correction before claiming success.
+Blanket staging, a full test run per branch, repeated questions, or a success claim
+without the final remote readback.
 
 ## Boundaries
 
-- Use `/git-commit-push` for branch-only or pull-only work and explicit
-  `/git-commit-push all` for its sweep. Never probe sibling files, status,
-  activity or tips, run the sweep helper or take over an Orbi PR.
-- Never use `git push --all`, force-push, stash, reset or force-stage.
-  Preserve refs, worktrees, protections, task status and scheduler state.
-  No cleanup, release, deployment or Orbi activation.
-- Preserve blocked work and continue independent eligible delivery.
+- Never force-push, use `git push --all`, stash, reset, rebase, or bypass a required check
+  or review. Never take over an Orbi PR.
+- Do not delete branches or worktrees that you did not create, release, deploy or start Orbi.
+- For the current branch and its own upstream, use `/git-commit-push`.
+- One blocked branch never stops the others.
 
-**Done when:** [delivery gates](../shared/DEFINITION-OF-DONE.md) passed, remote
-`main` contains all eligible work and the final scan accounts for every path
-and commit. Otherwise report partial progress and the exact publication blocker.
+**Done when:** the [delivery gates](../shared/DEFINITION-OF-DONE.md) passed, remote `main`
+contains every selected commit, and each remaining branch and worktree has a reason.
+Otherwise report partial progress and the exact publication blocker.
 
-**Receipt:** Give the checkout path and say other worktrees were not inspected.
-Summarize commits, pulled SHA, selected and final local/remote main SHAs, checks
-run or reused and PR link. Include excluded or pending paths and candidate URLs
-with classification, owner, reason and next action. Keep an unchanged result short.
+**Receipt:** Final `main` SHA and PR link, branches merged, commits made, checks run, then one
+list of what was left out with the reason and next action. For `here`, give the checkout
+path and say that other worktrees were not inspected. Say `NO-OP` only if nothing was left to do.

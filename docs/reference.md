@@ -8,10 +8,10 @@ procedures and their side effects are in [installation](installation.md).
 
 [`/git-commit-push`](../skills/git-commit-push/SKILL.md) commits the current branch,
 syncs and pushes its verified upstream by default; `pull`/`sync`/`merge` only integrates.
-[`/push`](../skills/push/SKILL.md) saves eligible changes in the Git-identified
-invoking checkout only, pulls verified `main` and delivers through the allowed main
-route. Other worktrees are not inspected, saved or integrated; the receipt states
-that local scope. Remote issue/PR coverage, ownership and delivery gates remain.
+[`/push`](../skills/push/SKILL.md) commits idle worktrees, merges every
+unlanded branch and delivers through the allowed main route. Stale, live, conflicting
+and Orbi-owned work is listed, not merged. `/push here` covers the invoking checkout only.
+Ownership, review and delivery gates remain.
 Explicit `/git-commit-push all` retains the [worktree sweep](../skills/git-commit-push/references/worktree-sweep.md).
 
 Kit maintenance uses `./install.sh` and `/update-kit`. Planning saves GitHub Issues;

@@ -74,41 +74,28 @@ Other planning routes read permitted remote source without syncing. Planning nev
 Implementation verifies baseline/ownership and isolates stale/shared source;
 delivery/sync follows the invoked command's scope and caller restrictions.
 
-[`/push`](../skills/push/SKILL.md#fast-path) commits all eligible changes in the
-invoking checkout only, pulls verified upstream `main`, then delivers all eligible
-commits to remote `main`. It includes staged, unstaged, deleted and ordinary
-non-ignored untracked files, including edits made after staging and released work
-by other authors. No separate completion note or marker is required.
-Narrower requests still win. Use `/git-commit-push` for its separate branch and
-sweep modes.
+[`/push`](../skills/push/SKILL.md) commits all eligible changes in every idle worktree,
+merges every local branch that is not on `main` yet, runs the required checks once on the
+combined result, and pushes `main` or merges a PR, as repository policy allows. It includes
+staged, unstaged, deleted and ordinary non-ignored untracked files and finished work by
+other sessions. No separate completion note or marker is required. `/push here` does the
+same for the invoking checkout only. Narrower requests still win.
 
-The skill checks provenance and writer inactivity, then rechecks HEAD, index
-bytes and file contents before staging explicit paths. It reports drift as
-`Save pending` and refreshes the affected evidence. Secrets, private runtime
-state, ignored output, active or uncertain ownership, pauses and recovery holds
-stay untouched. It reports exclusions by path and reason without contents.
-Linked checkouts give no access to canonical files. Only registration metadata
-is used for placement and boundaries, including nested worktrees.
+A read-only [inventory script](../skills/push/scripts/push_inventory.py) decides what needs work.
+It recognizes branches that already landed, including squashed and cherry-picked ones. `/push`
+lists these and leaves them alone:
 
-Local inspection and paginated GitHub discovery can run together. Remote-only
-Orbi work remains visible. Merged changes enter through upstream. Open Orbi PRs
-stay with their coordinator. Closed-unmerged, failed, paused and unknown work
-stays untouched. Incomplete API coverage holds dependent work while independent
-verified work can proceed.
+- worktrees where a program is running or files just changed;
+- Orbi delivery branches and worktrees, which their coordinator merges;
+- branches with no commit for 14 days, because old work can undo later changes: it asks
+  about them once, at the end;
+- conflicts without a clear resolution, detached or locked worktrees, and closed-unmerged PRs.
 
-After committing, the skill fetches once and fast-forwards or merges divergent
-history. It isolates unsafe landings. Matching tips skip duplicate checks and
-publication. A clean checkout ahead of main still needs delivery. Required checks
-and review apply to the assembled candidate. The skill pushes directly where
-permitted or opens and merges a PR under repository policy. Missing checks,
-missing review or an unmerged protected PR remain pending.
-
-After verifying inclusion on remote `main`, the skill scans the invoking checkout
-again. One follow-up pass delivers new eligible work that arrived during CI.
-Further arrivals stay visible as pending. Receipts identify the checkout, local
-commits, incoming changes, selected and final SHAs, checks, remote inclusion,
-remaining local sync and pending URLs with reasons and next actions. They say
-other worktrees were not inspected. Offline traces alone cannot prove live delivery.
+Secrets, private runtime state, ignored output, active or uncertain ownership, pauses and
+recovery holds stay uncommitted and are reported without contents. If files change during the
+commit step it reports `Save pending`. Missing checks, missing review or an unmerged protected
+PR remain pending. Success requires reading remote `main` back and finding every selected commit
+there. Offline traces alone cannot prove live delivery.
 
 ## Commands
 
@@ -128,7 +115,8 @@ keep their handlers; existing owners win collisions.
 | `/orbi [status\|version\|explain\|config\|health\|workers\|history\|events\|insights\|setup\|start\|update\|stop\|prune\|help]` | [Lifecycle controls and host inventory](../skills/orbi/SKILL.md): `status all [--work] [--verbose\|--json]` summarizes observable local deployments and GitHub API budget without repo selectors (partial coverage is explicit); `--work` adds per-repo issue counts; `version` reads the selected deployment engine release/revision without full status or bootstrap probes; bare status is read-only, setup starts by default via the existing start path; setup --prepare-only prepares without activation; authorized setup/start prepares if absent then schedules, stop drains without killing workers; Linux controls, macOS read-only status/version; help prints the action reference read-only on any platform |
 | `/git-commit-push` | Commit the current branch, sync and push its verified upstream with scoped changes (`no pull` or `no push` narrows it); `pull`, `sync` or `merge <branch>` only integrates |
 | `/git-commit-push all` | Also merge every finished worktree into the base branch: inventory first, merge only eligible clean unmerged ones, keep owned, unknown, dirty and locked worktrees |
-| `/push` | Save eligible invoking-checkout changes only, pull verified `main`, then deliver to `main` through the repository's landing route; other worktrees uninspected, open Orbi work reported without takeover |
+| `/push` | Commit idle worktrees, merge every unlanded branch, check once and deliver to `main` through the repository's landing route; stale, live, conflicting and Orbi-owned work is listed, not merged |
+| `/push here` | The same for the invoking checkout only |
 | `/lgtm` | [Continue within inherited authority](../skills/lgtm/SKILL.md): accept unambiguous choices, clarify only ambiguous planning choices; standalone plan approval does not authorize implementation |
 | `/docs-sync` | Maintain repository documentation |
 | `/update-kit` | [Refresh dedicated upstream source and reinstall the suite](../skills/update-kit/SKILL.md); explicit only, full-suite/restart effects; [preview and ownership](installation.md#update-kit) |

@@ -168,7 +168,7 @@ Los demás flujos de planificación y las solicitudes explícitas de no hacer pu
 - [`/goal`](skills/goal/SKILL.md) Sigue un objetivo y verifica cada criterio de finalización.
 - [`/lgtm`](skills/lgtm/SKILL.md) Acepta la última recomendación y continúa.
 - [`/git-commit-push`](skills/git-commit-push/SKILL.md) Guarda, sincroniza y publica la rama actual en su upstream verificado. `pull`, `sync` o `merge` solo integran. `all` incluye los worktrees terminados.
-- [`/push`](skills/push/SKILL.md) Guarda los cambios aptos de esta copia, actualiza desde `main` verificado y entrega a `main`.
+- [`/push`](skills/push/SKILL.md) Guarda, fusiona y envía todas las ramas y worktrees a `main`; `/push here` solo entrega esta copia.
 - [`/apk-get`](skills/apk-get/SKILL.md) Encuentra la app, compila un APK de release ARM64 y lo sube con `s3upload`.
 - [`/playstore-listing`](skills/playstore-listing/SKILL.md) Prepara textos e imágenes para todos los idiomas de la ficha de Google Play. Solo publica si se pide expresamente.
 - [`/autonomous-codebase-improver`](skills/autonomous-codebase-improver/SKILL.md) Mejora el repositorio con cambios pequeños y revisión independiente.

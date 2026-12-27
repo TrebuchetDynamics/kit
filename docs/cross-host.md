@@ -31,7 +31,7 @@ through canonical Ponytail and the portable common entry point. No automatic
 fetch/sync is added to skill loading. Standalone writable Plan With Me / Plan For Me
 use the shared [pre-analysis freshness check](../skills/shared/PLANNER-FRESHNESS.md#standalone-planner-freshness).
 Read-only/audit, restricted and coordinator substeps retain no-sync behavior. `/push` includes already-merged Orbi changes through verified upstream
-and reports open Orbi issues/PRs without taking over their coordinator/review route.
+and leaves open Orbi branches to their coordinator/review route.
 Caller restrictions and host permissions propagate across every handoff.
 
 ## Planning and delivery
@@ -594,7 +594,7 @@ All 13 `/autoresearch-<protocol>` commands are available. The other commands are
 `/genjutsu`, `/motion-graphics`, `/open-3d`, `/brand-identity`, `/ui-ux-pro-max`,
 `/procedural-drawing`, `/genart`, `/game-review`, `/beautify-github-readme`,
 `/lgtm`, `/git-commit-push` (current branch and its upstream) and `/push` (deliver
-to `main`). `/git-commit-push pull` or `merge <branch>` only integrates upstream changes.
+all branches and worktrees to `main`). `/git-commit-push pull` or `merge <branch>` only integrates upstream changes.
 The engineering pack is a reference, not a command; no
 `/engineering` or `/skill:engineering` entry is registered. Native `/skill:<name>`
 invocation is available for the registered skills; both skill names and command

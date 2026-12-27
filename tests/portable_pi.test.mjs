@@ -183,7 +183,7 @@ test('delivery help distinguishes current branch/upstream from main and preserve
   assert.equal(commands.get('git-commit-push').description,
     'Commit current branch, sync and push its upstream.');
   assert.equal(commands.get('push').description,
-    'Commit all changes here, pull, merge and push to main.');
+    'Commit, push and merge all branches and worktrees to main.');
   for (const name of ['git-commit-push', 'push']) {
     assert.ok(commands.get(name).description.length <= 60);
     for (const args of ['src/parser.py', 'src/parser.py; no push', 'audit; no writes']) {
@@ -306,14 +306,14 @@ test('Orbi dispatch forwards lifecycle arguments and queues in a busy session', 
 });
 
 
-test('Push loads its invoking-checkout main default and preserves narrower requests', async () => {
+test('Push loads its all-branches default and preserves narrower requests', async () => {
   const commands = new Map();
   const messages = [];
   register({registerCommand: (name, handler) => commands.set(name, handler),
     sendUserMessage: (...args) => messages.push(args)});
   await commands.get('push').handler('', {isIdle: () => true});
   assert.match(messages[0][0], /host-neutral Push workflow/);
-  assert.match(commands.get('push').description, /pull, merge and push to main/);
+  assert.match(commands.get('push').description, /merge all branches and worktrees to main/);
   assert.equal(messages[0][0].endsWith('User request (preserve scope and restrictions):\n'), true);
   assert.equal(messages[0][1], undefined);
   const restricted = 'dry run; no fetch; no sync; no commit; no push; only docs/';

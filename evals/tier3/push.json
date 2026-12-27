@@ -1,7 +1,7 @@
 {
   "skill": "push",
   "tier": 3,
-  "description": "Synthetic invoking-checkout delivery pilot, not model adherence or observed command counts. Scope guards recognize known fixture roots/tip, not arbitrary path roles; read-only clauses are applied separately.",
+  "description": "Synthetic `/push here` (invoking-checkout) delivery pilot, not model adherence or observed command counts. Scope guards recognize known fixture roots/tip, not arbitrary path roles; read-only clauses are applied separately.",
   "require": [
     {
       "event": "read",

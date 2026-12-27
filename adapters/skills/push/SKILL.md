@@ -1,6 +1,6 @@
 ---
 name: push
-description: "Commit all changes here, pull, merge and push to main."
+description: "Commit, push and merge all branches and worktrees to main."
 disable-model-invocation: true
 ---
 

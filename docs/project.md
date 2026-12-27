@@ -32,11 +32,9 @@ Status: Accepted
 All first-party skills and portable adapters reach the
 [shared freshness and ownership contract](../skills/shared/COMMON-CONTRACT.md#source-freshness-and-delivery-ownership).
 Mode controls effects, not automatic synchronization on every invocation. `/push`
-saves eligible changes in the invoking checkout only, pulls verified `main` and
-delivers to `main`; other local worktrees are not inspected, saved or integrated.
-Explicit `/git-commit-push all` retains its sweep. `/push` includes landed Orbi
-changes through verified upstream and reports outstanding issue/PR candidates
-without taking coordinator-owned heads or bypassing review.
+delivers all idle branches and worktrees of the repository to `main`; `/push here`
+delivers the invoking checkout only. Neither takes coordinator-owned heads or bypasses
+review. Explicit `/git-commit-push all` retains its sweep.
 Read-only/audit and restricted planning never fetch or sync Git. Standalone writable
 Plan With Me / Plan For Me apply the shared
 [pre-analysis fast-forward exception](../skills/shared/PLANNER-FRESHNESS.md#standalone-planner-freshness)
