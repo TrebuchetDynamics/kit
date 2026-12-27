@@ -4343,6 +4343,30 @@ def update_pending(snapshot):
              if item['state'] not in INACTIVE_STATES] + snapshot.get('pending_jobs', []))
 
 
+def insights_pending(ctx, target):
+    """Running or queued weekly Insights work: it uses the engine but takes no worker slot."""
+    prefix = target.prefix + '-insights@'
+    proc = ctx.run(['systemctl', '--user', 'list-units', '--no-legend', '--no-pager', '--full',
+                    '--all', '--plain', prefix + '*.service'], allow_failure=True)
+    rows = [line.split() for line in proc.stdout.splitlines() if line.strip()]
+    if proc.returncode or any(len(row) < 4 or not row[0].startswith(prefix) for row in rows):
+        raise ControlError('scheduler_unavailable', 'cannot read the Insights service inventory',
+                           fix='restore complete systemd user-session inventory before retrying')
+    return ([{'unit': row[0], 'state': row[2]} for row in rows if row[2] not in INACTIVE_STATES]
+            + [{'id': job_id, 'unit': name, 'state': 'queued', 'job': verb}
+               for job_id, (name, verb) in scheduler_jobs(ctx).items()
+               if name.startswith(prefix) and name.endswith('.service')])
+
+
+def require_insights_idle(ctx, target, action):
+    pending = insights_pending(ctx, target)
+    if pending:
+        raise ControlError('update_busy', f'{action} not applied: a weekly Insights run is using this engine',
+                           fix=f'wait for {pending[0]["unit"]} to finish before rerunning /orbi {action}'
+                               + (', or add --wait' if action == 'update' else ''),
+                           evidence={'pending_services': pending})
+
+
 # Distribution-wide drop-ins that only change how a stop/start timeout fails
 # (Fedora's systemd ships TimeoutStopFailureMode=abort for every service).
 VENDOR_DROPIN_DIRS = (Path('/usr/lib/systemd/system/service.d'), Path('/usr/lib/systemd/user/service.d'))
@@ -4471,10 +4495,11 @@ def wait_for_workers(ctx, target, snapshot, *, action='update', deadline=None):
     fleet = deadline is not None
     if deadline is None:
         deadline = time.monotonic() + UPDATE_WAIT_MINUTES * 60
-    while pending := update_pending(snapshot):
+    while pending := update_pending(snapshot) + (insights := insights_pending(ctx, target)):
         workers = sum(item['state'] not in INACTIVE_STATES for item in snapshot['services'].values())
         jobs = len(snapshot['pending_jobs'])
-        finishing = f'{workers} worker(s)' + (f' and {jobs} scheduler job(s)' if jobs else '')
+        finishing = (f'{workers} worker(s)' + (f' and {jobs} scheduler job(s)' if jobs else '')
+                     + (f' and {len(insights)} Insights run(s)' if insights else ''))
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             limit = 'the fleet drain deadline' if fleet else f'{UPDATE_WAIT_MINUTES} minutes'
@@ -5096,6 +5121,10 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
             known_indices = snapshot['inventory']['additional_instances'] if setting or fleet else ()
             ctx.lifecycle_home = target.deploy_home
             activation = 'held' if args.stop else 'pending'
+            if not args.wait:
+                # Refuse before pausing: stopping workers must not kill an Insights run.
+                current = {'step': 'verify_insights_idle', 'mutation': 'none'}
+                require_insights_idle(ctx, target, action)
             if args.stop:
                 activation_reason = 'scheduling was already stopped' if setting else 'explicit --stop'
             else:
@@ -5150,6 +5179,7 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
                 current = {'step': 'wait_for_workers', 'mutation': 'none'}
                 raise pending
             require_quiescent(ctx, target, known_indices=known_indices)
+            require_insights_idle(ctx, target, action)
             steps.append({'step': 'recheck_target', 'status': 'ok'})
 
             def read_target():
@@ -8263,8 +8293,10 @@ def command_update_all(ctx, args):
             if checkout_owners[target.deploy_home] > 1:
                 raise ControlError('config_conflict', 'multiple configs share this deployment engine checkout',
                                    fix='verify that each config has its own deploy_home before updating')
+            # Orbi installs a weekly `-insights` service beside each deployment's workers.
             if any(unit['manager'] != 'user' or unit['binding']['state'] != 'verified' or not re.fullmatch(
-                    re.escape(target.prefix) + r'@(?:[1-9][0-9]*)?\.service', unit['unit'])
+                    re.escape(target.prefix) + r'(?:-insights)?@(?:[1-9][0-9]*)?\.service', unit['unit'])
+                   or (unit['kind'] == 'runner' and unit['unit'].startswith(target.prefix + '-insights@'))
                    or any(timer != unit['unit'].removesuffix('.service') + '.timer'
                           for timer in unit['timers'])
                    for unit in bindings.get(config, ())):
