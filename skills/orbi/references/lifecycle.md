@@ -180,7 +180,9 @@ With `--wait`, after disabling owned timers and cancelling verified queued start
 it lets running workers finish without stopping them. It polls once a minute and
 prints progress to stderr (JSON on stdout is unchanged). If work remains at the
 30-minute deadline, it returns `update_busy` with scheduling still paused and no
-engine update. Check status and rerun the bound `--wait` command after work finishes.
+engine update. A weekly Insights run uses the same engine, so `--wait` also waits for it.
+Without `--wait`, `update` (or a `start` that needs an engine update) returns `update_busy`
+before pausing anything; it never stops an Insights run. Check status and rerun the bound `--wait` command after work finishes.
 Before source mutation it rechecks repository/config/source ownership, cleanliness
 and scheduler inactivity. Failed quiesce blocks sync and reports completed steps.
 
@@ -218,7 +220,9 @@ and continued stopped scheduling for `--stop`.
 On Linux, `update all` discovers local configs as `status all` does, without
 needing a checkout or querying GitHub API budget. Each update runs from the
 config's canonical `repo_dir` using the usual per-deployment safety checks.
-Only supported current-user timer/service bindings are changed. If either
+Only supported current-user timer/service bindings are changed. The deployment's
+weekly Insights units are accepted and left scheduled; a running Insights job is
+waited for like a worker. If either
 local manager inventory is unavailable, the helper cannot rule out a second
 worker using the same config and refuses to update. Mixed or unverified timer
 scheduling is refused rather than normalized. `--dry-run`

@@ -187,7 +187,12 @@ for rule in rules:
     if rule.get("sleep"):
         import time
         time.sleep(rule["sleep"])
-    sys.stdout.write(rule.get("stdout", ""))
+    stdout = rule.get("stdout", "")
+    if name == "systemctl" and "list-units" in argv and "-insights@" in argv[-1]:
+        # Like systemctl's own glob: worker rows never answer an Insights query.
+        stdout = "".join(line for line in stdout.splitlines(True)
+                         if line.startswith(argv[-1].partition("*")[0]))
+    sys.stdout.write(stdout)
     sys.stderr.write(rule.get("stderr", ""))
     sys.exit(int(rule.get("exit", 0)))
 if name == 'orbi' and argv[:1] == ['explain']:
@@ -8695,6 +8700,10 @@ class FleetUpdateTests(unittest.TestCase):
                 service_file = h.unit_dir / f'orbi-{name}@.service'
                 timer_file.write_text('[Timer]\n')
                 service_file.write_text(f'[Service]\nEnvironment="ORBI_CONFIG={config}"\n')
+                # Every real deployment also has Orbi's weekly Insights units.
+                (h.unit_dir / f'orbi-{name}-insights@.timer').write_text('[Timer]\n')
+                (h.unit_dir / f'orbi-{name}-insights@.service').write_text(
+                    f'[Service]\nEnvironment="ORBI_CONFIG={config}"\nExecStart=%h/.local/bin/orbi insights\n')
                 paused, synced = str(deploy / 'paused'), str(deploy / 'synced')
                 scheduled = index != 1
                 rules += [
@@ -9468,6 +9477,47 @@ class SchedulingUpdateTests(unittest.TestCase):
                     self.assertEqual(doc['engine_update'], 'updated')
                     self.assertEqual(doc['scheduler_confirmation'], 'enabled_active')
                     self.assertEqual(sum('sync-engine-source' in a for a in calls), 1)
+
+    def test_running_insights_job_is_waited_for_and_never_stopped(self):
+        for wait in (False, True):
+            with self.subTest(wait=wait):
+                self.h = self.fresh(f'insights-{wait}')
+                self.active_rules()
+                config = self.h.deploy / 'orbi.toml'
+                unit = f'{self.prefix}-insights@1.service'
+                sleeps, run = [], helper.Context.run
+
+                def run_with_insights(ctx, argv, **kwargs):
+                    if argv[0] == 'systemctl' and 'list-units' in argv and '-insights@' in argv[-1]:
+                        state = 'inactive dead' if sleeps else 'activating start'
+                        return subprocess.CompletedProcess(argv, 0, f'{unit} loaded {state} Insights\n', '')
+                    return run(ctx, argv, **kwargs)
+
+                def sleep(seconds):
+                    self.assertFalse(any('sync-engine-source' in c['argv'] for c in self.h.calls()))
+                    sleeps.append(seconds)
+
+                out, err = io.StringIO(), io.StringIO()
+                clock = mock.Mock(monotonic=lambda: 60 * len(sleeps), sleep=sleep)
+                with mock.patch.object(helper, 'time', clock), \
+                        mock.patch.object(helper.Context, 'run', run_with_insights):
+                    code = helper.main(['update', '--config', str(config), '--json',
+                                        *(['--wait'] if wait else [])],
+                                       cwd=self.h.root, env=self.h.env, platform='linux',
+                                       stdout=out, stderr=err)
+                doc = json.loads(out.getvalue())
+                calls = [c['argv'] for c in self.h.calls()]
+                self.assertFalse([a for a in calls if unit in a and {'stop', 'kill', 'disable'} & set(a)])
+                if wait:
+                    self.assertEqual(code, 0, doc)
+                    self.assertEqual(sleeps, [60])
+                    self.assertIn('1 Insights run(s)', err.getvalue())
+                    self.assertEqual(doc['engine_update'], 'updated')
+                else:
+                    self.assertNotEqual(code, 0, doc)
+                    self.assertEqual(doc['error']['code'], 'update_busy')
+                    self.assertEqual(doc['pending_services'], [{'unit': unit, 'state': 'activating'}])
+                    self.assertFalse(any({'disable', 'stop', 'sync-engine-source'} & set(a) for a in calls))
 
     def test_missing_duplicate_and_conflicting_config_never_guess_or_pause(self):
         for kind in ('missing', 'duplicate', 'conflicting'):
