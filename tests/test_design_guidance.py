@@ -34,6 +34,16 @@ class DesignGuidanceTests(unittest.TestCase):
         self.assertIn('\n## Synthesis\n', self.guide)
         return ' '.join(skill.split())
 
+    def test_screen_guidance_distinguishes_navigation_from_selection(self):
+        for name in ('impeccable', 'ui-ux-pro-max'):
+            with self.subTest(name=name):
+                self.assertIn('](../shared/UI-DETAILS.md)', self.workflow(name))
+        details = ' '.join((self.package / 'skills/shared/UI-DETAILS.md').read_text().split())
+        for rule in ('full row a single named link', 'pressing Enter',
+                     'controls outside the link', 'never opens the record',
+                     'slow success, zero results and failure'):
+            self.assertIn(rule, details)
+
     def test_selection_requires_trait_evidence_not_just_a_name_hit(self):
         synthesis = ' '.join(self.guide.partition('\n## Synthesis\n')[2].split())
         for rule in ('local brief', '`DESIGN.md`', '`MASTER.md`', 'approved assets', 'tokens',
