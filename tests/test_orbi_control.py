@@ -416,6 +416,10 @@ class Harness:
                 + str(service_config or self.deploy / 'orbi.toml') + '"\n')
             timer_file.write_text('[Timer]\n')
         rules = []
+        if not installed:
+            # systemd 255 silently exits 1 when no unit file matches the pattern.
+            rules.append({'tool': 'systemctl', 'argv_contains': ['list-unit-files', prefix + '@*'],
+                          'exit': 1})
         for index in sorted(set(range(1, helper.MAX_INSTANCES + 1)) | set(services) | set(timers) | set(enabled)):
             if installed:
                 rules.extend(self.loaded_unit_rule(f'{prefix}@{index}.{kind}', service_config=service_config)
@@ -8337,8 +8341,10 @@ class PauseUpdateTests(unittest.TestCase):
     def test_installed_surplus_timer_outside_fixed_scan_is_disabled(self):
         timer = f'{self.prefix}@12.timer'
         self.pause_rules(timers={12: 'active'}, enabled={12: True}, extra=[
-            {'tool': 'systemctl', 'argv_contains': ['list-unit-files'],
-             'stdout': f'{timer} enabled enabled\n'}])
+            {'tool': 'systemctl', 'argv_contains': ['list-unit-files', '--type=service,timer'],
+             'stdout': ('orbi-a@14.timer enabled enabled\n'
+                        f'{self.prefix}-insights@1.timer enabled enabled\n'
+                        f'{self.prefix}@.service static -\n{timer} enabled enabled\n')}])
         code, doc, err = self.update()
         self.assertEqual(code, 0, (doc, err))
         self.assertIn(timer, doc['disabled_timers'])
@@ -8394,6 +8400,9 @@ class PauseUpdateTests(unittest.TestCase):
                  'scheduler_unavailable'),
                 ('bad-inventory', [{'tool': 'systemctl', 'argv_contains': ['list-unit-files'],
                                     'stdout': 'unreadable\n'}], 'scheduler_unavailable'),
+                ('wrong-prefix', [{'tool': 'systemctl', 'argv_contains': ['list-units'],
+                                   'stdout': 'orbi-a@1.service loaded active running Worker\n'}],
+                 'scheduler_unavailable'),
                 ('installed-inventory', [{'tool': 'systemctl', 'argv_contains': ['list-unit-files'], 'exit': 1}],
                  'scheduler_unavailable'),
                 ('unowned-loaded', [{'tool': 'systemctl', 'argv_contains': ['list-units'],
