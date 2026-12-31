@@ -1066,6 +1066,10 @@ by installed `orbi*.service` units. A remote machine's ownership is not
 visible; report it as unavailable and never claim a cross-machine lock or
 aggregate capacity guarantee. `max_concurrency` is per deployment.
 
+If no config names the current origin but a visible config points its `repo_dir`
+at this checkout, the helper reports `config_mismatch`. Check for a repository
+rename and verify `source_repos` and `repo_dir` before retrying setup.
+
 For repository-scoped discovery, a valid config must own the repository before
 an invalid discovered config can be skipped. If the invalid file's text names
 this repository, repair it before retrying. Skipped configs are named in a

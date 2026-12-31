@@ -497,6 +497,14 @@ def select_target(ctx, repo, explicit_config=None, *, require=False):
                            exit_code=2)
     if matching:
         return matching[0]
+    # A repository rename can leave the checkout bound under its old name.
+    bound = [str(item.config_path) for item in deployments if item.repo_dir == repo.path]
+    if bound:
+        raise ControlError(
+            'config_mismatch',
+            f'origin {repo.full} for {repo.path} does not match source_repos in {", ".join(bound)}',
+            fix='verify the checkout origin and reconcile repo_dir and source_repos in the existing config',
+            exit_code=2)
     if require:
         raise ControlError('not_prepared',
                            f'no Orbi deployment owns {repo.full}',
@@ -4260,31 +4268,43 @@ def parse_list_jobs(text, limit=None):
     return jobs
 
 
+def scheduler_units(ctx, prefix, command):
+    """Read loaded or installed units for one deployment, including templates."""
+    argv = ['systemctl', '--user', command, '--no-legend', '--no-pager', '--full', '--all']
+    loaded = command == 'list-units'
+    if loaded:
+        argv.extend(('--plain', prefix + '@*'))
+    else:
+        # A list-unit-files glob with no matches can exit 1 just like a failed read.
+        argv.append('--type=service,timer')
+    proc = ctx.run(argv, allow_failure=True)
+    if proc.returncode or len(proc.stdout) > 4 * 1024 * 1024:
+        raise ControlError('scheduler_unavailable', f'cannot read scheduler {command}',
+                           fix='restore complete systemd user-session inventory before retrying')
+    names = set()
+    for line in proc.stdout.splitlines():
+        fields = line.split()
+        if not fields:
+            continue
+        unit = fields[0]
+        matches = unit.startswith(prefix + '@')
+        if (len(fields) < (4 if loaded else 2) or not FLEET_UNIT_NAME.fullmatch(unit)
+                or (loaded and not matches)):
+            raise ControlError('scheduler_unavailable', f'invalid scheduler {command} inventory',
+                               fix='restore complete systemctl unit inventory before retrying')
+        if matches:
+            names.add(unit)
+    return names
+
+
 def update_observation(ctx, target, *, known_indices=()):
     """Discover all relevant loaded/installed instances and queued jobs, not just slots."""
     scan_last = max(MAX_INSTANCES, target.max_concurrency)
     indices = set(range(1, scan_last + 1)) | set(known_indices)
     pattern = re.compile(re.escape(target.prefix) + r'@([1-9][0-9]*)\.(?:timer|service)')
-    discovered = set()
-    for command in ('list-units', 'list-unit-files'):
-        argv = ['systemctl', '--user', command, '--no-legend', '--no-pager', '--full',
-                '--all', target.prefix + '@*']
-        if command == 'list-units':
-            argv.append('--plain')
-        proc = ctx.run(argv, allow_failure=True)
-        if proc.returncode != 0:
-            raise ControlError('scheduler_unavailable', f'cannot read scheduler {command}',
-                               fix='restore complete systemd user-session inventory before retrying')
-        for line in proc.stdout.splitlines():
-            fields = line.split()
-            if not fields:
-                continue
-            if (len(fields) < (4 if command == 'list-units' else 2)
-                    or not fields[0].startswith(target.prefix + '@')):
-                raise ControlError('scheduler_unavailable', 'target scheduler inventory is unreadable',
-                                   fix='restore complete systemctl unit inventory before retrying')
-            if fields[0] not in {target.prefix + '@.timer', target.prefix + '@.service'}:
-                discovered.add(fields[0])
+    discovered = scheduler_units(ctx, target.prefix, 'list-units')
+    discovered.update(scheduler_units(ctx, target.prefix, 'list-unit-files'))
+    discovered.difference_update({target.prefix + '@.timer', target.prefix + '@.service'})
     jobs = [{'id': job_id, 'unit': name, 'state': 'queued', 'job': verb}
             for job_id, (name, verb) in scheduler_jobs(ctx).items()
             if name.startswith(target.prefix + '@')]
@@ -7902,30 +7922,9 @@ def prune_has_instances(ctx, prefix):
     """Do not probe names with `show`: that can load an otherwise unloaded unit."""
     if any(name.startswith(prefix + '@') for name, _ in scheduler_jobs(ctx).values()):
         return True
-    for command in ('list-unit-files', 'list-units'):
-        argv = ['systemctl', '--user', command, '--no-legend', '--no-pager', '--full', '--all']
-        if command == 'list-units':
-            argv.extend(('--plain', prefix + '@*'))
-        else:
-            # A pattern with no installed match can return nonzero; use the
-            # full typed inventory to distinguish absence from a failed read.
-            argv.append('--type=service,timer')
-        proc = ctx.run(argv, allow_failure=True)
-        if proc.returncode or len(proc.stdout) > 4 * 1024 * 1024:
-            raise ControlError('scheduler_unavailable', f'cannot read scheduler {command}',
-                               fix='restore complete systemd user-session inventory before retrying prune')
-        for line in proc.stdout.splitlines():
-            fields = line.split()
-            if not fields:
-                continue
-            unit = fields[0]
-            if len(fields) < (4 if command == 'list-units' else 2) or not FLEET_UNIT_NAME.fullmatch(unit):
-                raise ControlError('scheduler_unavailable', f'invalid scheduler {command} inventory',
-                                   fix='restore complete systemd user-session inventory before retrying prune')
-            if unit.startswith(prefix + '@') and (command == 'list-units'
-                    or unit not in {prefix + '@.timer', prefix + '@.service'}):
-                return True
-    return False
+    installed = scheduler_units(ctx, prefix, 'list-unit-files')
+    return bool(installed - {prefix + '@.timer', prefix + '@.service'}
+                or scheduler_units(ctx, prefix, 'list-units'))
 
 
 def registered_worktrees(git):
