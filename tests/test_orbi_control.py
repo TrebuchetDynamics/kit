@@ -195,6 +195,9 @@ for rule in rules:
     sys.stdout.write(stdout)
     sys.stderr.write(rule.get("stderr", ""))
     sys.exit(int(rule.get("exit", 0)))
+if name == "systemctl" and "list-unit-files" in argv and any("@" in part for part in argv):
+    # Like systemd 255: a unit-file pattern that matches nothing exits 1 silently.
+    sys.exit(1)
 if name == 'orbi' and argv[:1] == ['explain']:
     sys.exit('missing scoped explain fixture')
 if name == 'systemctl' and argv[:5] == ['--user', 'show', '-p', 'NeedDaemonReload', '--value']:
