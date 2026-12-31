@@ -497,6 +497,14 @@ def select_target(ctx, repo, explicit_config=None, *, require=False):
                            exit_code=2)
     if matching:
         return matching[0]
+    # A repository rename can leave the checkout bound under its old name.
+    bound = [str(item.config_path) for item in deployments if item.repo_dir == repo.path]
+    if bound:
+        raise ControlError(
+            'config_mismatch',
+            f'origin {repo.full} for {repo.path} does not match source_repos in {", ".join(bound)}',
+            fix='verify the checkout origin and reconcile repo_dir and source_repos in the existing config',
+            exit_code=2)
     if require:
         raise ControlError('not_prepared',
                            f'no Orbi deployment owns {repo.full}',

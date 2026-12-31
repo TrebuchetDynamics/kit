@@ -1894,6 +1894,26 @@ class FirstDeploymentTests(unittest.TestCase):
                     self.assertFalse(doc['error']['mutated'])
                     self.assertEqual(snapshot(self.h.home), before)
 
+    def test_changed_origin_does_not_make_a_bound_checkout_look_unprepared(self):
+        h = self.h
+        config = h.data_home / 'orbi-previous/orbi.toml'
+        config.parent.mkdir()
+        config.write_text(f'source_repos = ["example/previous"]\nrepo_dir = "{h.repo}"\n')
+        before = snapshot(h.home)
+        for action in ('status', 'version', 'setup', 'start', 'update'):
+            with self.subTest(action=action):
+                h.clear_calls()
+                code, doc, err = h.run(action, dry_run=action not in ('status', 'version'),
+                                       options=self.options if action in ('setup', 'start') else [])
+                self.assertEqual(code, 2, (doc, err))
+                self.assertEqual(doc['error']['code'], 'config_mismatch')
+                self.assertIn(str(config), doc['error']['message'])
+                self.assertIn(REPO, doc['error']['message'])
+                self.assertIn('source_repos', doc['error']['fix'])
+                self.assertFalse(doc['error']['mutated'])
+                self.assertEqual(snapshot(h.home), before)
+                self.assertTrue(all(c['tool'] == 'git' for c in h.calls()))
+
     def test_start_refuses_existing_partial_foreign_and_explicit_missing_targets(self):
         for state in ('explicit-missing', 'foreign', 'partial', 'resume'):
             with self.subTest(state=state):
