@@ -416,6 +416,10 @@ class Harness:
                 + str(service_config or self.deploy / 'orbi.toml') + '"\n')
             timer_file.write_text('[Timer]\n')
         rules = []
+        if not installed:
+            # systemd 255 silently exits 1 when no unit file matches the pattern.
+            rules.append({'tool': 'systemctl', 'argv_contains': ['list-unit-files', prefix + '@*'],
+                          'exit': 1})
         for index in sorted(set(range(1, helper.MAX_INSTANCES + 1)) | set(services) | set(timers) | set(enabled)):
             if installed:
                 rules.extend(self.loaded_unit_rule(f'{prefix}@{index}.{kind}', service_config=service_config)
@@ -1889,6 +1893,26 @@ class FirstDeploymentTests(unittest.TestCase):
                     self.assertEqual(doc['error']['code'], 'bootstrap_override_refused')
                     self.assertFalse(doc['error']['mutated'])
                     self.assertEqual(snapshot(self.h.home), before)
+
+    def test_changed_origin_does_not_make_a_bound_checkout_look_unprepared(self):
+        h = self.h
+        config = h.data_home / 'orbi-previous/orbi.toml'
+        config.parent.mkdir()
+        config.write_text(f'source_repos = ["example/previous"]\nrepo_dir = "{h.repo}"\n')
+        before = snapshot(h.home)
+        for action in ('status', 'version', 'setup', 'start', 'update'):
+            with self.subTest(action=action):
+                h.clear_calls()
+                code, doc, err = h.run(action, dry_run=action not in ('status', 'version'),
+                                       options=self.options if action in ('setup', 'start') else [])
+                self.assertEqual(code, 2, (doc, err))
+                self.assertEqual(doc['error']['code'], 'config_mismatch')
+                self.assertIn(str(config), doc['error']['message'])
+                self.assertIn(REPO, doc['error']['message'])
+                self.assertIn('source_repos', doc['error']['fix'])
+                self.assertFalse(doc['error']['mutated'])
+                self.assertEqual(snapshot(h.home), before)
+                self.assertTrue(all(c['tool'] == 'git' for c in h.calls()))
 
     def test_start_refuses_existing_partial_foreign_and_explicit_missing_targets(self):
         for state in ('explicit-missing', 'foreign', 'partial', 'resume'):
@@ -8337,8 +8361,10 @@ class PauseUpdateTests(unittest.TestCase):
     def test_installed_surplus_timer_outside_fixed_scan_is_disabled(self):
         timer = f'{self.prefix}@12.timer'
         self.pause_rules(timers={12: 'active'}, enabled={12: True}, extra=[
-            {'tool': 'systemctl', 'argv_contains': ['list-unit-files'],
-             'stdout': f'{timer} enabled enabled\n'}])
+            {'tool': 'systemctl', 'argv_contains': ['list-unit-files', '--type=service,timer'],
+             'stdout': ('orbi-a@14.timer enabled enabled\n'
+                        f'{self.prefix}-insights@1.timer enabled enabled\n'
+                        f'{self.prefix}@.service static -\n{timer} enabled enabled\n')}])
         code, doc, err = self.update()
         self.assertEqual(code, 0, (doc, err))
         self.assertIn(timer, doc['disabled_timers'])
@@ -8394,6 +8420,9 @@ class PauseUpdateTests(unittest.TestCase):
                  'scheduler_unavailable'),
                 ('bad-inventory', [{'tool': 'systemctl', 'argv_contains': ['list-unit-files'],
                                     'stdout': 'unreadable\n'}], 'scheduler_unavailable'),
+                ('wrong-prefix', [{'tool': 'systemctl', 'argv_contains': ['list-units'],
+                                   'stdout': 'orbi-a@1.service loaded active running Worker\n'}],
+                 'scheduler_unavailable'),
                 ('installed-inventory', [{'tool': 'systemctl', 'argv_contains': ['list-unit-files'], 'exit': 1}],
                  'scheduler_unavailable'),
                 ('unowned-loaded', [{'tool': 'systemctl', 'argv_contains': ['list-units'],
