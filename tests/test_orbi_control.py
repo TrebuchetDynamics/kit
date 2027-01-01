@@ -4757,6 +4757,38 @@ class InstallerFleetTests(unittest.TestCase):
             helper.fleet_service(ctx, manager, name, rebound,
                                  helper.fleet_fragments(ctx, manager, name, rebound))
 
+    def test_cleanup_binding_survives_stop_but_not_hook_changes(self):
+        ctx, manager, values, _, _ = self.clean_targets_worker()
+        name = values['Id']
+        fragments = helper.fleet_fragments(ctx, manager, name, values)
+        target, runner, _ = helper.fleet_service(ctx, manager, name, values, fragments)
+        unit = helper.fleet_bound_unit(manager, name, target.config_path, values, fragments, runner=runner)
+        stopped = values['ExecStopPost'].replace(
+            ' ; }', ' ; start_time=[now] ; stop_time=[now] ; pid=42 ; code=exited ; status=0 ; }')
+        with mock.patch.object(helper, 'fleet_unit', return_value=values):
+            values['ExecStopPost'] = stopped
+            helper.fleet_verify_units(ctx, [unit], idle=True)
+            for change in (stopped.replace('ignore_errors=yes', 'ignore_errors=no'),
+                           stopped.replace('timeout 75', 'timeout 70'), stopped + ' ' + stopped):
+                with mock.patch.dict(values, ExecStopPost=change), self.assertRaises(helper.ControlError):
+                    helper.fleet_verify_units(ctx, [unit])
+            # An in-place rewrite leaves both the inode and mode unchanged.
+            (self.h.home / helper.CLEAN_TARGETS_SCRIPT).write_text('#!/bin/sh\nexit 1\n')
+            with self.assertRaisesRegex(helper.ControlError, 'identity'):
+                helper.fleet_verify_units(ctx, [unit])
+
+    def test_cleanup_hook_requires_matching_template_and_owner_execute(self):
+        ctx, manager, values, _, _ = self.clean_targets_worker()
+        name = values['Id']
+        config = self.h.deploy / 'orbi.toml'
+        config.write_text(config.read_text().replace('kit-test', 'other-test'))
+        fragments = helper.fleet_fragments(ctx, manager, name, values)
+        with self.assertRaisesRegex(helper.ControlError, 'cleanup override'):
+            helper.fleet_service(ctx, manager, name, values, fragments)
+        (self.h.home / helper.CLEAN_TARGETS_SCRIPT).chmod(0o655)
+        with self.assertRaisesRegex(helper.ControlError, 'cleanup helper'):
+            helper.fleet_fragments(ctx, manager, name, values)
+
     def test_scoped_stop_check_accepts_reviewed_clean_targets_override(self):
         ctx, _, values, dropin, _ = self.clean_targets_worker()
         target = helper.deployment_from(self.h.deploy / 'orbi.toml')
@@ -4873,7 +4905,12 @@ class InstallerFleetTests(unittest.TestCase):
 
         with mock.patch.object(helper, 'FLEET_RUNTIME_ROOT', runtime):
             self.assertTrue(inspect()[1])
-            for change in ('CPUQuota=200%', 'CPUQuota=150%\nExecStart=/bin/false'):
+            dropin.write_text(dropin.read_text().replace('150%', '600%'))
+            with self.assertRaisesRegex(helper.ControlError, 'runtime quota'):
+                inspect()
+            quota.write_text('[Service]\nCPUQuota=600%\n')
+            self.assertTrue(inspect()[1])
+            for change in ('CPUQuota=200%', 'CPUQuota=600%\nExecStart=/bin/false'):
                 quota.write_text(f'[Service]\n{change}\n')
                 with self.assertRaises(helper.ControlError):
                     inspect()

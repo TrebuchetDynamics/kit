@@ -2761,7 +2761,7 @@ def journal_worker(ctx, unit, manager, binding):
             clean.append(path)
     # Reject unrelated overrides that could redirect the config or lock directory.
     override, = [path for path in dropins if not benign_vendor_dropin(path)
-                 and not fleet_cap_quota(account, unit, path) and path not in clean]
+                 and path != fleet_cap_quota_path(account, unit) and path not in clean]
     wrapper = fleet_worker_cap(ctx, account, unit, binding, override)
     child, = bounded_text(HOST_PROC / pid / 'task' / pid / 'children', 256).split()
     if not re.fullmatch(r'[1-9][0-9]*', child):
@@ -4444,7 +4444,7 @@ def reviewed_cap_override(ctx, unit, values, dropins, *, ignore=()):
     skipped = {Path(path) for path in ignore}
     try:
         override, = [path for path in map(Path, dropins) if not benign_vendor_dropin(path)
-                     and not fleet_cap_quota(account, unit, path) and path not in skipped]
+                     and path != fleet_cap_quota_path(account, unit) and path not in skipped]
         fleet_worker_cap(ctx, account, unit, values, override)
     except (ControlError, OSError, ValueError):
         return False
@@ -4510,10 +4510,8 @@ def require_quiesce_unit(ctx, target, unit):
         return
     clean_exec = None
     if clean_markers:
-        clean = list(clean_markers.values())
-        if (len(clean) != 1 or target.repo_dir is None
-                or Path(clean[0]['repo_dir']) != target.repo_dir
-                or target.source_repos != (clean[0]['source'],)):
+        if (len(clean_markers) != 1 or unit.partition('@')[0] != target.prefix
+                or Path(fragment) != user_unit_dir(ctx) / (target.prefix + '@.service')):
             raise conflict
         helper = home_dir(ctx) / CLEAN_TARGETS_SCRIPT
         expected = (('/usr/bin/timeout',
@@ -6609,7 +6607,7 @@ FLEET_CAP_DROPIN = FLEET_CAP_HEADER + b'CPUQuota=150%\nMemoryHigh=12G\n'
 
 
 def fleet_cap_dropin(data):
-    """Accept only the reviewed launcher with bounded resource limits."""
+    """Return the configured CPU quota only for a verified launcher and limits."""
     if not data.startswith(FLEET_CAP_HEADER):
         return False
     rest = data[len(FLEET_CAP_HEADER):]
@@ -6621,9 +6619,11 @@ def fleet_cap_dropin(data):
         if not sep or key in limits or key not in {b'CPUQuota', b'MemoryHigh'}:
             return False
         limits[key] = value
-    return (set(limits) == {b'CPUQuota', b'MemoryHigh'}
-            and re.fullmatch(rb'[1-9][0-9]{0,3}%', limits[b'CPUQuota']) is not None
-            and re.fullmatch(rb'[1-9][0-9]*(?:\.[0-9]+)?[KMGT]?', limits[b'MemoryHigh']) is not None)
+    if (set(limits) != {b'CPUQuota', b'MemoryHigh'}
+            or not re.fullmatch(rb'[1-9][0-9]{0,3}%', limits[b'CPUQuota'])
+            or not re.fullmatch(rb'[1-9][0-9]*(?:\.[0-9]+)?[KMGT]?', limits[b'MemoryHigh'])):
+        return False
+    return limits[b'CPUQuota']
 
 
 def fleet_worker_cap(ctx, manager, name, values, path):
@@ -6641,8 +6641,17 @@ def fleet_worker_cap(ctx, manager, name, values, path):
             or re.findall(r'^ExecStart=(.*)$', bounded_text(template), re.M) != ['%h/.local/bin/orbi']):
         fleet_refuse(f'{label}: unverified orbi-cap worker command or template')
     override = fleet_owned_fragment(path, manager.uid)
-    if override[3] != manager.uid or not fleet_cap_dropin(override[-1]):
+    quota = fleet_cap_dropin(override[-1])
+    if override[3] != manager.uid or not quota:
         fleet_refuse(f'{label}: unverified orbi-cap load-limit override')
+    runtime = fleet_cap_quota_path(manager, name)
+    if runtime in map(Path, shlex.split(values.get('DropInPaths', ''))):
+        # systemctl set-property --runtime may repeat, but not change, this worker's quota.
+        binding = fleet_owned_fragment(runtime, manager.uid)
+        lines = [line for line in binding[-1].split(b'\n') if line and not line.startswith(b'#')]
+        if (binding[3] != manager.uid or b'\\' in binding[-1]
+                or lines != [b'[Service]', b'CPUQuota=' + quota]):
+            fleet_refuse(f'{label}: unverified orbi-cap runtime quota')
     try:
         with fleet_open_repair_fragment(wrapper) as fd:
             info = os.fstat(fd)
@@ -6655,16 +6664,8 @@ def fleet_worker_cap(ctx, manager, name, values, path):
     fleet_refuse(f'{label}: orbi-cap launcher is missing, unsafe or differs from the reviewed version')
 
 
-def fleet_cap_quota(manager, name, path):
-    # systemctl set-property --runtime can also have set the same per-instance quota.
-    directory = FLEET_RUNTIME_ROOT / str(manager.uid) / 'systemd/user.control' / f'{name}.d'
-    if path != directory / '50-CPUQuota.conf':
-        return False
-    binding = fleet_owned_fragment(path, manager.uid)
-    lines = binding[-1].split(b'\n')
-    return (binding[3] == manager.uid and b'\\' not in binding[-1]
-            and [line for line in lines if line and not line.startswith(b'#')]
-            == [b'[Service]', b'CPUQuota=150%'])
+def fleet_cap_quota_path(manager, name):
+    return FLEET_RUNTIME_ROOT / str(manager.uid) / 'systemd/user.control' / f'{name}.d/50-CPUQuota.conf'
 
 
 INSIGHTS_OVERRIDE = '90-kit-insights.conf'
@@ -6730,12 +6731,12 @@ def fleet_clean_targets_override(ctx, manager, path, *, template=None, target=No
         script_binding = fleet_owned_fragment(script, manager.uid)
     except OSError:
         fleet_refuse(f'{manager.name}:{path.name}: cleanup helper is unreadable')
-    if script_binding[3] != manager.uid or not script_binding[4] & 0o111:
+    if script_binding[3] != manager.uid or not script_binding[4] & stat.S_IXUSR:
         fleet_refuse(f'{manager.name}:{path.name}: cleanup helper is unverified')
     if target is not None and (target.repo_dir is None or Path(repo_dir) != target.repo_dir
                                or target.source_repos != (slug,)):
         fleet_refuse(f'{manager.name}:{path.name}: cleanup override does not match the deployment')
-    return {'repo_dir': repo_dir, 'source': slug, 'binding': script_binding[:5]}
+    return {'repo_dir': repo_dir, 'source': slug, 'binding': script_binding}
 
 
 def fleet_fragments(ctx, manager, name, values):
@@ -6878,13 +6879,15 @@ def fleet_service(ctx, manager, name, values, fragments):
             or any(path.suffix == '.conf' and 'worker_cap' not in item and 'insights_override' not in item
                    and 'clean_targets' not in item
                    and not benign_vendor_dropin(path)
-                   and not (capped and fleet_cap_quota(manager, name, path))
+                   and not (capped and path == fleet_cap_quota_path(manager, name))
                    for path, item in fragments)):
         fleet_refuse(f'{label}: config binding or drop-in overrides are ambiguous')
     config = Path(next(iter(refs)))
     file_identity(config)
     target = deployment_from(config)
-    if clean and (len(clean) != 1 or target.repo_dir is None
+    if clean and (len(clean) != 1 or not command['runner'] or target.repo_dir is None
+                  or name.partition('@')[0] != target.prefix
+                  or values.get('FragmentPath') != str(user_unit_dir(ctx) / (target.prefix + '@.service'))
                   or Path(clean[0]['repo_dir']) != target.repo_dir
                   or target.source_repos != (clean[0]['source'],)):
         fleet_refuse(f'{label}: cleanup override does not match the configured deployment')
@@ -7039,6 +7042,10 @@ def fleet_bound_unit(manager, name, target, values, fragments, *, triggers='', r
         # A daemon reload (for example, from disabling a timer) may reorder
         # dependency lists; their membership, not their order, is the binding.
         value = values.get(prop)
+        if prop == 'ExecStopPost' and value and any('clean_targets' in item for _, item in fragments):
+            # A worker stop fills in the cleanup result. Keep the command and
+            # ignore_errors flag bound, not the timestamps, PID or exit status.
+            return re.sub(r'(?<=ignore_errors=yes) ; start_time=[^{}]* ; \}$', ' ; }', value)
         if prop in FLEET_UNIT_LIST_PROPS and value is not None:
             try:
                 return tuple(sorted(set(shlex.split(value))))
