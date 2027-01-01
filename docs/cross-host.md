@@ -1,10 +1,10 @@
-# Claude Code, Codex and Pi installation
+# Claude Code, Codex, OpenCode and Pi installation
 
 > **GitHub-native delivery:** GitHub Issues own executable work; Orbi owns delivery.
 > See [setup and support](github-native.md).
 
-Kit supports Claude Code, Codex and Pi through portable adapters. Kit no longer
-supports Hermes.
+Kit supports Claude Code, Codex and Pi through portable adapters. OpenCode uses
+the same adapter skills and two planning commands. Kit no longer supports Hermes.
 Use the [Ask Kit map](../skills/ask-kit/SKILL.md) to find the workflow for
 an outcome. The [host contract](../adapters/skills/COMMON.md#load-one-workflow)
 gives the command spelling for each host.
@@ -45,23 +45,32 @@ independent review and PR gates.
 With OpenCode installed, run this from a persistent Kit checkout. Use a path with
 letters, digits, spaces, directory separators, drive colon, dots, underscores or
 hyphens; the installer refuses other characters rather than embedding OpenCode
-template syntax in the commands:
+template syntax in the commands or skill entries:
 
 ```sh
 python3 adapters/opencode/install.py
 ```
 
+`./install.sh --only opencode` runs the same installer when the `opencode` CLI is
+on `PATH`. The default full suite includes it automatically; `--dry-run` and
+`--list` follow the other host items.
+
 The installer writes `plan-with-me.md` and `plan-for-me.md` under
-`${XDG_CONFIG_HOME:-$HOME/.config}/opencode/commands/`. If set, `XDG_CONFIG_HOME`
-must be absolute; the installer rejects a relative path without writing files. Both commands load the
-existing Kit adapters directly from the checkout. Keep it at the same path so
-updating the checkout updates the workflow instructions. The installer can be
-run again and preserves existing command files with different contents.
+`${XDG_CONFIG_HOME:-$HOME/.config}/opencode/commands/`. It also writes a
+`SKILL.md` under `${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/<name>/` for
+each of the 49 Kit adapters. Each generated skill keeps its adapter's frontmatter
+and points to the adapter in the checkout, so relative references resolve from
+the adapter file and updating the checkout updates the workflow instructions. If
+set, `XDG_CONFIG_HOME` must be absolute; the installer rejects a relative path
+without writing files. Keep the checkout at the same path. The installer can be
+run again and preserves existing command files or skill entries with different
+contents.
 
 In a fresh OpenCode session for any project, use `/plan-with-me` or
-`/plan-for-me`. In T3 Code, select OpenCode as the session provider to use these
-spellings. To uninstall the commands, remove the two generated Markdown files.
-This opt-in installation covers the two planning commands.
+`/plan-for-me`, or mention a Kit skill by ID as `@skill-id`. In T3 Code, select
+OpenCode as the session provider to use these spellings. To uninstall, remove the
+two generated Markdown command files and the installed Kit skill folders under
+`.../opencode/skills/`.
 
 ## Orbi lifecycle controls
 

@@ -75,7 +75,7 @@ PI_SOURCE = 'git:github.com/TrebuchetDynamics/kit'
 ORBI_GIT = 'git+https://github.com/orbi-build/orbi.git'
 HOME = Path(os.environ.get('HOME', str(Path.home())))
 BIN = Path(os.environ.get('KIT_BIN_DIR') or HOME / '.local' / 'bin')
-ITEM_KEYS = ('pi-bolt', 'pi', 'tx', 'ladybird', 'claude', 'codex', 'orbi')
+ITEM_KEYS = ('pi-bolt', 'pi', 'tx', 'ladybird', 'claude', 'codex', 'opencode', 'orbi')
 
 def manifest_name(relative, key='name'):
     """A plugin or marketplace name declared by a manifest in this checkout."""
@@ -1109,6 +1109,29 @@ def install_codex(output):
                    state.before, marketplace_evidence(final))
 
 
+def opencode_config_dir():
+    return Path(os.environ.get('XDG_CONFIG_HOME') or HOME / '.config') / 'opencode'
+
+
+def opencode_evidence():
+    config = opencode_config_dir()
+    paths = [config / 'commands' / f'{name}.md' for name in ('plan-with-me', 'plan-for-me')]
+    paths += [config / 'skills' / name / 'SKILL.md'
+              for name in sorted(skill_folders(ROOT / 'adapters/skills') or ())]
+    return installed_evidence(paths)
+
+
+def install_opencode(output=None):
+    output = output or Output()
+    argv = [sys.executable, str(ROOT / 'adapters' / 'opencode' / 'install.py')]
+    code, text = run_command(argv, output)
+    if code:
+        raise OSError(f'OpenCode installation failed (exit {code}): {failure_summary(text)}; '
+                      'repair the reported cause and retry ./install.sh --only opencode')
+    count = len(skill_folders(ROOT / 'adapters/skills') or ())
+    return f'{count} skills and 2 planning commands in {opencode_config_dir()}'
+
+
 def orbi_version(binary):
     result = subprocess.run([str(binary), '--version'], capture_output=True,
                             text=True, timeout=30)
@@ -1989,6 +2012,11 @@ def items(output=None, mode='install'):
                          f'read back source/name before codex plugin marketplace upgrade {CODEX_MARKETPLACE} for Git; '
                          f'codex plugin add {CODEX_PLUGIN}@{CODEX_MARKETPLACE} only if not installed; verify installed ID',
                          run=lambda: install_codex(output or Output()))]),
+        Item('opencode', 'OpenCode skills and planning commands', needs='opencode',
+             steps=[Step('install Kit skills and planning commands for OpenCode',
+                         argv=[sys.executable, str(ROOT / 'adapters/opencode/install.py')],
+                         run=lambda: install_opencode(output or Output()))],
+             inputs=opencode_evidence),
         orbi_item(output),
     ]
 
@@ -2693,7 +2721,7 @@ def _install(all_items, chosen, dry_run=False, output=None, mode='install',
 
 
 # Hosts whose open sessions keep the skills they loaded until a new session starts.
-HOST_NAMES = {'claude': 'Claude Code', 'codex': 'Codex', 'pi': 'Pi', 'pi-bolt': 'Pi'}
+HOST_NAMES = {'claude': 'Claude Code', 'codex': 'Codex', 'opencode': 'OpenCode', 'pi': 'Pi', 'pi-bolt': 'Pi'}
 
 
 LIST_INDENT = 25  # two spaces, the 9-column key, a space and the 12-column status and a space
@@ -2940,6 +2968,7 @@ def installed_baseline(keys, output):
             Path(os.environ.get('UV_TOOL_BIN_DIR') or BIN).absolute() / 'orbi')]),
         'claude': lambda: marketplace_evidence(claude_registration(output)),
         'codex': lambda: marketplace_evidence(codex_registration(output)),
+        'opencode': opencode_evidence,
     }
     def pi_inputs():
         binary = BIN.absolute() / 'pi-bolt'
@@ -2948,7 +2977,7 @@ def installed_baseline(keys, output):
                                   identity=str(package) if package else None)
     readers['pi'] = pi_inputs
     return {key: read_evidence(Item(key, key, inputs=read)) for key, read in readers.items()
-            if key in keys and (key not in ('claude', 'codex') or shutil.which(key))}
+            if key in keys and (key not in ('claude', 'codex', 'opencode') or shutil.which(key))}
 
 
 def main(argv=None):

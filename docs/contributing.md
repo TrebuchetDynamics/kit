@@ -44,7 +44,7 @@ skill's scope. Keep vendored protocols byte-exact behind local adapters, as in
 Use a folder name of 1–32 lowercase letters, digits, hyphens, or underscores,
 starting with a letter or digit. The folder determines the command name; keep
 the skill's frontmatter `name` consistent with it (enforced for portable adapters).
-A public skill reaches Claude Code, Codex and Pi through its
+A public skill reaches Claude Code, Codex, Pi and OpenCode through its
 [portable adapter](#portable-hosts). Folders without `SKILL.md` are ignored.
 
 Publish your skill changes, then refresh the installed hosts with
@@ -116,9 +116,10 @@ Keep `review.json` out of the library. Run `--check` and the affected tests agai
 
 ## Portable hosts
 
-Claude Code, Codex and Pi load [portable adapters](../adapters/skills/COMMON.md).
+Claude Code, Codex, Pi and OpenCode load [portable adapters](../adapters/skills/COMMON.md).
 Add or update the corresponding adapter and its local
-references. Keep `disable-model-invocation: true` and set `allow_implicit_invocation: false`
+references. The OpenCode installer generates one skill entry per adapter under
+`~/.config/opencode/skills/`. Keep `disable-model-invocation: true` and set `allow_implicit_invocation: false`
 in `agents/openai.yaml` unless the [skill standard](skill-standard.md) names an exception.
 Pi commands are declared in [adapters/pi.mjs](../adapters/pi.mjs);
 the Claude Code marketplace entry in `.claude-plugin/marketplace.json` lists the

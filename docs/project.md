@@ -1,6 +1,6 @@
 # Product scope and architecture
 
-Kit supplies coding-agent skills for Claude Code, Codex and Pi.
+Kit supplies coding-agent skills for Claude Code, Codex, OpenCode and Pi.
 GitHub Issues own executable work; Orbi is the delivery successor. Explicit
 lifecycle commands authorize activation; live delivery requires separate evidence.
 This document specifies current product contracts and accepted planned directions,
@@ -61,7 +61,7 @@ See [GitHub/Orbi migration](github-native.md#cutover).
 | --- | --- | --- |
 | Suite installer | [entry point](../install.sh), [implementation](../scripts/install_menu.py) | Install or refresh every available host package, Pi-Bolt, `tx` and the Orbi CLI; restart only proven affected services |
 | Portable packages | [Claude marketplace](../.claude-plugin/marketplace.json), [Codex manifest](../.codex-plugin/plugin.json), [marketplace](../.agents/plugins/marketplace.json), [Pi manifest](../package.json), [Pi extension](../adapters/pi.mjs) | Discover explicit portable workflows |
-| OpenCode planning commands | [Command installer](../adapters/opencode/install.py), [setup](cross-host.md#opencode) | Expose the two planning workflows as opt-in user commands |
+| OpenCode skills and commands | [Command installer](../adapters/opencode/install.py), [setup](cross-host.md#opencode) | Expose the Kit skills and two planning workflows as opt-in user entries |
 | Portable behavior | [host contract](../adapters/skills/COMMON.md) | Use the current host's tools and preserve its permissions, memory and credentials |
 | Issue publication | [publisher](../scripts/github_issues.py), [handoff](../skills/shared/PLAN-HANDOFF.md) | Publish complete GitHub Issues and native dependencies before readiness; preserve existing ownership |
 | Explicit suite refresh | [Update Kit](../skills/update-kit/SKILL.md), [helper](../skills/update-kit/scripts/update_kit.py) | Maintain dedicated persistent trusted upstream source and delegate installation; no automatic schedule, host-update fork or live qualification |

@@ -6,7 +6,7 @@
 > [setup and migration](github-native.md).
 
 Source: [suite installer](../install.sh), [installer implementation](../scripts/install_menu.py).
-Kit installs into Claude Code, Codex and Pi (through Pi-Bolt), plus the `tx`
+Kit installs into Claude Code, Codex, OpenCode and Pi (through Pi-Bolt), plus the `tx`
 launcher, the Ladybird browser and the Orbi CLI. Kit no longer supports Hermes; `./install.sh --only hermes`
 fails with that message and changes nothing.
 
@@ -73,12 +73,12 @@ Use `--menu` when you want to select components interactively:
 ```
 
 The suite includes the Pi package, the Pi-Bolt native executable, the Orbi CLI,
-the `tx` launcher, [Ladybird](#ladybird), and Claude Code and Codex plugins
-with their complete portable skill suites, including [bundled Ponytail](cross-host.md#bundled-ponytail-on-every-host).
+the `tx` launcher, [Ladybird](#ladybird), and the Claude Code, Codex and OpenCode
+integrations with their complete portable skill suites, including [bundled Ponytail](cross-host.md#bundled-ponytail-on-every-host).
 All Kit skills apply its shared method within their existing authority; no
 separate Ponytail plugin, hooks or persistent modes are installed. Existing external
 Ponytail installs are not changed or removed. `--full` (`--all`) is the default; `--skip` excludes components. Host CLIs
-for Claude Code and Codex must already be installed: full mode reports missing hosts as skipped, while
+for Claude Code, Codex and OpenCode must already be installed: full mode reports missing hosts as skipped, while
 `--only` reports a requested missing host as failed. Pi-Bolt is installed first;
 the `pi` item requires that destination executable to install Kit. A simple
 shell launcher whose target is missing or not executable also counts as unavailable.
@@ -543,8 +543,10 @@ Kit does not schedule or revive the removed executor.
 
 From a checkout, `install.sh` installs every available component with live progress:
 the Pi package, the Pi-Bolt native Pi executable, the Orbi CLI, the `tx` tmux
-launcher, and the Claude Code and Codex plugins with their complete skill sets. A plugin host whose CLI is missing is skipped and explained; each plugin
-item runs that host's own install command. Pi-Bolt is installed first and its
+launcher, and the Claude Code, Codex and OpenCode integrations with their complete
+skill sets. A host whose CLI is missing is skipped and explained; the plugin items
+run those hosts' own install commands, and the OpenCode item runs Kit's checkout
+installer. Pi-Bolt is installed first and its
 verified destination executable installs the Kit Pi package. `tx` keeps an existing `~/.tmux.conf`.
 
 ```sh

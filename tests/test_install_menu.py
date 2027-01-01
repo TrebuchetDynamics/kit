@@ -913,6 +913,51 @@ fi'''
         self.assertEqual(self.calls(), [])
         self.assertEqual({p: p.read_bytes() for p in before}, before)
 
+    def test_opencode_item_installs_skills_and_planning_commands(self):
+        self.fake('opencode', LOGGING + 'exit 0\n')
+        shipped = sorted(p.name for p in (ROOT / 'adapters/skills').iterdir()
+                         if p.is_dir() and (p / 'SKILL.md').is_file())
+        result = self.install('--only', 'opencode')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        config = self.home / '.config/opencode'
+        self.assertEqual(sorted(p.name for p in (config / 'skills').iterdir()), shipped)
+        for name in ('plan-for-me', 'plan-with-me'):
+            self.assertTrue((config / 'commands' / f'{name}.md').is_file())
+        for name in (shipped[0], 'plan-with-me'):
+            adapter = ROOT / 'adapters/skills' / name / 'SKILL.md'
+            adapter_text = adapter.read_text(encoding='utf-8')
+            header = adapter_text[:adapter_text.find('\n---\n', 4) + 5]
+            text = (config / 'skills' / name / 'SKILL.md').read_text(encoding='utf-8')
+            self.assertTrue(text.startswith(header + '\n'), name)
+            self.assertIn(json.dumps(str(adapter)), text)
+            self.assertIn(f"Run Kit's {name} workflow", text)
+        summary = result.stdout.split('\nSummary:', 1)[1]
+        row = next(line for line in summary.splitlines() if line.startswith('  opencode'))
+        self.assertRegex(row, rf'^  opencode\s+installed\s+{len(shipped)} skills and 2 planning commands in ~/.config/opencode$')
+        self.assertEqual(self.calls('opencode'), [])
+        repeated = self.install('--only', 'opencode')
+        self.assertEqual(repeated.returncode, 0, repeated.stdout + repeated.stderr)
+        repeated_row = next(line for line in repeated.stdout.split('\nSummary:', 1)[1].splitlines()
+                            if line.startswith('  opencode'))
+        self.assertRegex(repeated_row, rf'^  opencode\s+current\s+{len(shipped)} skills and 2 planning commands')
+        conflict = config / 'skills' / shipped[0] / 'SKILL.md'
+        conflict.write_text('Custom skill\n')
+        failed = self.install('--only', 'opencode')
+        self.assertEqual(failed.returncode, 1, failed.stdout + failed.stderr)
+        self.assertIn('Existing OpenCode skill differs', failed.stdout)
+        self.assertEqual(conflict.read_text(), 'Custom skill\n')
+        other = self.home / 'other-config'
+        preview = self.install('--only', 'opencode', '--dry-run', env={'XDG_CONFIG_HOME': str(other)})
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertIn(str(ROOT / 'adapters/opencode/install.py'), preview.stdout)
+        self.assertFalse(other.exists())
+        snapshot = {p.relative_to(config): p.read_bytes() for p in config.rglob('*') if p.is_file()}
+        (self.bin / 'opencode').unlink()
+        missing = self.install('--only', 'opencode')
+        self.assertEqual(missing.returncode, 1, missing.stdout + missing.stderr)
+        self.assertRegex(missing.stdout, r'opencode\s+failed.*opencode not found')
+        self.assertEqual({p.relative_to(config): p.read_bytes() for p in config.rglob('*') if p.is_file()}, snapshot)
+
     def test_missing_pi_bolt_installs_and_enables_package_then_refreshes(self):
         self.bolt.unlink()
         banner = 'Pi-Bolt 1.5.0, Pi 1.10.0, linux-x64, JIT off'
@@ -1244,7 +1289,7 @@ esac
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
         self.assertRegex(second.stdout, r'services\s+checked\s+no restarts needed\n')
         # Only the one selected component counts; the service decision does not.
-        self.assertIn('\n1 current, 6 skipped, 0 failed — ', second.stdout)
+        self.assertIn('\n1 current, 7 skipped, 0 failed — ', second.stdout)
         self.assertEqual(self.calls('systemctl'), [])
 
     def test_interrupted_install_restarts_changed_consumer_on_rerun(self):
@@ -1612,12 +1657,12 @@ exit 23
     def test_summary_totals_match_component_rows_across_output_modes(self):
         args = ('--only', 'pi-bolt,tx')
         preview = self.install(*args, '--dry-run')
-        self.assertIn('\n2 planned, 5 skipped, 0 failed — ', preview.stdout)
+        self.assertIn('\n2 planned, 6 skipped, 0 failed — ', preview.stdout)
 
         self.bolt.write_text(PI + '# previous release\n')
         first = self.install(*args)
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
-        self.assertIn('\n1 installed, 1 updated, 5 skipped, 0 failed — ', first.stdout)
+        self.assertIn('\n1 installed, 1 updated, 6 skipped, 0 failed — ', first.stdout)
         for flag in ('--quiet', '--verbose'):
             with self.subTest(flag=flag):
                 again = self.install(*args, flag)
@@ -1625,12 +1670,12 @@ exit 23
                 summary = again.stdout.split('\nSummary:', 1)[1]
                 self.assertRegex(summary, r'\n  pi-bolt +current ')
                 self.assertRegex(summary, r'\n  tx +current ')
-                self.assertIn('\n2 current, 5 skipped, 0 failed — ', summary)
+                self.assertIn('\n2 current, 6 skipped, 0 failed — ', summary)
 
         self.bolt.write_text(PI + '# previous release\n')
         failed = self.install(*args, env={'PI_BOLT_FIXTURE_STAGE': 'install'})
         self.assertEqual(failed.returncode, 1, failed.stdout + failed.stderr)
-        self.assertIn('\n1 current, 5 skipped, 1 failed — ', failed.stdout)
+        self.assertIn('\n1 current, 6 skipped, 1 failed — ', failed.stdout)
 
     def test_summary_recaps_each_item_in_one_short_row(self):
         self.assertEqual(self.install('--only', 'tx').returncode, 0)
@@ -4173,6 +4218,7 @@ fi
                                         ('pi-bolt', 'skipped', None), ('pi', 'skipped', None),
                                         ('tx', 'skipped', None), ('ladybird', 'skipped', None),
                                         ('claude', 'installed', 0), ('codex', 'skipped', None),
+                                        ('opencode', 'skipped', None),
                                         ('orbi', 'skipped', None), ('services', 'installed', 0)])
                 self.assertEqual(b''.join((json.dumps({k: row[k] for k in ('item', 'status', 'exit')}) + '\n').encode()
                                          for row in map(json.loads, report.read_text().splitlines())), expected)
@@ -4275,11 +4321,13 @@ fi
         self.assertEqual({k: rows[1][k] for k in ('item', 'status', 'exit')}, {'item': 'services', 'status': 'installed', 'exit': 0})
 
     def test_full_selects_all_hosts_and_bundled_skills(self):
+        self.fake('opencode', LOGGING + 'exit 0\n')
         result = self.install('--full', '--dry-run')
         self.assertEqual(result.returncode, 0, result.stderr)
-        for key in ('pi', 'tx', 'ladybird', 'claude', 'codex', 'orbi'):
+        for key in ('pi', 'tx', 'ladybird', 'claude', 'codex', 'opencode', 'orbi'):
             self.assertRegex(result.stdout, rf'{key}\s+planned')
         self.assertIn('codex plugin add kit@kit-marketplace', result.stdout)
+        self.assertIn(str(ROOT / 'adapters/opencode/install.py'), result.stdout)
         self.assertEqual(self.calls('codex'), [])
 
     def test_explicit_missing_host_fails_but_other_items_continue(self):
