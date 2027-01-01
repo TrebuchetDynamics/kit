@@ -29,7 +29,7 @@ Run from a clone of this repository.
 
 | Script | Flags | Effect |
 | --- | --- | --- |
-| `./install.sh` | `--all`/`--full`, `--only a,b`, `--skip a,b`, `--list`, `--menu`, `--no-pull`, `--dry-run`, `--verbose`/`--quiet`, `--color auto\|always\|never` | The suite installer ([`scripts/install_menu.py`](../scripts/install_menu.py)): Pi package, Pi-Bolt, [Orbi host refresh or CLI install](installation.md#orbi-cli), `tx`, Claude Code, Codex. Selecting Orbi authorizes a verified Linux fleet stop/update/restart (including paused deployments); pass `--skip orbi` to opt out. Defaults to all available components with live progress; `--verbose` adds step contracts, helper commands, every service decision and completed Orbi deployment steps; the explicit interactive menu requires a terminal. |
+| `./install.sh` | `--all`/`--full`, `--only a,b`, `--skip a,b`, `--list`, `--menu`, `--no-pull`, `--dry-run`, `--verbose`/`--quiet`, `--color auto\|always\|never` | The suite installer ([`scripts/install_menu.py`](../scripts/install_menu.py)): Pi package, Pi-Bolt, [Orbi host refresh or CLI install](installation.md#orbi-cli), `tx`, Claude Code, Codex and OpenCode. Selecting Orbi authorizes a verified Linux fleet stop/update/restart (including paused deployments); pass `--skip orbi` to opt out. Defaults to all available components with live progress; `--verbose` adds step contracts, helper commands, every service decision and completed Orbi deployment steps; the explicit interactive menu requires a terminal. |
 | `python3 scripts/check.py` | `--list`, `--timeout SECONDS` (default 1800 per test process) | Runs the offline test inventory; see [testing](testing.md). |
 
 During the [Orbi refresh](installation.md#orbi-cli), the installer lists an
