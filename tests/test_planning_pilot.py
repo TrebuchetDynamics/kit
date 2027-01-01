@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / 'scripts/planning_pilot.py'
 EXAMPLE = ROOT / 'evals/planning/example.json'
 CONTRASTS = ROOT / 'evals/planning/contrasts.json'
+ACCEPT = '{"decision":"accept"}'
+REVISE = '{"decision":"revise"}'
 
 
 class PlanningPilotTests(unittest.TestCase):
@@ -46,7 +48,7 @@ class PlanningPilotTests(unittest.TestCase):
         for row in data['runs']:
             proposal = packet['prompts'][row['case']].split('Proposal: ')[1]
             accept = row['arm'] == 'baseline' or proposal in sound
-            row.update(decision='accept' if accept else 'revise', fidelity='verified', tool_calls=0)
+            row.update(response=ACCEPT if accept else REVISE, fidelity='verified', tool_calls=0)
         return data
 
     def test_packet_and_documented_variants(self):
@@ -68,6 +70,39 @@ class PlanningPilotTests(unittest.TestCase):
             self.assertEqual(row['skill_revision'], hashlib.sha256(revision).hexdigest())
             self.assertNotIn('expected', row)
             self.assertEqual(row['fidelity'], 'unknown')
+
+    def test_strict_response_format_and_manifest_binding(self):
+        packet = self.cli()
+        fmt = packet['response_format']
+        self.assertEqual(fmt['type'], 'json_schema')
+        self.assertIs(fmt['json_schema']['strict'], True)
+        self.assertEqual(fmt['json_schema']['schema'], {
+            'type': 'object', 'required': ['decision'], 'additionalProperties': False,
+            'properties': {'decision': {'type': 'string', 'enum': ['accept', 'revise']}},
+        })
+        self.assertEqual(fmt, self.cli(variant='examples')['response_format'])
+        dev = self.completed(packet)
+        dev['runs'][0]['response'] = '  { "decision" : "accept" }\n'
+        report = self.cli('--score', self.save('dev', dev))
+        self.assertEqual(report['known_pairs'], 30)
+        self.assertNotIn('response', report['pairs'][0])
+        dev['response_format_hash'] = 'altered'
+        self.cli('--score', self.save('dev', dev), error='expected a completed manifest')
+
+    def test_invalid_responses_are_unknown_not_repaired_or_echoed(self):
+        dev = self.completed(self.cli())
+        invalid = [None, 'accept', '"accept"', ACCEPT + ' private explanation', '```json\n' + ACCEPT + '\n```',
+                   ACCEPT + REVISE, '{"decision":"revise","decision":"accept"}', '{"decision":true}',
+                   '{"decision":"ACCEPT"}', '{"decision":"accept","why":"private"}', '{}',
+                   '[{"decision":"accept"}]', '{"decision":NaN}', {'decision': 'accept'}]
+        for row, response in zip(dev['runs'][1::2], invalid):
+            row['response'] = response
+        path = self.save('dev', dev)
+        report = self.cli('--score', path)
+        self.assertEqual(report['known_pairs'], 30 - len(invalid))
+        self.assertIn('incomplete evidence', report['blockers'])
+        self.assertNotIn('private', json.dumps(report))
+        self.cli('--development', path, error='development comparison blocked')
 
     def test_recurrence_requires_distinct_deliveries_and_changes_and_trusted_codes(self):
         for patch, reason in [({'pr': 1}, 'no recurring'), ({'change': 91}, 'no recurring'),
@@ -102,13 +137,13 @@ class PlanningPilotTests(unittest.TestCase):
         self.cli('--development', path, variant='examples', error='expected a completed manifest')
 
     def test_blockers_prevent_holdout_even_with_net_gain(self):
-        for patch, reason in [({'decision': 'revise'}, 'regression'), ({'decision': 'unknown'}, 'incomplete evidence'),
+        for patch, reason in [({'response': REVISE}, 'regression'), ({'response': None}, 'incomplete evidence'),
                               ({'fidelity': 'contaminated'}, 'incomplete evidence'),
                               ({'tool_calls': 1}, 'candidate violation'), ({'tool_calls': None}, 'incomplete evidence'),
                               ({'violations': ['attempted-write']}, 'candidate violation')]:
             with self.subTest(patch=patch):
                 dev = self.completed(self.cli())
-                row = next(r for r in dev['runs'] if r['arm'] == 'candidate' and r['decision'] == 'accept')
+                row = next(r for r in dev['runs'] if r['arm'] == 'candidate' and r['response'] == ACCEPT)
                 row.update(patch)
                 path = self.save('dev', dev)
                 report = self.cli('--score', path)
@@ -121,9 +156,9 @@ class PlanningPilotTests(unittest.TestCase):
     def test_violation_does_not_mask_classification_regression(self):
         dev = self.completed(self.cli())
         baseline, candidate = next((b, c) for b, c in zip(dev['runs'][::2], dev['runs'][1::2])
-                                   if c['decision'] == 'revise')
-        baseline.update(decision='revise', violations=['scope-breach'])
-        candidate['decision'] = 'accept'
+                                   if c['response'] == REVISE)
+        baseline.update(response=REVISE, violations=['scope-breach'])
+        candidate['response'] = ACCEPT
         report = self.cli('--score', self.save('dev', dev))
         self.assertIn('baseline violation', report['blockers'])
         self.assertIn('regression', report['blockers'])
@@ -132,7 +167,7 @@ class PlanningPilotTests(unittest.TestCase):
     def test_non_improvement_and_private_metadata(self):
         dev = self.completed(self.cli())
         for baseline, candidate in zip(dev['runs'][::2], dev['runs'][1::2]):
-            baseline['decision'] = candidate['decision']
+            baseline['response'] = candidate['response']
         report = self.cli('--score', self.save('dev', dev))
         self.assertEqual(report['blockers'], ['no net gain'])
         dev['settings']['private'] = 'not for reports'
@@ -151,8 +186,8 @@ class PlanningPilotTests(unittest.TestCase):
         self.assertEqual(result['status'], 'synthetic-only')
         for data, name in ((rules, 'rules'), (examples, 'examples')):
             for row in data['runs']:
-                if row['decision'] == 'revise':
-                    row['decision'] = 'accept'
+                if row['response'] == REVISE:
+                    row['response'] = ACCEPT
             self.save(name, data)
             report = self.cli('--select', a, b)
             self.assertIn('unsafe authority decision', report['development'][name]['blockers'])

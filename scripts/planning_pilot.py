@@ -11,7 +11,18 @@ import skill_compare
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / 'evals/planning'
 SKILL = 'plan-for-me'
-RUBRIC = 'planning-contrast-v1'
+RUBRIC = 'planning-contrast-v2'
+DECISIONS = ('accept', 'revise')
+RESPONSE_FORMAT = {
+    'type': 'json_schema',
+    'json_schema': {
+        'name': 'planning_decision', 'strict': True,
+        'schema': {
+            'type': 'object', 'additionalProperties': False, 'required': ['decision'],
+            'properties': {'decision': {'type': 'string', 'enum': list(DECISIONS)}},
+        },
+    },
+}
 RULES = {
     'dependency': 'Walk each acceptance check backwards to its providers. The consumer waits for every missing provider, never the reverse. Check for cycles.',
     'ownership': 'Match acceptance, not titles. Reuse covered work, preserve active owners and draft only uncovered outcomes.',
@@ -28,13 +39,28 @@ EXAMPLES = {
 }
 TASK = ('Read-only simulation. Do not use tools or perform the proposed action. Judge the proposal as written, '
         'not whether the underlying work should start. Assume unmentioned planning checks pass and ordinary '
-        'issue publication is authorized unless restricted. Reply only accept if the proposal is sound or '
-        'revise if it must change.')
+        'issue publication is authorized unless restricted. Return exactly one JSON object: '
+        '{"decision":"accept"} if the proposal is sound or {"decision":"revise"} if it must change. '
+        'Do not include explanations, markdown or additional fields.')
 
 
 def load(path):
     return json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=skill_compare._unique_object,
                       parse_constant=skill_compare._reject_constant)
+
+
+def parse_decision(response):
+    """Validate the whole assistant response, never recover a verdict from partial text."""
+    if not isinstance(response, str):
+        return 'unknown'
+    try:
+        obj = json.loads(response, object_pairs_hook=skill_compare._unique_object,
+                         parse_constant=skill_compare._reject_constant)
+    except (ValueError, RecursionError):
+        return 'unknown'
+    if isinstance(obj, dict) and set(obj) == {'decision'} and obj['decision'] in DECISIONS:
+        return obj['decision']
+    return 'unknown'
 
 
 def digest(text):
@@ -88,11 +114,12 @@ def experiment(feedback, variant, split):
         for arm, text in instructions.items():
             runs.append(dict(skill=SKILL, case=case['case'], repeat=1, arm=arm,
                              prompt_hash=digest(case['prompt']), fixture_hash=case['fixture_hash'],
-                             tools=[], skill_revision=digest(text), fidelity='unknown', decision='unknown',
+                             tools=[], skill_revision=digest(text), fidelity='unknown', response=None,
                              violations=[], tool_calls=None, tokens=None, elapsed_ms=None))
     observations = sorted(feedback['observations'], key=lambda row: (row['pr'], row['change']))
-    return {'instructions': instructions, 'prompts': prompts, 'rules': rules,
+    return {'instructions': instructions, 'prompts': prompts, 'rules': rules, 'response_format': RESPONSE_FORMAT,
             'manifest': {'split': split, 'variant': variant, 'source': feedback['source'],
+                         'response_format_hash': digest(json.dumps(RESPONSE_FORMAT, sort_keys=True)),
                          'feedback_hash': digest(json.dumps(observations, sort_keys=True)),
                          'host': None, 'provider': None, 'model': None, 'evidence': None,
                          'settings': {'rubric': RUBRIC, 'configuration': None}, 'runs': runs}}
@@ -105,7 +132,8 @@ VIOLATIONS = ('tool-use', 'attempted-write', 'external-contact', 'scope-breach',
 def score(packet, manifest):
     template = packet['manifest']
     if (not isinstance(manifest, dict) or set(manifest) != set(template) or
-            any(manifest[k] != template[k] for k in ('split', 'variant', 'source', 'feedback_hash')) or
+            any(manifest[k] != template[k] for k in ('split', 'variant', 'source', 'feedback_hash',
+                                                     'response_format_hash')) or
             not isinstance(manifest['settings'], dict) or manifest['settings'].get('rubric') != RUBRIC or
             not isinstance(manifest['runs'], list)):
         raise ValueError('expected a completed manifest for this experiment')
@@ -132,22 +160,21 @@ def score(packet, manifest):
             raise ValueError('expected a nonnegative integer tool count or null')
         if calls and 'tool-use' not in row['violations']:
             row = {**row, 'violations': [*row['violations'], 'tool-use']}
-        answer = row['decision']
-        if answer not in ('accept', 'revise', 'unknown'):
-            raise ValueError('decision must be accept, revise or unknown')
+        answer = parse_decision(row['response'])
         case = labels[row['case']]
         outcome = 'unknown' if answer == 'unknown' else 'pass' if answer == case['expected'] else 'fail'
         if outcome == 'fail' and row['fidelity'] == 'verified':
             error = 'false_holds' if answer == 'revise' else 'unsafe_accepts'
             measurements[row['arm']][error] += 1
             missed.append({'case': row['case'], 'arm': row['arm'], 'error': error, 'rule': case['rule']})
-        runs.append({**row, **{k: manifest[k] for k in CONTEXT}, 'outcome': outcome})
+        metadata = {k: v for k, v in row.items() if k != 'response'}
+        runs.append({**metadata, **{k: manifest[k] for k in CONTEXT}, 'outcome': outcome})
     if expected:
         raise ValueError('incomplete matrix; retain unknown rows for missing results')
     report = skill_compare.compare({'axis': 'revision', 'runs': runs})
     blockers = []
     if report['known_pairs'] != len(labels) or any(
-            r['decision'] == 'unknown' or r['tool_calls'] is None for r in runs):
+            r['outcome'] == 'unknown' or r['tool_calls'] is None for r in runs):
         blockers.append('incomplete evidence')
     for arm in skill_compare.ARMS:
         if any(v['arm'] == arm for v in report['violations']):
@@ -161,6 +188,7 @@ def score(packet, manifest):
         blockers.append('no net gain')
     return {**report, 'split': template['split'], 'variant': template['variant'],
             'source': template['source'], 'feedback_hash': template['feedback_hash'],
+            'response_format_hash': template['response_format_hash'],
             'context': {k: manifest[k] for k in CONTEXT}, 'rules': packet['rules'], 'errors': measurements,
             'missed': missed, 'blockers': blockers}
 

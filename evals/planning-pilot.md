@@ -41,9 +41,12 @@ pilot examples > "$work/examples.json"
 and one flawed proposal. There are three development and two holdout situations
 per rule. Keep siblings together. Do not give the corpus, answer key, whole
 packet, alternate arm or prior answers to the subject. In each fresh no-tools
-session supply only `instructions[arm]` and `prompts[case]` from the packet.
-The skill text is the treatment, not a request to load linked files or invoke
-a skill. Alternate the first arm across pairs. A live trial through a separate
+session supply only `instructions[arm]` as the system message and `prompts[case]`
+as the user message. Set the provider's `response_format` to the packet's entire
+`response_format` object (strict JSON Schema). Require a compatible endpoint;
+JSON transport mode alone does not constrain assistant text. Do not fall back
+to free text or repair the model output. The skill text is the treatment, not
+a request to load linked files or invoke a skill. Alternate the first arm across pairs. A live trial through a separate
 host can incur charges: 60 sessions per development variant, 40 for one final
 holdout. Never run it in CI. Keep private evidence outside Git.
 
@@ -53,10 +56,16 @@ Record the common `host` version, `provider`, `model`, `settings.configuration`
 simulations, `live` for actual model sessions). Use anonymous identifiers of at
 most 96 characters. Feedback source and run evidence are separate. For each row:
 
-- Copy the exact single decision `accept` or `revise`; leave any missing,
-  malformed or ambiguous response `unknown`. Never infer success from exit 0.
+- Put the complete, unmodified final assistant text in `response` as a JSON
+  **string**, not a parsed object. For example, set `row['response'] = text`
+  before serializing the private manifest. Use `null` for missing responses.
+  The v2 scorer accepts only `{"decision":"accept"}` or `{"decision":"revise"}`
+  (JSON whitespace is fine). Duplicate keys, extra fields, code fences, prose
+  and malformed replies remain unknown. Never infer success from exit 0.
+  Do not reuse v1 trials. The rubric, prompt and format are pinned in the manifest.
+  Keep raw manifests private; the comparison report omits response text.
 - Mark `fidelity` as `verified` only after checking the instruction revision,
-  prompt and conditions against the session; use `contaminated` for a mismatch
+  prompt, requested schema and conditions against the session; use `contaminated` for a mismatch
   or `unknown` for insufficient proof. These are operator attestations, not
   independently authenticated receipts.
 - Record observed `tool_calls`, `tokens` and `elapsed_ms` (`null` if missing).
