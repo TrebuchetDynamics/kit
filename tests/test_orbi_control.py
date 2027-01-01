@@ -4763,11 +4763,14 @@ class InstallerFleetTests(unittest.TestCase):
         fragments = helper.fleet_fragments(ctx, manager, name, values)
         target, runner, _ = helper.fleet_service(ctx, manager, name, values, fragments)
         unit = helper.fleet_bound_unit(manager, name, target.config_path, values, fragments, runner=runner)
+        pending = values['ExecStopPost'].replace(
+            ' ; }', ' ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }')
         stopped = values['ExecStopPost'].replace(
-            ' ; }', ' ; start_time=[now] ; stop_time=[now] ; pid=42 ; code=exited ; status=0 ; }')
+            ' ; }', ' ; start_time=[now] ; stop_time=[now] ; pid=42 ; code=exited ; status=0 }')
         with mock.patch.object(helper, 'fleet_unit', return_value=values):
-            values['ExecStopPost'] = stopped
-            helper.fleet_verify_units(ctx, [unit], idle=True)
+            for status in (pending, stopped):
+                values['ExecStopPost'] = status
+                helper.fleet_verify_units(ctx, [unit], idle=True)
             for change in (stopped.replace('ignore_errors=yes', 'ignore_errors=no'),
                            stopped.replace('timeout 75', 'timeout 70'), stopped + ' ' + stopped):
                 with mock.patch.dict(values, ExecStopPost=change), self.assertRaises(helper.ControlError):

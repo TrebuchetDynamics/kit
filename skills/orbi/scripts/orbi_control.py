@@ -7045,7 +7045,7 @@ def fleet_bound_unit(manager, name, target, values, fragments, *, triggers='', r
         if prop == 'ExecStopPost' and value and any('clean_targets' in item for _, item in fragments):
             # A worker stop fills in the cleanup result. Keep the command and
             # ignore_errors flag bound, not the timestamps, PID or exit status.
-            return re.sub(r'(?<=ignore_errors=yes) ; start_time=[^{}]* ; \}$', ' ; }', value)
+            return re.sub(r'(?<=ignore_errors=yes) ; start_time=[^{}]*\}$', ' ; }', value)
         if prop in FLEET_UNIT_LIST_PROPS and value is not None:
             try:
                 return tuple(sorted(set(shlex.split(value))))
