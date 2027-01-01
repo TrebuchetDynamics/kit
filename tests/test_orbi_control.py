@@ -4840,6 +4840,23 @@ class InstallerFleetTests(unittest.TestCase):
             with self.assertRaisesRegex(helper.ControlError, 'identity'):
                 helper.fleet_verify_units(ctx, [unit])
 
+    def test_fleet_accepts_bounded_custom_cap_limits(self):
+        ctx, manager, values, _, dropin = self.capped_worker()
+        name = values['Id']
+        prefix = (b'[Service]\nExecStart=\n'
+                  b'ExecStart=%h/.local/libexec/orbi-cap %h/.local/bin/orbi\n')
+        for limits in (b'CPUQuota=600%\nMemoryHigh=12G\n', b'MemoryHigh=24G\nCPUQuota=150%\n'):
+            dropin.write_bytes(prefix + limits)
+            fragments = helper.fleet_fragments(ctx, manager, name, values)
+            self.assertTrue(helper.fleet_service(ctx, manager, name, values, fragments)[1])
+        for limits in (b'CPUQuota=0%\nMemoryHigh=12G\n', b'CPUQuota=150%\n',
+                       b'CPUQuota=150%\nCPUQuota=200%\nMemoryHigh=12G\n',
+                       b'CPUQuota=150%\nMemoryHigh=12G\nExecStartPre=/bin/true\n'):
+            dropin.write_bytes(prefix + limits)
+            with self.assertRaises(helper.ControlError):
+                fragments = helper.fleet_fragments(ctx, manager, name, values)
+                helper.fleet_service(ctx, manager, name, values, fragments)
+
     def test_fleet_allows_only_matching_runtime_cpu_quota_on_a_capped_worker(self):
         ctx, manager, values, _, dropin = self.capped_worker()
         name = values['Id']

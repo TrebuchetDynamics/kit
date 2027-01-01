@@ -6604,8 +6604,26 @@ def fleet_unit(ctx, manager, name):
 # Never execute a discovered wrapper to establish its identity.
 FLEET_CAP_SHA256 = 'cec64e91eb6f50d105fda6f158206fdd89efef8628c2e5ba80d249defc6896a8'
 FLEET_RUNTIME_ROOT = Path('/run/user')
-FLEET_CAP_DROPIN = (b'[Service]\nExecStart=\nExecStart=%h/.local/libexec/orbi-cap %h/.local/bin/orbi\n'
-                    b'CPUQuota=150%\nMemoryHigh=12G\n')
+FLEET_CAP_HEADER = (b'[Service]\nExecStart=\nExecStart=%h/.local/libexec/orbi-cap %h/.local/bin/orbi\n')
+FLEET_CAP_DROPIN = FLEET_CAP_HEADER + b'CPUQuota=150%\nMemoryHigh=12G\n'
+
+
+def fleet_cap_dropin(data):
+    """Accept only the reviewed launcher with bounded resource limits."""
+    if not data.startswith(FLEET_CAP_HEADER):
+        return False
+    rest = data[len(FLEET_CAP_HEADER):]
+    if not rest.endswith(b'\n'):
+        return False
+    limits = {}
+    for line in rest.splitlines():
+        key, sep, value = line.partition(b'=')
+        if not sep or key in limits or key not in {b'CPUQuota', b'MemoryHigh'}:
+            return False
+        limits[key] = value
+    return (set(limits) == {b'CPUQuota', b'MemoryHigh'}
+            and re.fullmatch(rb'[1-9][0-9]{0,3}%', limits[b'CPUQuota']) is not None
+            and re.fullmatch(rb'[1-9][0-9]*(?:\.[0-9]+)?[KMGT]?', limits[b'MemoryHigh']) is not None)
 
 
 def fleet_worker_cap(ctx, manager, name, values, path):
@@ -6623,7 +6641,7 @@ def fleet_worker_cap(ctx, manager, name, values, path):
             or re.findall(r'^ExecStart=(.*)$', bounded_text(template), re.M) != ['%h/.local/bin/orbi']):
         fleet_refuse(f'{label}: unverified orbi-cap worker command or template')
     override = fleet_owned_fragment(path, manager.uid)
-    if override[3] != manager.uid or override[-1] != FLEET_CAP_DROPIN:
+    if override[3] != manager.uid or not fleet_cap_dropin(override[-1]):
         fleet_refuse(f'{label}: unverified orbi-cap load-limit override')
     try:
         with fleet_open_repair_fragment(wrapper) as fd:

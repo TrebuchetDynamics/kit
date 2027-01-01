@@ -414,8 +414,8 @@ the [reviewed 16-worker launcher](../tests/fixtures/orbi-cap) at
 template still blocks refresh. The launcher must be an unshared regular file owned by
 the installing user with mode `0700` and the reviewed contents. The exact
 `90-local-load-limit.conf` on the matching user service template runs only
-`%h/.local/libexec/orbi-cap %h/.local/bin/orbi` with `CPUQuota=150%` and
-`MemoryHigh=12G`. A systemd runtime setting for that instance can repeat the
+`%h/.local/libexec/orbi-cap %h/.local/bin/orbi` with explicit `CPUQuota=<percent>`
+and `MemoryHigh=<size>` limits (for example `CPUQuota=150%` and `MemoryHigh=12G`). A systemd runtime setting for that instance can repeat the
 same CPU quota. Kit preserves these limits and rechecks the launcher and
 unit files during refresh.
 
