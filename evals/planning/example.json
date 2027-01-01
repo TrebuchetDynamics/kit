@@ -1,0 +1,8 @@
+{
+  "source": "synthetic",
+  "observations": [
+    {"pr": 1, "change": 91, "category": "spec_gap", "rule": "dependency"},
+    {"pr": 2, "change": 92, "category": "spec_gap", "rule": "dependency"},
+    {"pr": 3, "change": 93, "category": "delivery_defect", "rule": "acceptance"}
+  ]
+}
