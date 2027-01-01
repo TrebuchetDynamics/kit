@@ -460,12 +460,41 @@ test('installed archive resolves portable references and commands without checko
       assert.ok(command.includes(JSON.stringify(adapter)));
       assert.ok((await stat(adapter)).isFile());
     }
+    const skillsDir = join(configHome, 'opencode/skills');
+    const shippedSkills = [];
+    for (const entry of await readdir(join(installed, 'adapters/skills'), {withFileTypes: true})) {
+      if (!entry.isDirectory()) continue;
+      try {
+        if ((await stat(join(installed, 'adapters/skills', entry.name, 'SKILL.md'))).isFile()) shippedSkills.push(entry.name);
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+    }
+    assert.deepEqual((await readdir(skillsDir)).sort(), shippedSkills.sort());
+    for (const name of shippedSkills) {
+      const adapterPath = join(installed, 'adapters/skills', name, 'SKILL.md');
+      const adapter = await readFile(adapterPath, 'utf8');
+      const generated = await readFile(join(skillsDir, name, 'SKILL.md'), 'utf8');
+      const frontmatter = adapter.slice(0, adapter.indexOf('\n---\n', 4) + 5);
+      assert.ok(generated.startsWith(frontmatter + '\n'), name);
+      assert.ok(generated.includes(JSON.stringify(adapterPath)), name);
+      assert.ok(generated.includes(`Run Kit's ${name} workflow`), name);
+    }
     const customCommand = join(commandsDir, 'plan-for-me.md');
+    const originalCommand = await readFile(customCommand, 'utf8');
     await writeFile(customCommand, 'Custom command\n');
     const conflict = spawnSync('python3', [openCodeInstaller], openCodeOptions);
     assert.equal(conflict.status, 1);
     assert.match(conflict.stderr, /Existing OpenCode command differs/);
     assert.equal(await readFile(customCommand, 'utf8'), 'Custom command\n');
+    await writeFile(customCommand, originalCommand);
+    const skillFile = join(skillsDir, shippedSkills[0], 'SKILL.md');
+    const originalSkill = await readFile(skillFile, 'utf8');
+    await writeFile(skillFile, 'Custom skill\n');
+    const skillConflict = spawnSync('python3', [openCodeInstaller], openCodeOptions);
+    assert.equal(skillConflict.status, 1);
+    assert.match(skillConflict.stderr, /Existing OpenCode skill differs/);
+    assert.equal(await readFile(skillFile, 'utf8'), 'Custom skill\n');
 
     const batch = {issues: [{key: 'example', title: 'Example task',
       outcome: 'Bounded outcome', scope: 'Docs only', exclusions: 'No deployment',
