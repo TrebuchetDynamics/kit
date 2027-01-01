@@ -417,7 +417,16 @@ the installing user with mode `0700` and the reviewed contents. The exact
 `%h/.local/libexec/orbi-cap %h/.local/bin/orbi` with `CPUQuota=150%` and
 `MemoryHigh=12G`. A systemd runtime setting for that instance can repeat the
 same CPU quota. Kit preserves these limits and rechecks the launcher and
-unit files during refresh. Other overrides still hold the fleet.
+unit files during refresh.
+
+The installer and `/orbi start`, `stop` and `update` also recognize an optional
+`95-clean-targets.conf` drop-in on the matching named user service template.
+It must contain only
+`ExecStopPost=-/usr/bin/timeout 75 %h/.local/libexec/orbi-clean-targets <repo_dir> <owner/repo>`
+bound to the deployment's checkout and repository. Kit requires the user-owned
+cleanup helper at `~/.local/libexec/orbi-clean-targets` to be executable and not
+writable by group or other accounts, and preserves the hook during refresh.
+Other overrides still hold the fleet.
 
 `/orbi start`, `stop` and `update` on one deployment accept the same override on
 its worker. They apply the same launcher, override and command checks before they

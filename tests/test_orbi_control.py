@@ -4703,6 +4703,78 @@ class InstallerFleetTests(unittest.TestCase):
                       ExecStart=f'{{ path={wrapper} ; argv[]={wrapper} {self.h.bootstrap} ; ignore_errors=no ; }}')
         return ctx, manager, values, wrapper, dropin
 
+    def clean_targets_worker(self):
+        if not sys.platform.startswith('linux'):
+            self.skipTest('the installer verifies cleanup files on Linux')
+        ctx = helper.Context(env=self.h.env, platform='linux')
+        manager = helper.FleetManager('user', ('--user',), os.getuid(), self.h.home)
+        repo_dir = self.h.root / 'clean-checkout'
+        repo_dir.mkdir(exist_ok=True)
+        self.h.deploy.mkdir(parents=True, exist_ok=True)
+        config = self.h.deploy / 'orbi.toml'
+        config.write_text('source_repos = ["example/kit"]\nunit_name = "kit-test"\n'
+                          f'repo_dir = "{repo_dir}"\n')
+        service = self.h.unit_dir / 'orbi-kit-test@.service'
+        service.write_text(f'[Service]\nWorkingDirectory={self.h.deploy}\n'
+                           f'Environment="ORBI_CONFIG={config}"\nExecStart=%h/.local/bin/orbi\n')
+        service.chmod(0o644)
+        helper_script = self.h.home / '.local/libexec/orbi-clean-targets'
+        helper_script.parent.mkdir(parents=True, exist_ok=True)
+        helper_script.write_text('#!/bin/sh\nexit 0\n')
+        helper_script.chmod(0o755)
+        dropin = service.with_suffix('.service.d') / helper.CLEAN_TARGETS_OVERRIDE
+        dropin.parent.mkdir()
+        dropin.write_text('[Service]\nExecStopPost=-/usr/bin/timeout 75 '
+                          f'%h/.local/libexec/orbi-clean-targets {repo_dir} example/kit\n')
+        dropin.chmod(0o600)
+        values = dict(Id='orbi-kit-test@1.service', Type='simple', DynamicUser='no',
+                      LoadState='loaded', ActiveState='inactive', NeedDaemonReload='no',
+                      CanStart='yes', CanStop='yes', KillMode='control-group', SendSIGKILL='yes',
+                      FragmentPath=str(service), DropInPaths=str(dropin),
+                      WorkingDirectory=str(self.h.deploy), Environment=f'ORBI_CONFIG={config}',
+                      ExecStart=f'{{ path={self.h.bootstrap} ; argv[]={self.h.bootstrap} ; ignore_errors=no ; }}',
+                      ExecStopPost=f'{{ path=/usr/bin/timeout ; argv[]=/usr/bin/timeout 75 '
+                                   f'{helper_script} {repo_dir} example/kit ; ignore_errors=yes ; }}')
+        return ctx, manager, values, dropin, repo_dir
+
+    def test_fleet_accepts_reviewed_clean_targets_override(self):
+        ctx, manager, values, dropin, repo_dir = self.clean_targets_worker()
+        name = values['Id']
+        fragments = helper.fleet_fragments(ctx, manager, name, values)
+        target, runner, insights = helper.fleet_service(ctx, manager, name, values, fragments)
+        self.assertEqual(target.config_path, self.h.deploy / 'orbi.toml')
+        self.assertTrue(runner)
+        self.assertFalse(insights)
+        tampered = dict(values, ExecStopPost=values['ExecStopPost'].replace(
+            ' ; ignore_errors=yes', ' extra ; ignore_errors=yes'))
+        with self.assertRaises(helper.ControlError):
+            helper.fleet_service(ctx, manager, name, tampered,
+                                 helper.fleet_fragments(ctx, manager, name, tampered))
+        # A malformed or misbound override still holds the fleet.
+        dropin.write_text(dropin.read_text().replace('example/kit', 'other/repo'))
+        rebound = dict(values, ExecStopPost=values['ExecStopPost'].replace('example/kit', 'other/repo'))
+        with self.assertRaises(helper.ControlError):
+            helper.fleet_service(ctx, manager, name, rebound,
+                                 helper.fleet_fragments(ctx, manager, name, rebound))
+
+    def test_scoped_stop_check_accepts_reviewed_clean_targets_override(self):
+        ctx, _, values, dropin, _ = self.clean_targets_worker()
+        target = helper.deployment_from(self.h.deploy / 'orbi.toml')
+        service = 'orbi-kit-test@1.service'
+        self.h.rules(self.h.loaded_unit_rule(service, service_config=self.h.deploy / 'orbi.toml',
+                                             DropInPaths=str(dropin),
+                                             ExecStopPost=values['ExecStopPost']),
+                     *self.h.scheduler_rules())
+        helper.require_quiesce_unit(ctx, target, service)
+        self.h.rules(self.h.loaded_unit_rule(service, service_config=self.h.deploy / 'orbi.toml',
+                                             DropInPaths=str(dropin),
+                                             ExecStopPost=values['ExecStopPost'].replace(
+                                                 ' ; ignore_errors=yes', ' extra ; ignore_errors=yes')),
+                     *self.h.scheduler_rules())
+        with self.assertRaises(helper.ControlError) as caught:
+            helper.require_quiesce_unit(ctx, target, service)
+        self.assertEqual(caught.exception.code, 'unit_conflict')
+
     def test_status_binds_only_the_stable_orbi_child_of_reviewed_cap(self):
         ctx, _, values, wrapper, _ = self.capped_worker()
         values.update(ActiveState='active', MainPID='401', InvocationID='a' * 32)

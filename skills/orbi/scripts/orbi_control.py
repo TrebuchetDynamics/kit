@@ -2752,10 +2752,16 @@ def journal_worker(ctx, unit, manager, binding):
     if manager != 'user' or binding.get('NeedDaemonReload') != 'no':
         raise ValueError('unverified orbi-cap service')
     account = FleetManager('user', ('--user',), os.getuid(), home_dir(ctx))
-    dropins = map(Path, shlex.split(binding.get('DropInPaths', '')))
+    dropins = [Path(path) for path in shlex.split(binding.get('DropInPaths', ''))]
+    template = user_unit_dir(ctx) / (unit.partition('@')[0] + '@.service')
+    clean = []
+    for path in dropins:
+        if path.name == CLEAN_TARGETS_OVERRIDE:
+            fleet_clean_targets_override(ctx, account, path, template=template)
+            clean.append(path)
     # Reject unrelated overrides that could redirect the config or lock directory.
     override, = [path for path in dropins if not benign_vendor_dropin(path)
-                 and not fleet_cap_quota(account, unit, path)]
+                 and not fleet_cap_quota(account, unit, path) and path not in clean]
     wrapper = fleet_worker_cap(ctx, account, unit, binding, override)
     child, = bounded_text(HOST_PROC / pid / 'task' / pid / 'children', 256).split()
     if not re.fullmatch(r'[1-9][0-9]*', child):
@@ -3065,8 +3071,21 @@ def native_worker_config(ctx, target, binding, child):
         # reviewed cap launcher. Check the ordinary bootstrap here.
         if not child:
             bootstrap = str(home_dir(ctx) / '.local/bin/orbi')
+            manager = FleetManager('user', ('--user',), os.getuid(), home_dir(ctx))
+
+            def verified_dropin(path):
+                if benign_vendor_dropin(path):
+                    return True
+                if path.name != CLEAN_TARGETS_OVERRIDE:
+                    return False
+                try:
+                    fleet_clean_targets_override(ctx, manager, path, target=target)
+                    return True
+                except (ControlError, OSError, ValueError):
+                    return False
+
             if (fleet_exec(binding) != ((bootstrap, bootstrap),)
-                    or not all(benign_vendor_dropin(Path(path))
+                    or not all(verified_dropin(Path(path))
                                for path in shlex.split(binding.get('DropInPaths', '')))):
                 return False
         settings = prune_settings(bounded_bytes(binding['FragmentPath']), '[Service]',
@@ -4419,12 +4438,13 @@ def benign_vendor_dropin(path):
     return True
 
 
-def reviewed_cap_override(ctx, unit, values, dropins):
+def reviewed_cap_override(ctx, unit, values, dropins, *, ignore=()):
     """True only for the exact orbi-cap override that the installer also preserves."""
     account = FleetManager('user', ('--user',), os.getuid(), home_dir(ctx))
+    skipped = {Path(path) for path in ignore}
     try:
         override, = [path for path in map(Path, dropins) if not benign_vendor_dropin(path)
-                     and not fleet_cap_quota(account, unit, path)]
+                     and not fleet_cap_quota(account, unit, path) and path not in skipped]
         fleet_worker_cap(ctx, account, unit, values, override)
     except (ControlError, OSError, ValueError):
         return False
@@ -4463,9 +4483,19 @@ def require_quiesce_unit(ctx, target, unit):
         dropins = shlex.split(values['DropInPaths'])
     except ValueError:
         raise conflict from None
-    benign = all(benign_vendor_dropin(path) for path in dropins)
+    account = FleetManager('user', ('--user',), os.getuid(), home_dir(ctx))
+    clean_markers = {}
+    for path in map(Path, dropins):
+        if path.name != CLEAN_TARGETS_OVERRIDE:
+            continue
+        try:
+            clean_markers[str(path)] = fleet_clean_targets_override(ctx, account, path, target=target)
+        except (ControlError, OSError, ValueError):
+            continue
+    benign = all(benign_vendor_dropin(path) or path in clean_markers for path in dropins)
     # The capped launcher keeps the same config, checkout and stop scope as the plain worker.
-    capped = not timer and not benign and reviewed_cap_override(ctx, unit, values, dropins)
+    capped = (not timer and not benign
+              and reviewed_cap_override(ctx, unit, values, dropins, ignore=clean_markers))
     if benign or capped:
         values['DropInPaths'] = ''
     if (values['Id'] != unit or values['LoadState'] != 'loaded'
@@ -4478,9 +4508,23 @@ def require_quiesce_unit(ctx, target, unit):
                 or re.search(r'^[ \t]*(Also|Alias)[ \t]*=', Path(fragment).read_text(), re.M)):
             raise conflict
         return
+    clean_exec = None
+    if clean_markers:
+        clean = list(clean_markers.values())
+        if (len(clean) != 1 or target.repo_dir is None
+                or Path(clean[0]['repo_dir']) != target.repo_dir
+                or target.source_repos != (clean[0]['source'],)):
+            raise conflict
+        helper = home_dir(ctx) / CLEAN_TARGETS_SCRIPT
+        expected = (('/usr/bin/timeout',
+                     f'/usr/bin/timeout 75 {helper} {target.repo_dir} {target.source_repos[0]}'),)
+        if (fleet_exec(values, 'ExecStopPost') != expected
+                or values.get('ExecStopPost', '').count('ignore_errors=yes') != len(expected)):
+            raise conflict
+        clean_exec = expected
     if (installed_config(fragment, home_dir(ctx)) != target.config_path
             or len(re.findall(r'\bORBI_CONFIG=', Path(fragment).read_text())) != 1
-            or any(values.get(p) for p in ('ExecStop', 'ExecStopPost'))
+            or values.get('ExecStop') or (values.get('ExecStopPost') and not clean_exec)
             or values['KillMode'] not in {'control-group', 'mixed'}):
         raise conflict
     try:
@@ -6606,6 +6650,8 @@ def fleet_cap_quota(manager, name, path):
 
 
 INSIGHTS_OVERRIDE = '90-kit-insights.conf'
+CLEAN_TARGETS_OVERRIDE = '95-clean-targets.conf'
+CLEAN_TARGETS_SCRIPT = '.local/libexec/orbi-clean-targets'
 INSIGHTS_SERVICE = (b'[Service]\nExecStart=\n'
                     b'ExecStart=/usr/bin/python3 -I %h/.local/libexec/orbi-insights.py\n')
 
@@ -6638,6 +6684,42 @@ def fleet_insights_override(ctx, manager, name, values, path):
     return binding
 
 
+def fleet_clean_targets_override(ctx, manager, path, *, template=None, target=None):
+    """Recognize the exact optional post-run Cargo target cleanup hook."""
+    home = home_dir(ctx)
+    if manager.flags != ('--user',) or manager.uid != os.getuid() or manager.home != home:
+        fleet_refuse(f'{manager.name}:{path.name}: cleanup override is not a user deployment hook')
+    if template is None and target is not None:
+        template = user_unit_dir(ctx) / (target.prefix + '@.service')
+    if template is not None:
+        expected = template.with_name(template.name + '.d') / CLEAN_TARGETS_OVERRIDE
+        if path != expected:
+            fleet_refuse(f'{manager.name}:{path.name}: unverified cleanup override path')
+    binding = fleet_owned_fragment(path, manager.uid)
+    try:
+        text = binding[-1].decode('utf-8')
+    except UnicodeError:
+        fleet_refuse(f'{manager.name}:{path.name}: cleanup override is unparsable')
+    lines = [line.strip() for line in systemd_logical_lines(text).splitlines() if line.strip()]
+    match = re.fullmatch(
+        r'\[Service\]\nExecStopPost=-/usr/bin/timeout 75 %h/\.local/libexec/orbi-clean-targets '
+        r'(/\S+) ([A-Za-z0-9-]+/[A-Za-z0-9_.-]+)', '\n'.join(lines))
+    if not match:
+        fleet_refuse(f'{manager.name}:{path.name}: unverified cleanup override')
+    repo_dir, slug = match.groups()
+    script = home / CLEAN_TARGETS_SCRIPT
+    try:
+        script_binding = fleet_owned_fragment(script, manager.uid)
+    except OSError:
+        fleet_refuse(f'{manager.name}:{path.name}: cleanup helper is unreadable')
+    if script_binding[3] != manager.uid or not script_binding[4] & 0o111:
+        fleet_refuse(f'{manager.name}:{path.name}: cleanup helper is unverified')
+    if target is not None and (target.repo_dir is None or Path(repo_dir) != target.repo_dir
+                               or target.source_repos != (slug,)):
+        fleet_refuse(f'{manager.name}:{path.name}: cleanup override does not match the deployment')
+    return {'repo_dir': repo_dir, 'source': slug, 'binding': script_binding[:5]}
+
+
 def fleet_fragments(ctx, manager, name, values):
     label = f'{manager.name}:{name}'
     try:
@@ -6662,6 +6744,9 @@ def fleet_fragments(ctx, manager, name, values):
             item['worker_cap'] = fleet_worker_cap(ctx, manager, name, values, path)
         if path.name == INSIGHTS_OVERRIDE:
             item['insights_override'] = fleet_insights_override(ctx, manager, name, values, path)
+        if path.name == CLEAN_TARGETS_OVERRIDE:
+            template = user_unit_dir(ctx) / (name.partition('@')[0] + '@.service')
+            item['clean_targets'] = fleet_clean_targets_override(ctx, manager, path, template=template)
         items.append((path, item))
     if not items and values.get('LoadState') != 'not-found':
         fleet_refuse(f'{label}: no readable unit fragment')
@@ -6742,6 +6827,7 @@ def fleet_candidate(values):
 def fleet_service(ctx, manager, name, values, fragments):
     label = f'{manager.name}:{name}'
     refs = {config for _, item in fragments for config in item['configs']}
+    clean = [item['clean_targets'] for _, item in fragments if 'clean_targets' in item]
     commands = fleet_exec(values)
     # systemctl prints service argv for humans, not as an escaped argv vector.
     if not (any(Path(exe).name == 'orbi' or '/orbi-exporter.py' in argv or ' -m orbi' in argv
@@ -6772,11 +6858,18 @@ def fleet_service(ctx, manager, name, values, fragments):
         refs.add(str(cwd / 'orbi.toml'))
     if (len(refs) != 1 or any(item['referenced'] and not item['configs'] for _, item in fragments)
             or any(path.suffix == '.conf' and 'worker_cap' not in item and 'insights_override' not in item
+                   and 'clean_targets' not in item
                    and not benign_vendor_dropin(path)
                    and not (capped and fleet_cap_quota(manager, name, path))
                    for path, item in fragments)):
         fleet_refuse(f'{label}: config binding or drop-in overrides are ambiguous')
     config = Path(next(iter(refs)))
+    file_identity(config)
+    target = deployment_from(config)
+    if clean and (len(clean) != 1 or target.repo_dir is None
+                  or Path(clean[0]['repo_dir']) != target.repo_dir
+                  or target.source_repos != (clean[0]['source'],)):
+        fleet_refuse(f'{label}: cleanup override does not match the configured deployment')
     # A config parsed from the fragment is not evidence that the manager's
     # loaded ExecStart points at the same deployment.
     effective_env = [token.partition('=')[2] for token in shlex.split(values.get('Environment', ''))
@@ -6785,9 +6878,18 @@ def fleet_service(ctx, manager, name, values, fragments):
         if ('%' in ref or '$' in ref or not ref or not cwd.is_absolute()
                 or checked_path(cwd / ref, 'effective config') != config):
             fleet_refuse(f'{label}: effective worker config disagrees with its unit fragment')
+    exec_post = values.get('ExecStopPost', '')
+    if clean:
+        helper = home_dir(ctx) / CLEAN_TARGETS_SCRIPT
+        expected_clean = (('/usr/bin/timeout',
+                           f'/usr/bin/timeout 75 {helper} {target.repo_dir} {target.source_repos[0]}'),)
+        if (fleet_exec(values, 'ExecStopPost') != expected_clean
+                or exec_post.count('ignore_errors=yes') != len(expected_clean)):
+            fleet_refuse(f'{label}: cleanup override does not match the loaded service')
     if (any(token.partition('=')[0] == 'ORBI_CONFIG' for prop in ('PassEnvironment', 'UnsetEnvironment')
             for token in shlex.split(values.get(prop, '')))
-            or any(values.get(prop) for prop in ('ExecCondition', 'ExecStartPost', 'ExecStop', 'ExecStopPost'))):
+            or any(values.get(prop) for prop in ('ExecCondition', 'ExecStartPost', 'ExecStop'))
+            or (exec_post and not clean)):
         fleet_refuse(f'{label}: unverified config environment or lifecycle hooks')
     user = values.get('User', '')
     expected_uid = manager.uid
@@ -6799,8 +6901,6 @@ def fleet_service(ctx, manager, name, values, fragments):
             fleet_refuse(f'{label}: unverified service user')
     if expected_uid != os.getuid() or values.get('DynamicUser') != 'no' or (user and manager.name != 'system'):
         fleet_refuse(f'{label}: engine execution and file owner must match the installing account')
-    file_identity(config)
-    target = deployment_from(config)
     if guarded and (name.partition('@')[0] != target.prefix + '-insights'
                     or str(config) not in effective_env):
         fleet_refuse(f'{label}: Insights launcher does not match the configured deployment')
@@ -6937,6 +7037,7 @@ def fleet_bound_unit(manager, name, target, values, fragments, *, triggers='', r
     binding += (fleet_exec(values), fleet_exec(values, 'ExecStartPre')),
     binding += tuple(item['worker_cap'] for _, item in fragments if 'worker_cap' in item)
     binding += tuple(item['insights_override'] for _, item in fragments if 'insights_override' in item)
+    binding += tuple(item['clean_targets']['binding'] for _, item in fragments if 'clean_targets' in item)
     return FleetUnit(manager, name, target, binding, values['ActiveState'], values.get('UnitFileState', ''),
                      triggers, runner, values.get('Type', ''), frozenset(values.get('TriggeredBy', '').split()))
 
