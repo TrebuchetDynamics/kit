@@ -31,6 +31,9 @@ and `references/` paths resolve inside `upstream/`.
    one retry, and no fabricated match. Keep private project data out of queries.
 3. **Report.** Return the matches actually used, with domain and row identity, and
    map them to the existing design language. Label built-in fallback guidance.
+   For product screen recommendations, check the proposed layout and behavior
+   against [UI details](../shared/UI-DETAILS.md). Identify Kit guidance separately
+   from database matches.
 4. **Save requested output.** Write previews, design systems or token files only
    when requested, always with `--output-dir` set to the project root. Read an existing `MASTER.md` first; use
    `--force` only with the user's explicit approval. Edit UI only within the

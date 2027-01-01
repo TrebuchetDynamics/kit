@@ -197,14 +197,15 @@ class UpdateKitTests(unittest.TestCase):
                 self.assertIn('--no-pull', out)
         self.assertEqual(list(self.home.iterdir()), [])
 
-    def test_preview_accepts_ladybird_selection(self):
-        for flag in ('--only', '--skip'):
-            with self.subTest(flag=flag):
-                out = self.success('--dry-run', flag, 'ladybird')
-                argv = next(line.removeprefix('Intended argv: ') for line in out.splitlines()
-                            if line.startswith('Intended argv: '))
-                self.assertEqual(shlex.split(argv), ['bash', str(self.source / 'install.sh'),
-                                                    'update', '--no-pull', flag, 'ladybird'])
+    def test_preview_forwards_component_selection(self):
+        for component in ('ladybird', 'opencode'):
+            for flag in ('--only', '--skip'):
+                with self.subTest(component=component, flag=flag):
+                    out = self.success('--dry-run', flag, component)
+                    argv = next(line.removeprefix('Intended argv: ') for line in out.splitlines()
+                                if line.startswith('Intended argv: '))
+                    self.assertEqual(shlex.split(argv), ['bash', str(self.source / 'install.sh'),
+                                                        'update', '--no-pull', flag, component])
 
     def test_incompatible_restrictions_refuse_before_mutation(self):
         cases = [('--no-restarts',), ('--only', 'hermes'), ('--only', 'pi,hermes'), ('--menu',), ('--sudo',),

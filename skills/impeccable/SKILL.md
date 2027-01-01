@@ -46,6 +46,9 @@ take precedence over its menu and edit defaults.
 another design skill, use that one; do not load two design skills for the same task.
 Without `apply`, publish detailed issues.
 
+For product screen reviews and edits, apply the [UI detail checks](../shared/UI-DETAILS.md)
+to the relevant copy, hierarchy, interactions and loading states.
+
 ## Reference inspiration and DESIGN.md
 
 For explicit inspiration, discovery or a `DESIGN.md` request, follow

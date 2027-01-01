@@ -36,6 +36,13 @@ pi-bolt remove git:github.com/TrebuchetDynamics/kit
 A stock Pi that shares `~/.pi/agent` sees the same removal. Removing the package
 does not remove Pi-Bolt itself.
 
+## OpenCode
+
+Remove `plan-with-me.md` and `plan-for-me.md` from
+`${XDG_CONFIG_HOME:-$HOME/.config}/opencode/commands/`, and remove the Kit skill
+folders under `.../opencode/skills/` whose `SKILL.md` points to Kit's checkout.
+Keep unrelated commands, skills and configuration.
+
 ## Earlier Hermes installs
 
 Kit no longer installs, updates or removes its former Hermes plugin. An earlier

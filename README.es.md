@@ -4,7 +4,7 @@
 
 <a id="a-toolset-of-skills-for-coding-agents"></a>
 
-**Kit añade 49 skills a Pi, Claude Code y Codex para trabajar en tu repositorio.**
+**Kit añade 49 skills a Pi, Claude Code, Codex y OpenCode para trabajar en tu repositorio.**
 Revisa cambios, prueba una página o convierte una idea en issues de GitHub.
 Puedes usar las skills en tu sesión sin ejecutar [Orbi](#cómo-funciona).
 
@@ -21,7 +21,7 @@ Elige un agente con un modelo configurado. Usa su comando de planificación para
 | [Pi](#pi) | `/plan-with-me` |
 | [Claude Code](#claude-code) | `/kit:plan-with-me` |
 | [Codex](#codex) | `$kit:plan-with-me` |
-| [OpenCode](#opencode) (solo planificación) | `/plan-with-me` |
+| [OpenCode](#opencode) | `/plan-with-me` |
 
 > Kit conserva los permisos de tu agente. Mantén las credenciales de producción fuera de su alcance.
 > La planificación puede publicar issues. Si [Orbi](https://github.com/orbi-build/orbi) está activo, por defecto puede fusionar cambios **sin aprobación humana**. [Consulta las medidas de seguridad](#seguridad-antes-de-instalar).
@@ -56,7 +56,7 @@ codex plugin add kit@kit-marketplace
 
 ### OpenCode
 
-Instala los dos comandos de planificación desde una [copia local permanente de Kit](docs/cross-host.md#opencode).
+Instala las skills de Kit y los dos comandos de planificación desde una [copia local permanente de Kit](docs/cross-host.md#opencode).
 
 ```sh
 python3 adapters/opencode/install.py
@@ -101,8 +101,8 @@ git clone https://github.com/TrebuchetDynamics/kit && cd kit
 - **Orbi.** Usa `--skip orbi` para dejar Orbi intacto. En Linux, el instalador actualiza los despliegues verificados a la última versión de Orbi y puede reactivar los que están en pausa. Los que detuviste con `/orbi stop` siguen detenidos. El instalador omite la actualización del conjunto solo si todos los demás despliegues tienen la última versión y sus temporizadores configurados están habilitados y activos.
 - **Servicios.** Los cambios pueden reiniciar las integraciones activas afectadas.
 
-Ejecuta `./install.sh --menu` para elegir componentes o `./install.sh` para instalar los siete.
-Incluye Pi-Bolt, Kit para Pi, `tx` para tmux, el navegador Ladybird, ambos plugins y la CLI de Orbi. Omite los agentes ausentes.
+Ejecuta `./install.sh --menu` para elegir componentes o `./install.sh` para instalar los ocho.
+Incluye Pi-Bolt, Kit para Pi, `tx` para tmux, el navegador Ladybird, las integraciones de Claude Code, Codex y OpenCode, y la CLI de Orbi. Omite los agentes ausentes.
 [Detalles del instalador](docs/installation.md#everything-installsh-does)
 
 </details>
@@ -301,7 +301,7 @@ Lee la [instalación](docs/installation.md) y la [desinstalación y recuperació
   [seguridad de la actualización](docs/installation.md#update-kit).
 - **Pi-Bolt o Pi** · `pi-bolt update git:github.com/TrebuchetDynamics/kit`, o
   `pi update git:github.com/TrebuchetDynamics/kit`.
-- **Claude Code y Codex** · Consulta las [actualizaciones por host](docs/cross-host.md).
+- **Claude Code, Codex y OpenCode** · Consulta las [actualizaciones por host](docs/cross-host.md).
 
 La actualización completa puede reiniciar servicios. Usa `/update-kit --skip orbi` para excluir Orbi. Abre una sesión nueva después de actualizar.
 

@@ -195,6 +195,9 @@ for rule in rules:
     sys.stdout.write(stdout)
     sys.stderr.write(rule.get("stderr", ""))
     sys.exit(int(rule.get("exit", 0)))
+if name == "systemctl" and "list-unit-files" in argv and any("@" in part for part in argv):
+    # Like systemd 255: a unit-file pattern that matches nothing exits 1 silently.
+    sys.exit(1)
 if name == 'orbi' and argv[:1] == ['explain']:
     sys.exit('missing scoped explain fixture')
 if name == 'systemctl' and argv[:5] == ['--user', 'show', '-p', 'NeedDaemonReload', '--value']:
@@ -4700,6 +4703,113 @@ class InstallerFleetTests(unittest.TestCase):
                       ExecStart=f'{{ path={wrapper} ; argv[]={wrapper} {self.h.bootstrap} ; ignore_errors=no ; }}')
         return ctx, manager, values, wrapper, dropin
 
+    def clean_targets_worker(self):
+        if not sys.platform.startswith('linux'):
+            self.skipTest('the installer verifies cleanup files on Linux')
+        ctx = helper.Context(env=self.h.env, platform='linux')
+        manager = helper.FleetManager('user', ('--user',), os.getuid(), self.h.home)
+        repo_dir = self.h.root / 'clean-checkout'
+        repo_dir.mkdir(exist_ok=True)
+        self.h.deploy.mkdir(parents=True, exist_ok=True)
+        config = self.h.deploy / 'orbi.toml'
+        config.write_text('source_repos = ["example/kit"]\nunit_name = "kit-test"\n'
+                          f'repo_dir = "{repo_dir}"\n')
+        service = self.h.unit_dir / 'orbi-kit-test@.service'
+        service.write_text(f'[Service]\nWorkingDirectory={self.h.deploy}\n'
+                           f'Environment="ORBI_CONFIG={config}"\nExecStart=%h/.local/bin/orbi\n')
+        service.chmod(0o644)
+        helper_script = self.h.home / '.local/libexec/orbi-clean-targets'
+        helper_script.parent.mkdir(parents=True, exist_ok=True)
+        helper_script.write_text('#!/bin/sh\nexit 0\n')
+        helper_script.chmod(0o755)
+        dropin = service.with_suffix('.service.d') / helper.CLEAN_TARGETS_OVERRIDE
+        dropin.parent.mkdir()
+        dropin.write_text('[Service]\nExecStopPost=-/usr/bin/timeout 75 '
+                          f'%h/.local/libexec/orbi-clean-targets {repo_dir} example/kit\n')
+        dropin.chmod(0o600)
+        values = dict(Id='orbi-kit-test@1.service', Type='simple', DynamicUser='no',
+                      LoadState='loaded', ActiveState='inactive', NeedDaemonReload='no',
+                      CanStart='yes', CanStop='yes', KillMode='control-group', SendSIGKILL='yes',
+                      FragmentPath=str(service), DropInPaths=str(dropin),
+                      WorkingDirectory=str(self.h.deploy), Environment=f'ORBI_CONFIG={config}',
+                      ExecStart=f'{{ path={self.h.bootstrap} ; argv[]={self.h.bootstrap} ; ignore_errors=no ; }}',
+                      ExecStopPost=f'{{ path=/usr/bin/timeout ; argv[]=/usr/bin/timeout 75 '
+                                   f'{helper_script} {repo_dir} example/kit ; ignore_errors=yes ; }}')
+        return ctx, manager, values, dropin, repo_dir
+
+    def test_fleet_accepts_reviewed_clean_targets_override(self):
+        ctx, manager, values, dropin, repo_dir = self.clean_targets_worker()
+        name = values['Id']
+        fragments = helper.fleet_fragments(ctx, manager, name, values)
+        target, runner, insights = helper.fleet_service(ctx, manager, name, values, fragments)
+        self.assertEqual(target.config_path, self.h.deploy / 'orbi.toml')
+        self.assertTrue(runner)
+        self.assertFalse(insights)
+        tampered = dict(values, ExecStopPost=values['ExecStopPost'].replace(
+            ' ; ignore_errors=yes', ' extra ; ignore_errors=yes'))
+        with self.assertRaises(helper.ControlError):
+            helper.fleet_service(ctx, manager, name, tampered,
+                                 helper.fleet_fragments(ctx, manager, name, tampered))
+        # A malformed or misbound override still holds the fleet.
+        dropin.write_text(dropin.read_text().replace('example/kit', 'other/repo'))
+        rebound = dict(values, ExecStopPost=values['ExecStopPost'].replace('example/kit', 'other/repo'))
+        with self.assertRaises(helper.ControlError):
+            helper.fleet_service(ctx, manager, name, rebound,
+                                 helper.fleet_fragments(ctx, manager, name, rebound))
+
+    def test_cleanup_binding_survives_stop_but_not_hook_changes(self):
+        ctx, manager, values, _, _ = self.clean_targets_worker()
+        name = values['Id']
+        fragments = helper.fleet_fragments(ctx, manager, name, values)
+        target, runner, _ = helper.fleet_service(ctx, manager, name, values, fragments)
+        unit = helper.fleet_bound_unit(manager, name, target.config_path, values, fragments, runner=runner)
+        pending = values['ExecStopPost'].replace(
+            ' ; }', ' ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }')
+        stopped = values['ExecStopPost'].replace(
+            ' ; }', ' ; start_time=[now] ; stop_time=[now] ; pid=42 ; code=exited ; status=0 }')
+        with mock.patch.object(helper, 'fleet_unit', return_value=values):
+            for status in (pending, stopped):
+                values['ExecStopPost'] = status
+                helper.fleet_verify_units(ctx, [unit], idle=True)
+            for change in (stopped.replace('ignore_errors=yes', 'ignore_errors=no'),
+                           stopped.replace('timeout 75', 'timeout 70'), stopped + ' ' + stopped):
+                with mock.patch.dict(values, ExecStopPost=change), self.assertRaises(helper.ControlError):
+                    helper.fleet_verify_units(ctx, [unit])
+            # An in-place rewrite leaves both the inode and mode unchanged.
+            (self.h.home / helper.CLEAN_TARGETS_SCRIPT).write_text('#!/bin/sh\nexit 1\n')
+            with self.assertRaisesRegex(helper.ControlError, 'identity'):
+                helper.fleet_verify_units(ctx, [unit])
+
+    def test_cleanup_hook_requires_matching_template_and_owner_execute(self):
+        ctx, manager, values, _, _ = self.clean_targets_worker()
+        name = values['Id']
+        config = self.h.deploy / 'orbi.toml'
+        config.write_text(config.read_text().replace('kit-test', 'other-test'))
+        fragments = helper.fleet_fragments(ctx, manager, name, values)
+        with self.assertRaisesRegex(helper.ControlError, 'cleanup override'):
+            helper.fleet_service(ctx, manager, name, values, fragments)
+        (self.h.home / helper.CLEAN_TARGETS_SCRIPT).chmod(0o655)
+        with self.assertRaisesRegex(helper.ControlError, 'cleanup helper'):
+            helper.fleet_fragments(ctx, manager, name, values)
+
+    def test_scoped_stop_check_accepts_reviewed_clean_targets_override(self):
+        ctx, _, values, dropin, _ = self.clean_targets_worker()
+        target = helper.deployment_from(self.h.deploy / 'orbi.toml')
+        service = 'orbi-kit-test@1.service'
+        self.h.rules(self.h.loaded_unit_rule(service, service_config=self.h.deploy / 'orbi.toml',
+                                             DropInPaths=str(dropin),
+                                             ExecStopPost=values['ExecStopPost']),
+                     *self.h.scheduler_rules())
+        helper.require_quiesce_unit(ctx, target, service)
+        self.h.rules(self.h.loaded_unit_rule(service, service_config=self.h.deploy / 'orbi.toml',
+                                             DropInPaths=str(dropin),
+                                             ExecStopPost=values['ExecStopPost'].replace(
+                                                 ' ; ignore_errors=yes', ' extra ; ignore_errors=yes')),
+                     *self.h.scheduler_rules())
+        with self.assertRaises(helper.ControlError) as caught:
+            helper.require_quiesce_unit(ctx, target, service)
+        self.assertEqual(caught.exception.code, 'unit_conflict')
+
     def test_status_binds_only_the_stable_orbi_child_of_reviewed_cap(self):
         ctx, _, values, wrapper, _ = self.capped_worker()
         values.update(ActiveState='active', MainPID='401', InvocationID='a' * 32)
@@ -4765,6 +4875,23 @@ class InstallerFleetTests(unittest.TestCase):
             with self.assertRaisesRegex(helper.ControlError, 'identity'):
                 helper.fleet_verify_units(ctx, [unit])
 
+    def test_fleet_accepts_bounded_custom_cap_limits(self):
+        ctx, manager, values, _, dropin = self.capped_worker()
+        name = values['Id']
+        prefix = (b'[Service]\nExecStart=\n'
+                  b'ExecStart=%h/.local/libexec/orbi-cap %h/.local/bin/orbi\n')
+        for limits in (b'CPUQuota=600%\nMemoryHigh=12G\n', b'MemoryHigh=24G\nCPUQuota=150%\n'):
+            dropin.write_bytes(prefix + limits)
+            fragments = helper.fleet_fragments(ctx, manager, name, values)
+            self.assertTrue(helper.fleet_service(ctx, manager, name, values, fragments)[1])
+        for limits in (b'CPUQuota=0%\nMemoryHigh=12G\n', b'CPUQuota=150%\n',
+                       b'CPUQuota=150%\nCPUQuota=200%\nMemoryHigh=12G\n',
+                       b'CPUQuota=150%\nMemoryHigh=12G\nExecStartPre=/bin/true\n'):
+            dropin.write_bytes(prefix + limits)
+            with self.assertRaises(helper.ControlError):
+                fragments = helper.fleet_fragments(ctx, manager, name, values)
+                helper.fleet_service(ctx, manager, name, values, fragments)
+
     def test_fleet_allows_only_matching_runtime_cpu_quota_on_a_capped_worker(self):
         ctx, manager, values, _, dropin = self.capped_worker()
         name = values['Id']
@@ -4781,7 +4908,12 @@ class InstallerFleetTests(unittest.TestCase):
 
         with mock.patch.object(helper, 'FLEET_RUNTIME_ROOT', runtime):
             self.assertTrue(inspect()[1])
-            for change in ('CPUQuota=200%', 'CPUQuota=150%\nExecStart=/bin/false'):
+            dropin.write_text(dropin.read_text().replace('150%', '600%'))
+            with self.assertRaisesRegex(helper.ControlError, 'runtime quota'):
+                inspect()
+            quota.write_text('[Service]\nCPUQuota=600%\n')
+            self.assertTrue(inspect()[1])
+            for change in ('CPUQuota=200%', 'CPUQuota=600%\nExecStart=/bin/false'):
                 quota.write_text(f'[Service]\n{change}\n')
                 with self.assertRaises(helper.ControlError):
                     inspect()
