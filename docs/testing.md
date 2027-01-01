@@ -1,5 +1,22 @@
 # Verification and compatibility
 
+## Independent execution
+
+Run `python3 scripts/affected_tests.py --run` for scoped changes. For the full
+offline gate use a clean Linux checkout, Python 3.12 with
+`requirements-test.txt` installed and Node 22. Run both commands below.
+
+```sh
+node --test tests/portable_pi.test.mjs
+python3 scripts/check.py
+```
+
+Use a disposable, credential-free environment for untrusted changes. Record
+the exact head, relevant base, versions, exit codes and skipped coverage.
+Revalidate on drift. An independent executor can run this suite without
+GitHub Actions. A required GitHub check bound to a specific app can still
+block merging. Retain that control pending a verified trusted replacement.
+
 ## Removed executor checks
 
 Executor, task-store, Rust candidate, Textual and Paseo plugin checks no longer
@@ -109,11 +126,11 @@ completed-task report. This cleanup migrates no schedules and supplies no live
 qualification.
 
 By default the pre-push hook runs only the revision guards and core contracts.
-It does not select or run test modules. CI still runs the full suite.
+It does not select or run test modules. Run the full suite separately when required.
 To also run targeted tests locally, use `KIT_PRE_PUSH=affected git push`. This adds
 `scripts/affected_tests.py --run --defer-full` from the sha the remote already has.
 In this mode, targeted test failures refuse the push. Whole-suite selections (check, CI, packaging or an unresolved mapping such as
-`.gitignore`) print the reason and defer test execution to CI instead of blocking a push on
+`.gitignore`) print the reason and defer execution to an independent full run instead of blocking a push on
 all modules. This is a deferral, not a passing local test result; the core contracts still run.
 A document no test reads selects no test module, and a document reaches at most the tests
 that read it and the tests of the code that reads it. Direct `scripts/affected_tests.py --run`
@@ -123,14 +140,14 @@ cannot be combined with `--defer-full`.
 one-line exec hook such as the private-terms check. Existing installations use the updated
 script without reinstalling the hook.
 A push with nothing new, a deletion, or `KIT_PRE_PUSH=0` runs nothing; `git push
---no-verify` skips every hook. The full suite is CI's job.
+--no-verify` skips every hook. Record any deferred coverage explicitly.
 
 Before running checks, every changed local ref must resolve to the checked-out
 HEAD commit. Annotated and lightweight tags and multiple refs are accepted when
 they peel to that same commit. A different commit, an unavailable or non-commit
 object, or an unreadable HEAD refuses the push without running checks or moving
 Git refs or files. Use a checkout at the intended commit, or explicitly choose the
-existing CI-only option above. After successful checks, the hook reads HEAD again
+existing opt-out above. After successful checks, the hook reads HEAD again
 and refuses observed revision drift or an unreadable HEAD. Check failures retain
 their original result.
 
