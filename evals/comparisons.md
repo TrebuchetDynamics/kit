@@ -10,6 +10,10 @@ The command reads the manifest and prints one JSON report. It does not replay
 traces, run a model, contact GitHub or change the input. Exit 0 means the report
 was produced, not that the candidate passed or that any pair was comparable.
 
+For a worked revision experiment, the [Plan For Me contrast pilot](planning-pilot.md)
+turns reviewed specification gaps into candidate instructions and compares
+decisions on paired scenarios using this same comparator.
+
 ## Prepare one experiment
 
 Use [Tier 3 trace verdicts](README.md#tier-3-trace-format) or apply a documented
