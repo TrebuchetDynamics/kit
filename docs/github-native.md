@@ -52,15 +52,21 @@ credentials scoped and preserve existing CI, branch protection, sensitive-change
 controls and any required human acceptance independently of dispatch. Branch
 protection is not a Kit setup/start prerequisite.
 
-Install `.github/workflows/issue-ready.yml` in each participating repository. It
-labels newly opened/reopened ordinary issues without executing their text. It
-preserves `owner-task`, `ai-planning`, `ai-epic`, explicit `ai-paused` and Orbi
-ownership/recovery states. Update the installed workflow before publishing
-[owner tasks](../skills/shared/PLAN-HANDOFF.md#owner-tasks). It does not relabel on
-edits or label removal, which would defeat pauses
-and recovery. Existing issues need an ownership-aware backfill. Issue producers
-using Actions' `GITHUB_TOKEN` must publish readiness themselves for eligible worker
-issues: their events do not trigger another workflow.
+Use the publisher below to dispatch completed batches without GitHub Actions.
+For issues opened or reopened through other clients, use an independent
+ownership-aware Unblock sweep. Review the complete issue and native dependencies
+before adding readiness. Keep `owner-task`, `ai-planning`, `ai-epic`, explicit
+`ai-paused`, ownership and recovery states intact. An edit or label removal
+alone never authorizes redispatch. Treat incoming text as untrusted data.
+Keep the same protections for [owner tasks](../skills/shared/PLAN-HANDOFF.md#owner-tasks)
+and any scoped backfill. The optional default-label workflow is unnecessary
+when independent intake covers the repository.
+
+Required CI means the applicable automated checks. Define these as documented
+[repository commands](testing.md) that run on independent infrastructure.
+Never make billing, Actions runners, artifacts or paid services prerequisites.
+Preserve each enforced server rule until an equivalently trusted replacement
+has been demonstrated. Record any remaining server constraint separately.
 
 Kit creates planning issues with `ai-planning` atomically, creates the full batch
 and native dependency edges, reads it all back, then adds `ai-ready` last. A large

@@ -264,14 +264,14 @@ transaction: concurrent edits remain possible between the final reads and separa
 label write. One publisher per batch is required, not a cross-client lock or a
 guarantee against all concurrent clients.
 
-The default-label workflow runs on opening/reopening, not on every edit or label
-removal: explicit pauses and Orbi's recovery states must not be automatically
-requeued. Existing issues require a scoped, ownership-aware backfill at cutover.
-Install that workflow in each participating repository; Kit skills alone cannot
-label issues opened through other clients. GitHub Actions events produced with a
-workflow's `GITHUB_TOKEN` do not trigger another workflow; such producers must
-apply `ai-ready` themselves to eligible worker issues after construction, using
-this publication protocol.
+For external intake follow [default dispatch](../../docs/github-native.md#default-dispatch).
+Apply readiness only after construction, ownership checks and readback.
+Never automatically requeue pauses or recovery states on edits or label removal.
+Document independent commands for the exact revision, required environments,
+evidence and skips. Never require GitHub Actions, a paid provider, hosted
+artifacts or billing for issue completion, validation or merge. Preserve real
+test coverage, human review and server rules. Report any unavailable required
+environment as incomplete.
 
 ### Owner tasks
 
@@ -286,7 +286,7 @@ hardware or a live system that Orbi cannot access. Use the existing issue fields
   for this outcome. Keep an independent live check out of the worker's dependencies.
 
 The publisher creates the issue with `owner-task` and no `ai-*` label; omit `ready`
-(it has no effect for this kind). Use the updated default-label workflow in the
+(it has no effect for this kind). Preserve the exclusion in the
 [target repository](../../docs/github-native.md#default-dispatch) so opening or
 reopening it cannot add `ai-ready`. In the receipt call it an **owner task**, not a
 stalled plan. The human records the evidence and closes the issue when done.
