@@ -3382,6 +3382,92 @@ class LifecycleSequenceTests(unittest.TestCase):
                          [['--user', 'stop', service], ['--user', 'daemon-reload']])
         self.assertEqual(snapshot(h.a['deploy']), h.a['snapshot'])
 
+    def test_pause_resume_cli_keeps_running_and_activating_workers(self):
+        h = self.fresh()
+        config = h.deploy / 'orbi.toml'
+        config.write_text(config.read_text().replace('max_concurrency = 1', 'max_concurrency = 3'))
+        before = config.read_bytes()
+        prefix = helper.unit_prefix(helper.derive_unit_name(REPO))
+        timers = [f'{prefix}@{i}.timer' for i in range(1, helper.MAX_INSTANCES + 1)]
+        running, queued, activating = [f'{prefix}@{i}.service' for i in (1, 2, 3)]
+        services = {1: 'active', 3: 'activating', 4: 'failed'}
+        cancelled = str(h.root / 'cancelled')
+        disabled = str(h.root / 'disabled')
+        starting = f'43 {activating} start running\n'
+        h.rules({'tool': 'systemctl', 'argv_contains': ['list-jobs'], 'if_exists': cancelled, 'stdout': starting},
+                {'tool': 'systemctl', 'argv_contains': ['list-jobs'],
+                 'stdout': f'42 {queued} start waiting\n' + starting},
+                {'tool': 'systemctl', 'argv_contains': ['cancel', '42'], 'write': {cancelled: '1'}},
+                {'tool': 'systemctl', 'argv_contains': ['disable'], 'write': {disabled: '1'}},
+                *(dict(r, if_exists=disabled) for r in h.scheduler_rules(services=services)),
+                *h.scheduler_rules(services=services, timers=dict.fromkeys(range(1, 4), 'active'),
+                                   enabled=dict.fromkeys(range(1, 4), True)))
+
+        def invoke(action, *options):
+            h.clear_calls()
+            result = subprocess.run([sys.executable, '-B', str(HELPER), '--public', action, '--repo-dir',
+                                     str(h.repo), '--config', str(config), '--json', *options],
+                                    env=h.env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
+            doc = json.loads(result.stdout)
+            self.assertEqual((doc['action'], doc['repo'], doc['deployment']['config']), (action, REPO, str(config)))
+            self.assertEqual(config.read_bytes(), before)
+            self.assertFalse([c for c in h.calls() if c['tool'] == 'orbi'])
+            mutations = [c['argv'] for c in h.calls() if c['tool'] == 'systemctl' and c['argv'][1] in
+                         {'disable', 'enable', 'cancel', 'start', 'stop', 'restart', 'kill', 'daemon-reload'}]
+            return doc, mutations
+
+        doc, calls = invoke('pause', '--dry-run')
+        self.assertEqual((doc['status'], calls), ('planned', []))
+        doc, calls = invoke('pause')
+        self.assertEqual((doc['status'], doc['disabled_timers']), ('paused', timers))
+        self.assertEqual(doc['finishing_services'], [running, activating])
+        self.assertEqual(calls, [['--user', 'disable', '--now', '--no-reload', t] for t in timers]
+                         + [['--user', 'cancel', '42'], ['--user', 'daemon-reload']])
+        self.assertEqual(invoke('pause')[0]['status'], 'paused')
+        h.rules(*h.enable_timer_rules(*timers[:3]), *h.scheduler_rules(services=services))
+        doc, calls = invoke('resume', '--dry-run')
+        self.assertEqual((doc['status'], calls), ('planned', []))
+        doc, calls = invoke('resume')
+        self.assertEqual((doc['status'], doc['activated_timers']), ('resumed', timers[:3]))
+        self.assertEqual(calls, [['--user', 'enable', '--now', '--no-reload', t] for t in timers[:3]]
+                         + [['--user', 'daemon-reload']])
+        doc, calls = invoke('resume')
+        self.assertEqual((doc['status'], doc['activated_timers'], calls), ('resumed', [], []))
+        self.assertEqual(snapshot(h.a['deploy']), h.a['snapshot'])
+
+    def test_resume_missing_timer_refuses_before_enabling_any_slot(self):
+        h = self.fresh()
+        config = h.deploy / 'orbi.toml'
+        config.write_text(config.read_text().replace('max_concurrency = 1', 'max_concurrency = 2'))
+        prefix = helper.unit_prefix(helper.derive_unit_name(REPO))
+        h.rules({'tool': 'systemctl', 'argv_contains': ['show', 'FragmentPath', f'{prefix}@2.timer'],
+                 'stdout': '\n'}, *h.scheduler_rules())
+        before = snapshot(h.home)
+        result = subprocess.run([sys.executable, '-B', str(HELPER), 'resume', '--repo-dir', str(h.repo),
+                                 '--config', str(config), '--json'], env=h.env, capture_output=True,
+                                text=True, timeout=30)
+        self.assertEqual(result.returncode, 2, (result.stdout, result.stderr))
+        doc = json.loads(result.stdout)
+        self.assertEqual(doc['error']['code'], 'resume_unavailable')
+        self.assertEqual(snapshot(h.home), before)
+        self.assertIs(doc['error']['mutated'], False)
+        self.assertIn('/orbi start', doc['error']['fix'])
+        self.assertFalse([c for c in h.calls() if c['tool'] == 'systemctl' and c['argv'][1] in
+                          {'enable', 'disable', 'start', 'stop', 'daemon-reload'}])
+
+    def test_resume_unverified_reload_retains_activated_timers(self):
+        h = self.fresh()
+        timer = f'{helper.unit_prefix(helper.derive_unit_name(REPO))}@1.timer'
+        h.rules({'tool': 'systemctl', 'argv_contains': ['show', '-p NeedDaemonReload'], 'stdout': 'yes\n'},
+                *h.enable_timer_rules(timer), *h.scheduler_rules())
+        code, doc, err = h.run('resume')
+        self.assertNotEqual(code, 0, (doc, err))
+        self.assertEqual(doc['error']['code'], 'daemon_reload_unverified')
+        self.assertIs(doc['error']['mutated'], True)
+        self.assertEqual(doc['activated_timers'], [timer])
+        self.assertEqual(doc['steps'][-1]['step'], 'reload_user_manager')
+
     def test_stop_requires_verified_daemon_reload(self):
         for readback in ('yes\n' + 'no\n' * (helper.MAX_INSTANCES - 1), ''):
             with self.subTest(readback=readback):
@@ -10973,6 +11059,7 @@ class InterfaceAndSkillTests(unittest.TestCase):
             reads = ['status', 'version', 'explain', 'config', 'health', 'workers', 'history', 'events', 'insights']
             expected = {**dict.fromkeys(reads, 'none'), 'setup': 'staging', 'start': 'scheduler',
                         'update': 'scheduler', 'set': 'scheduler', 'stop': 'scheduler',
+                        'pause': 'scheduler', 'resume': 'scheduler',
                         'prune': 'worktrees and scheduler with --apply (base fetch in both modes)', 'help': 'none'}
             for options in ([], ['--repo-dir', '/missing/repo', '--config',
                                   '/missing/config', '--dry-run']):
@@ -11000,9 +11087,9 @@ class InterfaceAndSkillTests(unittest.TestCase):
                                 self.assertTrue(entry['effect'])
                                 self.assertTrue(entry['when'])
                             for flag, actions in {
-                                '--repo-dir': [*reads, 'setup', 'start', 'update', 'stop'],
-                                '--config': [*reads, 'setup', 'start', 'update', 'stop'],
-                                '--dry-run': ['insights', 'setup', 'start', 'update', 'stop', 'prune'],
+                                '--repo-dir': [*reads, 'setup', 'start', 'update', 'stop', 'pause', 'resume'],
+                                '--config': [*reads, 'setup', 'start', 'update', 'stop', 'pause', 'resume'],
+                                '--dry-run': ['insights', 'setup', 'start', 'update', 'stop', 'pause', 'resume', 'prune'],
                                 '--stop': ['update'],
                                 '--wait': ['update'],
                                 '--wait-minutes': ['update'],
@@ -11032,14 +11119,14 @@ class InterfaceAndSkillTests(unittest.TestCase):
                             for boundary in ('no repository or deployment',
                                              'Status is read-only',
                                              'Setup (including absent-start preparation) stages source/config',
-                                             'start, update and stop touch the scheduler',
+                                             'start, update, stop, pause and resume touch the scheduler',
                                              'Not an executor or scheduler',
                                              '/unblock', '/git-commit-push',
                                              'Local visibility only'):
                                 self.assertIn(boundary, ' '.join(document['boundaries']))
                             self.assertNotIn(SECRET, result.stdout)
                         else:
-                            self.assertIn('[status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|help]', result.stdout)
+                            self.assertIn('[status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|pause|resume|prune|help]', result.stdout)
                             for action, mutation in expected.items():
                                 lines = [line for line in result.stdout.splitlines()
                                          if line.startswith(f'  {action} [')]
@@ -11088,14 +11175,14 @@ class InterfaceAndSkillTests(unittest.TestCase):
                      'a passing orbi check', 'pin and run orbi check under the config lock',
                      'orbi check --config PATH', 'deployment bootstrap and scoped environment',
                      'Do not start if validation fails or is unknown', '/orbi now',
-                     'keeps a deployment stopped with /orbi stop stopped'):
+                     'leaves scheduling off after /orbi stop or /orbi pause'):
             self.assertIn(term, ' '.join(doc['quickstart']))
         for term in ('cutover checklist', 'resolved gates', 'existing record',
                      'human-only gates', 'resolved explicit pauses'):
             self.assertNotIn(term, text.getvalue())
         busy = doc['recovery']['setup_busy']
         for term in ('observed timer/worker state', 'status', 'only when',
-                     're-preparing or pausing'):
+                     'interruption is intended', 'use pause to let workers finish'):
             self.assertIn(term, busy)
 
     def test_help_reports_platform_limits(self):
@@ -11125,7 +11212,7 @@ class InterfaceAndSkillTests(unittest.TestCase):
                 self.assertEqual(doc['actions']['status']['platforms'], ['linux', 'darwin'])
                 self.assertEqual(doc['actions']['version']['platforms'], ['linux', 'darwin'])
                 self.assertEqual(doc['actions']['help']['platforms'], ['all'])
-                for action in ('setup', 'start', 'update', 'stop', 'prune'):
+                for action in ('setup', 'start', 'update', 'stop', 'pause', 'resume', 'prune'):
                     self.assertEqual(doc['actions'][action]['platforms'], ['linux'])
 
     def test_unknown_action_points_at_help(self):
@@ -11164,7 +11251,7 @@ class InterfaceAndSkillTests(unittest.TestCase):
             result = subprocess.run([sys.executable, '-B', str(HELPER), flag],
                                     capture_output=True, text=True, timeout=20)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn('[status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|help]', result.stdout)
+            self.assertIn('[status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|pause|resume|prune|help]', result.stdout)
             for action in ('status', 'setup', 'start', 'update', 'stop', 'help'):
                 self.assertRegex(result.stdout, rf'{action} \[(none|staging|scheduler)\]')
 
@@ -11311,7 +11398,7 @@ class InterfaceAndSkillTests(unittest.TestCase):
         busy = recovery.split('- `setup_busy`:', 1)[1].split('\n- ', 1)[0]
         self.assertIn('observed timer/worker state', busy)
         self.assertIn('status', busy)
-        self.assertIn('only when deliberately re-preparing or pausing', busy)
+        self.assertIn('only when interruption is intended; use `pause` to let workers finish', busy)
 
     def test_skill_contract_names_the_router_and_high_risk_sections(self):
         skill = (ROOT / 'skills/orbi/SKILL.md').read_text()
@@ -11326,7 +11413,7 @@ class InterfaceAndSkillTests(unittest.TestCase):
         self.assertIn('../shared/DEFINITION-OF-DONE.md', skill)
         self.assertIn('references/lifecycle.md', skill)
         self.assertIn('scripts/orbi_control.py', skill)
-        self.assertIn('`/orbi [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|help]`', skill)
+        self.assertIn('`/orbi [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|pause|resume|prune|help]`', skill)
         self.assertIn('**Help first.**', skill)
         self.assertIn("helper's `help`", skill)
         self.assertIn('observed output', skill)
@@ -11335,7 +11422,7 @@ class InterfaceAndSkillTests(unittest.TestCase):
         router = (ROOT / 'skills/ask-kit/SKILL.md').read_text()
         self.assertIn('`/orbi`', router)
         reference = (ROOT / 'skills/orbi/references/lifecycle.md').read_text()
-        self.assertIn('[status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|help]', reference)
+        self.assertIn('[status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|pause|resume|prune|help]', reference)
         self.assertIn('for lifecycle actions; `help` prints a compact human block', reference)
         for topic in ('PYTHONPATH', 'UV_TOOL_DIR', 'UV_TOOL_BIN_DIR',
                       f'sha:{PIN}', 'five', 'draining', 'is read-only', 'help'):
@@ -11573,6 +11660,22 @@ class KeptStoppedLifecycleTests(unittest.TestCase):
                 self.record(action, result)
                 self.record('prune', 'pruned', '--apply')
                 self.assertFalse(self.kept())
+
+    def test_pause_survives_refused_resume_until_scheduling_is_requested(self):
+        for action, result in (('resume', 'resumed'), ('start', 'started'), ('update', 'updated')):
+            with self.subTest(action=action):
+                self.record('pause', 'paused')
+                self.assertTrue(self.kept())
+                self.record('resume', 'resume_unavailable')
+                self.assertTrue(self.kept())
+                self.assertEqual(helper.last_lifecycle(self.target)['result'], 'resume_unavailable')
+                self.record(action, result)
+                self.assertFalse(self.kept())
+
+    def test_failed_pause_preserves_stop(self):
+        self.record('stop', 'stopped')
+        self.record('pause', 'unit_conflict')
+        self.assertTrue(self.kept())
 
     def test_update_with_stop_still_counts_as_a_stop(self):
         self.record('update', 'updated', '--stop')

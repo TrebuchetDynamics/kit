@@ -363,14 +363,17 @@ Plain `./install.sh`, full, menu selection, `--only orbi`, and `update` all use
 the same Orbi behavior when selected. Use `--skip orbi` to leave Orbi untouched.
 `--list` and `--dry-run` do not change units or engines.
 
-On Linux, selecting Orbi authorizes stopping, updating and restarting all
-verified deployments on the local systemd host, **including deliberately
-paused deployments**. A deployment whose last Kit scheduling record is
-`/orbi stop` (or `update --stop`), and whose timers are all still off, is kept
-stopped. Later `/orbi prune`, `/orbi set` and prepare-only setup records do not
-end the stop; only `/orbi start` (or public `/orbi setup`) or a plain `update`
-does. Such a deployment is kept stopped: the row reads `stopped by /orbi stop (left stopped)`, and the progress
-output says to run `/orbi start` in that repository to resume it. After a
+On Linux, selecting Orbi authorizes a refresh of verified local systemd deployments.
+It can restart timers turned off outside Kit. If `/orbi stop`, `/orbi pause` or
+`/orbi update --stop` turned scheduling off and all timers are still off, the
+installer leaves them off. A full refresh still interrupts finishing workers.
+`/orbi prune`, `/orbi set`, prepare-only setup and failed pause or resume requests
+do not change that decision. `/orbi start` (including public `/orbi setup`), plain
+`/orbi update` or a successful `/orbi resume` ends it.
+
+The row reads `stopped by /orbi stop or /orbi pause (left stopped)`. Run
+`/orbi resume` in the repository to restore a paused schedule without updating
+the engine, or `/orbi start` to update and start a stopped deployment. After a
 repository rename, an explicitly stopped deployment may still name the
 replacement's checkout. If its workers and timers are inactive and have no
 queued jobs, Kit verifies the checkout against the replacement deployment,
@@ -619,7 +622,8 @@ The `orbi` CLI is brought to the newest official stable release of
 with `uv` and Python 3.14 (`uv` and Git must be installed first).
 With existing deployments on Linux, selecting Orbi stops verified local systemd
 work without waiting for a natural drain, pins and checks the newest stable
-release, and restores scheduling, even for paused deployments. When every deployment
+release, and restores scheduling. Timers turned off without `/orbi stop` or
+`/orbi pause` can restart. When every deployment eligible for refresh
 is already current with its timers on, it changes nothing and running workers continue.
 The install command authorizes that restart. Incomplete coverage or ownership
 holds the Orbi component before downtime; macOS does not refresh deployments.

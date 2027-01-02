@@ -88,7 +88,7 @@ Kit ya no admite Hermes. [Desinstala una versión anterior](docs/uninstall.md#ea
 <a id="todo-a-la-vez-installsh"></a>
 
 <details>
-<summary><strong>Instalación completa con <code>install.sh</code></strong> · Puede guardar cambios en un stash y reactivar despliegues de Orbi en pausa</summary>
+<summary><strong>Instalación completa con <code>install.sh</code></strong> · Puede guardar cambios en un stash y reactivar temporizadores de Orbi desactivados fuera de Kit</summary>
 
 Necesitas Git y Python 3. Primero consulta qué se instalaría.
 
@@ -98,7 +98,7 @@ git clone https://github.com/TrebuchetDynamics/kit && cd kit
 ```
 
 - **Copia local.** El instalador guarda tus cambios en un stash antes de ejecutar el pull. El stash queda guardado. Conserva el comando de recuperación que imprime. Usa `--no-pull` para omitir ambos pasos.
-- **Orbi.** Usa `--skip orbi` para dejar Orbi intacto. En Linux, el instalador actualiza los despliegues verificados a la última versión de Orbi y puede reactivar los que están en pausa. Los que detuviste con `/orbi stop` siguen detenidos. El instalador omite la actualización del conjunto solo si todos los demás despliegues tienen la última versión y sus temporizadores configurados están habilitados y activos.
+- **Orbi.** Usa `--skip orbi` para dejar Orbi intacto. En Linux, el instalador actualiza los despliegues verificados a la última versión de Orbi y puede reactivar temporizadores desactivados fuera de Kit. Los despliegues que detuviste con `/orbi stop` o `/orbi pause` siguen detenidos, pero una actualización completa interrumpe los workers en ejecución. El instalador omite la actualización del conjunto solo si todos los demás despliegues tienen la última versión y sus temporizadores configurados están habilitados y activos.
 - **Servicios.** Los cambios pueden reiniciar las integraciones activas afectadas.
 
 Ejecuta `./install.sh --menu` para elegir componentes o `./install.sh` para instalar los ocho.
@@ -270,6 +270,8 @@ Lee la [guía de despliegue](docs/github-native.md) antes de ejecutar `/orbi set
 | `/orbi insights --dry-run` | Cuenta las evaluaciones en caché sin ejecutar un modelo ni modificar la caché. |
 | `/orbi setup` | Prepara un despliegue para este repositorio y lo inicia. |
 | `/orbi update` | Actualiza el despliegue a la versión más reciente de Orbi y lo inicia. |
+| `/orbi pause` | Pausa la planificación de este despliegue sin esperar a que terminen los workers. Un worker que ya esté arrancando puede tomar una incidencia. |
+| `/orbi resume` | Reactiva la planificación sin interrumpir los workers ni actualizar el motor. |
 | `/orbi stop` | Detiene la planificación y los workers en ejecución. |
 | `/orbi now` | Esta sesión trabaja los issues listos uno por uno y entrega cada PR a Orbi para la revisión y el merge. Si no hay ninguno listo, desbloquea los issues retenidos y repara los PR de Orbi atascados. `--max N` pone un límite; `#N` hace un solo issue; `fix #P` repara un solo PR. Usa `--dry-run` para simular o `/orbi now help` para ver las opciones. |
 | `/orbi help` | Lista cada acción y sus límites. No cambia nada. |

@@ -29,7 +29,7 @@ names in the technical sections below refer to this direct interface, not public
 setup's default mapping.
 
 ```sh
-python3 -B <loaded-skill>/scripts/orbi_control.py [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|help] [all | N] \
+python3 -B <loaded-skill>/scripts/orbi_control.py [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|pause|resume|prune|help] [all | N] \
   [--repo-dir PATH] [--config PATH] [--dry-run] [--json] [--verbose] [--work] \
   [--pi-providers PATH --pi-provider ID --pi-model ID [--pi-thinking LEVEL] [--allow-metered]] \
   [--resume-setup] [--harness {pi-bolt,pi}] [--stop] [--wait] [--wait-minutes MINUTES] [--apply]
@@ -157,7 +157,9 @@ Each measurement is bounded to three seconds; unavailable sizes carry a reason.
 Selecting Orbi in `install.sh` is a separate, host-wide Linux maintenance action,
 not repeated `/orbi update`. It stops through the verified systemd managers without
 a natural drain, then uses the same release sync/pin/check transaction. The explicit
-installation command authorizes restarting verified scheduling, even if paused.
+installation command can restart timers turned off without `/orbi stop` or
+`/orbi pause`. Both commands keep scheduling off while all timers remain off,
+but a full refresh still interrupts workers finishing after a pause.
 `--skip orbi` leaves the fleet alone. See [installer coverage, receipt and recovery](../../../docs/installation.md#orbi-cli).
 
 ## Release update
@@ -187,8 +189,8 @@ Before source mutation it rechecks repository/config/source ownership, cleanline
 and scheduler inactivity. Failed quiesce blocks sync and reports completed steps.
 
 Plain `/orbi update` authorizes maintenance and scheduling, even after an earlier
-`stop` or `update --stop`. It needs no separate approval. The helper keeps no saved
-stop record. It deletes any legacy record without reading it when it takes the
+`stop`, `pause` or `update --stop`. It needs no separate approval. The helper uses
+no saved stop record for update. It deletes any legacy record when it takes the
 deployment lock. Each invocation resolves the target and scheduler afresh.
 
 Once sync/pin/check succeeds (including already-current releases), plain update uses
@@ -529,8 +531,8 @@ transport or an owner-required repair.
 ## Activation evidence
 
 Explicit `/orbi start`, plain `/orbi update`, and `install.sh` with Orbi selected
-authorize activation; `install.sh` leaves a deployment stopped with `/orbi stop`
-stopped. Require verified unit and file ownership, a validated release
+authorize activation; `install.sh` leaves deployments stopped by `/orbi stop` or
+`/orbi pause` off. Require verified unit and file ownership, a validated release
 pin and a passing `orbi check`. The helper runs the non-activating `orbi check --config PATH`
 with the bound deployment's bootstrap and scoped environment during absent-target
 preparation or the locked release transaction, before activation. The Orbi installer
@@ -538,7 +540,8 @@ runs it during fleet refresh. A current, already-scheduled target does not activ
 or need a new check. Do not run a separate pre-start check or validate during
 dry-run. If validation fails or is unknown, report the blocker and exact repair;
 do not start. No cutover or human-approval record is required. Report live delivery
-only from live evidence.
+only from live evidence. Explicit `/orbi resume` authorizes only the
+[timer restoration checks](#stop-status-and-drain), not a release update.
 
 Branch protection is not a Kit setup/start prerequisite. If GitHub reports
 **unprotected main**, report that observed branch state; it is not an access error.
@@ -813,8 +816,32 @@ successful service stop operations (`stopped_services`). A failed mutation or
 readback is nonzero and retains partial evidence. There is no direct kill, restart,
 background continuation or automatic retry. Interrupting a worker does not cancel
 its issue or remove its attempt files, worktrees or recovery inputs. It does not
-imply review or merge completed. Scheduling can start again with an explicit
-`start` or plain `update`; an installer refresh keeps it stopped.
+imply review or merge completed. An installer refresh keeps scheduling off after
+`/orbi stop` or `/orbi pause`. Explicit `start`, plain `update` or successful
+`resume` restores scheduling.
+
+For one Linux deployment, `pause` and `resume` take the same selectors and lock
+as `stop` (`--repo-dir`, `--config`, `--dry-run`, `--json`). A preview reports
+`planned` without taking the lock.
+
+- `pause` disables and verifies timers as above, cancels a worker start only
+  after rechecking job identity and confirming the service is still inactive,
+  then reloads once if needed. It never stops or waits for a worker. `paused`
+  lists `disabled_timers` and every owned worker still finishing in
+  `finishing_services` (possibly empty). An `activating` worker in `ExecStartPre`
+  keeps its start job and can take one issue. Once workers finish, status looks
+  the same as after `stop`.
+- `resume` checks the config binding, pinned source and clean checkout. Missing
+  configured timers refuse before changes with `resume_unavailable`; use
+  `/orbi start` to install them. Otherwise it verifies ownership and runs
+  `systemctl --user enable --now --no-reload <timer>` for each configured timer
+  not already enabled and active. It reloads once if needed, verifies
+  `NeedDaemonReload=no`, then verifies scheduling is running. `resumed` lists
+  `activated_timers` (empty if already on). No worker is directly started or
+  stopped, and no engine sync, repin, setup or unit installation runs.
+
+Both actions retain partial evidence on failure, including
+`daemon_reload_unverified` if the reload cannot be confirmed.
 
 `status` is read-only. Do not substitute upstream `orbi status` (even `--json`
 or `--issue`): it can fetch refs through `freeze_base`. Kit uses read-only
@@ -1182,7 +1209,7 @@ retry an unchanged timeout. Typical repairs:
 - `filesystem_error`: inspect local permissions/files privately and repair the
   cause; the failure step may have partially mutated even though publication is atomic.
 - `setup_busy`: cite observed timer/worker state and inspect with `status`.
-  Offer authorized stop only when deliberately re-preparing or pausing.
+  Offer `stop` only when interruption is intended; use `pause` to let workers finish.
   Verify inactivity before setup; do not kill workers or stop scheduling just
   to make a preview pass. An existing valid start skips initial preparation.
 - `update_busy`: work appeared during the update after initial idle confirmation.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Orbi repository lifecycle controls, read-only host inventory and local user template maintenance.
 
-`python3 -B orbi_control.py [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|help] [all | N] [--repo-dir PATH]
+`python3 -B orbi_control.py [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|pause|resume|prune|help] [all | N] [--repo-dir PATH]
 [--config PATH] [--issue N] [--dry-run] [--wait] [--wait-minutes MINUTES] [--apply] [--json] [--verbose] [--work]`
 `python3 -B orbi_control.py set DEPLOYMENT {slots N | model PROVIDER/MODEL [THINKING]} [--json]`
 
@@ -29,6 +29,8 @@
 - `set` drains like `update --wait` and applies a backed-up config change without moving the engine pin.
 - `stop` quiesces the same owned units under lock and reports `stopped` only
   after idle readback. Neither action kills or restarts a worker directly.
+- `pause` disables scheduling without interrupting workers; `resume` restores
+  configured timers without changing the engine or directly starting a service.
 - `prune` previews finished task worktrees and stale unloaded user unit templates.
   `--apply` removes verified candidates and reloads the user manager only if it
   removed templates. Configs are never deleted.
@@ -2215,8 +2217,8 @@ def lifecycle_lines(path):
 
 # Actions that turn scheduling on or off. `prune`, `set` and the non-activating helper
 # `setup` keep scheduling as it is (public `/orbi setup` is recorded as `start`), so
-# their records must not hide an earlier `stop` from the installer refresh.
-SCHEDULING_ACTIONS = frozenset({'start', 'update', 'stop'})
+# their records must not hide an earlier `stop` or `pause` from the installer refresh.
+SCHEDULING_ACTIONS = frozenset({'start', 'update', 'stop', 'pause', 'resume'})
 
 
 def last_lifecycle(target, actions=None):
@@ -2232,6 +2234,10 @@ def last_lifecycle(target, actions=None):
             if not (isinstance(entry, dict) and all(isinstance(entry.get(key), str) for key in fields)
                     and isinstance(entry.get('argv'), list)
                     and all(isinstance(flag, str) for flag in entry['argv'])):
+                continue
+            # A failed scheduling-only request is audit evidence, not a change of intent.
+            if actions and ((entry['action'] == 'pause' and entry['result'] != 'paused')
+                            or (entry['action'] == 'resume' and entry['result'] != 'resumed')):
                 continue
             if actions is None or entry['action'] in actions:
                 return {key: entry[key] for key in (*fields, 'argv')}
@@ -4113,10 +4119,36 @@ def disable_owned_timers(ctx, target, snapshot, disabled, steps, current, *, sch
         steps.append({'step': 'disable_timer', 'unit': timer, 'status': 'disabled'})
 
 
-def command_stop(ctx, args):
+def timers_to_resume(target, snapshot):
+    timers = []
+    for index in range(1, target.max_concurrency + 1):
+        name = f'{target.prefix}@{index}.timer'
+        item = snapshot['timers'].get(name)
+        if not item:
+            raise ControlError('resume_unavailable', f'configured timer {name} is not installed',
+                               fix='use /orbi start to install the missing units', exit_code=2)
+        if not item['enabled'] or item['active'] != 'active':
+            timers.append(name)
+    return timers
+
+
+def command_schedule(ctx, args):
+    action = args.action
     target = None
-    steps, disabled, stopped = [], [], []
+    steps, disabled, stopped, activated = [], [], [], []
+    evidence = {'activated_timers': activated} if action == 'resume' else {'disabled_timers': disabled}
+    if action == 'stop':
+        evidence['stopped_services'] = stopped
     current = {'step': 'preflight', 'mutation': 'none'}
+
+    def receipt(status):
+        return {'action': action, 'platform': ctx.platform, 'status': status,
+                'dry_run': args.dry_run, 'repo': repo.full,
+                'deployment': {'config': str(target.config_path),
+                               'unit_name': target.unit_name, 'pin': target.pin,
+                               'harness': harness_evidence(ctx, target)},
+                **evidence, 'steps': steps}
+
     try:
         repo_dir = args.repo_dir or ctx.cwd
         repo = repo_identity(ctx, repo_dir)
@@ -4124,25 +4156,34 @@ def command_stop(ctx, args):
         validate_target(target, repo)
         require_unit_ownership(ctx, target, symlink_error='unit_conflict')
         snapshot = update_observation(ctx, target)
+        if action == 'resume':
+            timers = timers_to_resume(target, snapshot)
         if args.dry_run:
-            names = owned_timers(snapshot)
-            return {'action': 'stop', 'platform': ctx.platform, 'status': 'planned',
-                    'dry_run': True, 'repo': repo.full,
-                    'deployment': {'config': str(target.config_path),
-                                   'unit_name': target.unit_name, 'pin': target.pin,
-                                    'harness': harness_evidence(ctx, target)},
-                    'disabled_timers': names, 'pending_services': update_pending(snapshot),
-                    'steps': quiesce_plan_steps()}
+            if action == 'resume':
+                require_start_config_binding(target)
+                require_source(ctx, target)
+                require_clean_checkout(ctx, target)
+                activated.extend(timers)
+                for timer in activated:
+                    steps.append({'step': 'restore_timer', 'unit': timer, 'status': 'planned'})
+                if activated:
+                    steps.append({'step': 'reload_user_manager', 'status': 'planned'})
+                steps.append({'step': 'verify_restored_scheduling', 'status': 'planned'})
+            else:
+                disabled.extend(owned_timers(snapshot))
+                evidence['pending_services'] = update_pending(snapshot)
+                steps.extend(quiesce_plan_steps(pause=action == 'pause'))
+            return receipt('planned')
         current = {'step': 'lock', 'mutation': 'possible'}
         with locked(ctx, target.config_path):
             steps.append({'step': 'lock', 'status': 'ok', 'mutation': 'completed'})
             current = {'step': 'revalidate_target', 'mutation': 'none'}
             fresh_repo = repo_identity(ctx, repo_dir)
             fresh_target = select_target(ctx, fresh_repo, args.config, require=True)
-            # Update may republish the config; stop binds to ownership, not its contents.
+            # Update may republish the config; scheduling binds to ownership, not its contents.
             if ((fresh_repo.path, fresh_repo.full) != (repo.path, repo.full)
                     or (fresh_target.config_path, fresh_target.prefix) != (target.config_path, target.prefix)):
-                raise ControlError('target_changed', 'stop target changed after preflight',
+                raise ControlError('target_changed', f'{action} target changed after preflight',
                                    fix='inspect concurrent changes; preserve recovery inputs', exit_code=2)
             validate_target(fresh_target, fresh_repo)
             require_unit_ownership(ctx, fresh_target, symlink_error='unit_conflict')
@@ -4150,22 +4191,38 @@ def command_stop(ctx, args):
             current = {'step': 'observe_scheduler', 'mutation': 'none'}
             snapshot = update_observation(ctx, target)
             ctx.lifecycle_home = target.deploy_home
-            quiesce_locked(ctx, target, snapshot, disabled, stopped, steps, current)
+            if action == 'resume':
+                current = {'step': 'verify_resume', 'mutation': 'none'}
+                timers = timers_to_resume(target, snapshot)
+                require_start_config_binding(target)
+                require_source(ctx, target)
+                require_clean_checkout(ctx, target)
+                for timer in timers:
+                    restore_timer(ctx, target, timer, steps, current)
+                    activated.append(timer)
+                if activated:
+                    reload_user_manager(ctx, activated, steps, current, change='enabled')
+                current = {'step': 'verify_restored_scheduling', 'mutation': 'none'}
+                verify_restored_scheduling(ctx, target, snapshot['inventory']['additional_instances'])
+                steps.append({'step': 'verify_restored_scheduling', 'status': 'ok'})
+                status = 'resumed'
+            else:
+                after = quiesce_locked(ctx, target, snapshot, disabled, stopped, steps, current, action=action)
+                if action == 'pause':
+                    evidence['finishing_services'] = [name for name, item in after['services'].items()
+                                                      if item['owned'] and item['state'] not in INACTIVE_STATES]
+                    status = 'paused'
+                else:
+                    evidence['pending_services'] = []
+                    status = 'stopped'
             current = {'step': 'release_lock', 'mutation': 'possible'}
-        return {'action': 'stop', 'platform': ctx.platform, 'status': 'stopped',
-                'dry_run': False, 'repo': repo.full,
-                'deployment': {'config': str(target.config_path),
-                               'unit_name': target.unit_name, 'pin': target.pin,
-                                    'harness': harness_evidence(ctx, target)},
-                'disabled_timers': disabled, 'stopped_services': stopped,
-                'pending_services': [], 'steps': steps}
+        return receipt(status)
     except (ControlError, OSError, UnicodeError, subprocess.SubprocessError) as error:
-        # A successful lock alone does not count as a stop mutation.
-        mutated = (current['mutation'] == 'possible' or bool(disabled or stopped)
+        # A successful lock alone does not count as a scheduling mutation.
+        mutated = (current['mutation'] == 'possible' or bool(disabled or stopped or activated)
                    or any(step['step'] == 'cancel_start' for step in steps))
         exc = lifecycle_failure(ctx, target, error, target_path=args.config, steps=steps,
-                                current=current, mutated=mutated,
-                                evidence={'disabled_timers': disabled, 'stopped_services': stopped},
+                                current=current, mutated=mutated, evidence=evidence,
                                 snapshot_reader=update_observation)
         exc.evidence.setdefault('pending_services', update_pending(exc.evidence['scheduler']))
         raise exc from (error if exc is not error else None)
@@ -4176,7 +4233,10 @@ UPDATE_WAIT_MINUTES = 30
 FLEET_UPDATE_WAIT_MINUTES = 120
 
 
-def quiesce_plan_steps(*, wait=False):
+def quiesce_plan_steps(*, wait=False, pause=False):
+    if pause:
+        return [{'step': step, 'status': 'planned'} for step in (
+            'pause_owned_timers', 'cancel_start', 'reload_user_manager')]
     return [{'step': step, 'status': 'planned'} for step in (
         'pause_owned_timers', 'cancel_start',
         *(('reload_user_manager', 'wait_for_workers') if wait else ('stop_service', 'reload_user_manager')),
@@ -4580,6 +4640,38 @@ def wait_for_workers(ctx, target, snapshot, *, action='update', deadline=None):
         snapshot = paused_observation(ctx, target, known_indices=snapshot_indices)
 
 
+def reload_user_manager(ctx, timers, steps, current, *, change):
+    current.clear()
+    current.update(step='reload_user_manager', mutation='possible')
+    proc = ctx.run(['systemctl', '--user', 'daemon-reload'], timeout=MUTATION_TIMEOUT, allow_failure=True)
+    if proc.returncode == 0:
+        proc = ctx.run(['systemctl', '--user', 'show', '-p', 'NeedDaemonReload', '--value', *timers],
+                       allow_failure=True)
+    if proc.returncode or proc.stdout.split() != ['no'] * len(timers):
+        raise ControlError('daemon_reload_unverified', f'timers {change} but user manager reload is unverified',
+                           fix='inspect the user manager and pending unit edits; when safe, run '
+                               'systemctl --user daemon-reload before retrying the lifecycle action')
+    steps.append({'step': 'reload_user_manager', 'status': 'ok'})
+
+
+def restore_timer(ctx, target, timer, steps, current):
+    current.clear()
+    current.update(step='restore_timer', unit=timer, mutation='none')
+    require_quiesce_unit(ctx, target, timer)
+    current['mutation'] = 'possible'
+    ctx.run(['systemctl', '--user', 'enable', '--now', '--no-reload', timer], timeout=MUTATION_TIMEOUT)
+    steps.append({'step': 'restore_timer', 'unit': timer, 'status': 'restored'})
+
+
+def verify_restored_scheduling(ctx, target, known_indices):
+    after = update_observation(ctx, target, known_indices=known_indices)
+    if fleet_scheduling(target, after) != 'running':
+        raise ControlError('activation_unverified', 'could not verify restored timer scheduling',
+                           fix='inspect the timers before restoring scheduling deliberately',
+                           evidence={'scheduler': after})
+    return after
+
+
 def quiesce_locked(ctx, target, snapshot, disabled, stopped, steps, current, *,
                    wait=False, action='update', deadline=None):
     """The caller holds the config lock and supplied fresh ownership evidence."""
@@ -4601,6 +4693,15 @@ def quiesce_locked(ctx, target, snapshot, disabled, stopped, steps, current, *,
         if actual != (unit, job['job']):
             raise ControlError('scheduler_unavailable', f'pending start changed for {unit}',
                                fix='inspect systemd user-session job evidence before retrying')
+        # A running ExecStartPre still has a start job. Recheck immediately
+        # before cancellation, not just in the earlier scheduler snapshot.
+        if action == 'pause' and unit.endswith('.service'):
+            state = systemctl_state(ctx, unit)
+            if state not in DRAIN_STATES | INACTIVE_STATES:
+                raise ControlError('scheduler_unavailable', f'cannot verify pending start state for {unit}',
+                                   fix='inspect the worker state and pending job before retrying')
+            if state != 'inactive':
+                continue
         current.update(step='cancel_start', mutation='possible')
         ctx.run(['systemctl', '--user', 'cancel', job_id], timeout=MUTATION_TIMEOUT)
         steps.append({'step': 'cancel_start', 'unit': unit, 'job': job_id, 'status': 'cancelled'})
@@ -4609,7 +4710,7 @@ def quiesce_locked(ctx, target, snapshot, disabled, stopped, steps, current, *,
         current.update(step='observe_workers', mutation='none')
         snapshot = paused_observation(ctx, target, known_indices=known_indices)
         known_indices = snapshot['inventory']['additional_instances']
-    if not wait:
+    if not wait and action != 'pause':
         for unit, item in snapshot['services'].items():
             if not item['installed']:
                 continue
@@ -4623,19 +4724,11 @@ def quiesce_locked(ctx, target, snapshot, disabled, stopped, steps, current, *,
             stopped.append(unit)
             steps.append({'step': 'stop_service', 'unit': unit, 'status': 'stopped'})
     if disabled:
-        # Only reload after scoped stop commands: removing timer wants links
-        # with --no-reload can otherwise leave the whole user fleet stale.
-        current.clear()
-        current.update(step='reload_user_manager', mutation='possible')
-        proc = ctx.run(['systemctl', '--user', 'daemon-reload'], timeout=MUTATION_TIMEOUT, allow_failure=True)
-        if proc.returncode == 0:
-            proc = ctx.run(['systemctl', '--user', 'show', '-p', 'NeedDaemonReload', '--value', *disabled],
-                           allow_failure=True)
-        if proc.returncode or proc.stdout.split() != ['no'] * len(disabled):
-            raise ControlError('daemon_reload_unverified', 'timers disabled but user manager reload is unverified',
-                               fix='inspect the user manager and pending unit edits; when safe, run '
-                                   'systemctl --user daemon-reload before retrying the lifecycle action')
-        steps.append({'step': 'reload_user_manager', 'status': 'ok'})
+        # Only reload after scoped stops: removing timer wants links with
+        # --no-reload can otherwise leave the whole user fleet stale.
+        reload_user_manager(ctx, disabled, steps, current, change='disabled')
+    if action == 'pause':
+        return snapshot
     if wait:
         current.clear()
         current.update(step='wait_for_workers', mutation='none')
@@ -5221,18 +5314,9 @@ def maintain_existing(ctx, args, repo=None, target=None, *, start=False, changes
                                            fix='verify the engine and restore scheduling deliberately')
                     activation = 'possible'
                     for timer in disabled:
-                        current = {'step': 'restore_timer', 'unit': timer, 'mutation': 'none'}
-                        require_quiesce_unit(ctx, target, timer)
-                        current['mutation'] = 'possible'
-                        ctx.run(['systemctl', '--user', 'enable', '--now', '--no-reload', timer],
-                                timeout=MUTATION_TIMEOUT)
-                        steps.append({'step': 'restore_timer', 'unit': timer, 'status': 'restored'})
+                        restore_timer(ctx, target, timer, steps, current)
                     current = {'step': 'verify_restored_scheduling', 'mutation': 'none'}
-                    after = update_observation(ctx, target, known_indices=known_indices)
-                    if fleet_scheduling(target, after) != 'running':
-                        raise ControlError('activation_unverified', 'could not verify restored timer scheduling',
-                                           fix='inspect the timers before restoring scheduling deliberately',
-                                           evidence={'scheduler': after})
+                    after = verify_restored_scheduling(ctx, target, known_indices)
                     activation = 'started'
                     pending.message += ' Original scheduling was restored.'
                     pending.evidence['scheduler'] = after
@@ -7405,10 +7489,10 @@ def fleet_preflight_target(ctx, target, *, resume_tracks=(), check=True, checkou
 
 def kept_stopped(target, owned):
     """True when the owner stopped this deployment through Kit and it is still stopped:
-    the last scheduling record is `stop` or `update --stop` (later `prune` or `set`
+    the last scheduling record is `stop`, `pause` or `update --stop` (later `prune` or `set`
     records do not count), and no owned timer is on."""
     last = last_lifecycle(target, SCHEDULING_ACTIONS) or {}
-    asked = (last.get('action') == 'stop' and last.get('result') == 'stopped') or (
+    asked = (last.get('action'), last.get('result')) in {('stop', 'stopped'), ('pause', 'paused')} or (
         last.get('action') == 'update' and '--stop' in last.get('argv', ()))
     timers = [unit for unit in owned if unit.triggers]
     return bool(asked and timers) and all(
@@ -7679,8 +7763,7 @@ def installer_fleet(ctx, *, report_progress=None):
             fleet_verify_units(ctx, units, idle=True)
             fleet_no_jobs(ctx, units)
             for config, row in rows.items():
-                if config not in kept:
-                    row['status'] = 'stopped'
+                row['status'] = 'kept_stopped' if config in kept else 'stopped'
 
             # Do not activate a deployment until its exact stable release is
             # pinned and check has passed. Stop on the first failure; later
@@ -8866,7 +8949,7 @@ def command_help(ctx, args):
             'Saved provider and harness stay selected. On sync or validation failure, start nothing and report '
             'the bound recovery command. Dry-run defers release resolution and makes no changes.',
             'Explicit /orbi start, plain /orbi update, and install.sh with Orbi selected authorize activation; '
-            'install.sh keeps a deployment stopped with /orbi stop stopped. '
+            'install.sh leaves scheduling off after /orbi stop or /orbi pause. '
             'Require verified unit and file ownership, a validated release pin and a passing orbi check. '
             'Do not start if validation fails or is unknown. No separate approval is required.',
             'Public skill syntax: run the helper with --public and the /orbi arguments unchanged. /orbi setup '
@@ -8931,6 +9014,8 @@ def command_help(ctx, args):
             {'command': '/orbi start --dry-run',
              'outcome': 'Preview existing activation, or absent preparation using donor metadata; '
                         'without a donor, add the complete first-deployment selectors above.'},
+            {'command': '/orbi pause', 'outcome': 'Pause scheduling and list workers still finishing.'},
+            {'command': '/orbi resume', 'outcome': 'Restore scheduling without updating the engine.'},
             {'command': '/orbi stop', 'outcome': 'Disable owned timers, cancel verified queued starts and stop owned workers through systemd; verify stopped.'},
             {'command': '/orbi update --dry-run',
              'outcome': 'Preview timer disable, queued-start cancellation, worker stop, release update and conditional scheduling; no writes or lock.'},
@@ -8975,7 +9060,7 @@ def command_help(ctx, args):
                           'See skills/orbi/references/lifecycle.md#activation-evidence.',
             'setup_busy': 'Preparation requires verified inactivity. Cite observed timer/worker state from '
                           'status or the error scheduler evidence. Offer authorized stop only when '
-                          'deliberately re-preparing or pausing; do not stop workers to pass a preview. '
+                          'interruption is intended; use pause to let workers finish. Never stop workers to pass a preview. '
                           'Existing valid start skips preparation.',
             'platform': 'unsupported_platform: use Linux for authorized mutations; macOS supports read-only actions except events; '
                         'other platforms support help only.',
@@ -8992,7 +9077,7 @@ def command_help(ctx, args):
             'exit': 'Exit 0 means success or help; a nonzero exit reports an error, '
                     'not whether a write occurred.',
             'mutated': 'error.mutated, not the exit code, reports actual or possible writes, '
-                       'including locks (text: mutated=True/False). Start/update/stop errors retain '
+                       'including locks (text: mutated=True/False). Start/update/stop/pause/resume errors retain '
                        'completed/failed steps, target units and a read-only scheduler snapshot '
                        '(or unavailable); inspect status and actual files before deliberate recovery.',
             'code': 'error.code classifies the failure; codes are owned by the raising code.',
@@ -9015,7 +9100,7 @@ def command_help(ctx, args):
             'Setup activated=false means no activation invoked here, not proof an existing '
             'scheduler is inactive. Scheduler observations are separate. A killed process cannot '
             'emit a receipt; infer retry safety from actual files. Never retry a timeout unchanged.',
-            'Start/update/stop can fail after partial application. A failed mutation is possible, '
+            'Start/update/stop/pause/resume can fail after partial application. A failed mutation is possible, '
             'not completed; confirmed timer lists exclude failed attempts. Start activation=possible '
             'means timers or workers may already run; activation=none can still include lock writes. '
             'Never retry unchanged, compensate with enable/disable, or stop workers after failure.',
@@ -9029,7 +9114,7 @@ def command_help(ctx, args):
             'separates the decision snapshot/request mutation from the later scheduler observation. '
             'Requested means only systemd accepted the request, not worker completion or live delivery.',
             'Status is read-only. Setup (including absent-start preparation) stages source/config; '
-            'start, update and stop touch the scheduler. Update and stop report disabled timers and stopped workers. '
+            'start, update, stop, pause and resume touch the scheduler. Update and stop report disabled timers and stopped workers. '
             'Update separately reports engine and '
             'verified enabled/active scheduling; --stop leaves stopped. Dry-run performs no writes or wait.',
             'Not an executor or scheduler: no tick, issue claim, review or merge.',
@@ -9121,14 +9206,29 @@ ACTIONS = {
                 'An unknown provider/model is refused before writes.',
     },
     'stop': {
-        'handler': command_stop,
+        'handler': command_schedule,
         'effect': 'Disable owned timers, cancel verified queued starts, stop owned workers and verify inactivity.',
         'mutates': 'scheduler',
         'platforms': ['linux'],
         'applies': ['--repo-dir', '--config', '--dry-run', '--json'],
         'when': 'Run to stop scheduling and interrupt workers for a prepared, unambiguous deployment with '
-                'verified unit ownership; recovery inputs are preserved. An explicit start or plain update starts '
-                'scheduling again; an installer refresh keeps it stopped.',
+                'verified unit ownership; recovery inputs are preserved. An installer refresh keeps it stopped.',
+    },
+    'pause': {
+        'handler': command_schedule,
+        'effect': 'Disable owned timers and cancel queued starts without stopping or waiting for workers.',
+        'mutates': 'scheduler',
+        'platforms': ['linux'],
+        'applies': ['--repo-dir', '--config', '--dry-run', '--json'],
+        'when': 'Let current work finish. A worker already starting can still take one issue.',
+    },
+    'resume': {
+        'handler': command_schedule,
+        'effect': 'Enable and verify configured timers without changing the engine or interrupting workers.',
+        'mutates': 'scheduler',
+        'platforms': ['linux'],
+        'applies': ['--repo-dir', '--config', '--dry-run', '--json'],
+        'when': 'Restore scheduling with installed timers. Use /orbi start if a configured timer is missing.',
     },
     'prune': {
         'handler': command_prune,

@@ -29,7 +29,7 @@ the only Pi harness Kit installs; its destination executable manages the Kit pac
 The Pi package is refreshed on both `install` and `update` even when its files look
 complete; Pi-Bolt checks release metadata and skips a proven current native build.
 Orbi selection authorizes stopping, updating and restarting verified local Linux
-deployments, including paused deployments; one stopped with /orbi stop stays stopped.
+deployments. Timers turned off without /orbi stop or /orbi pause can be turned back on.
 Use --skip orbi to leave them alone.
 With no deployment, bootstrap/reuse the pinned CLI. Pi-Bolt bootstraps or refreshes the upstream
 native Pi build and never installs its optional extensions.
@@ -1278,7 +1278,7 @@ def refresh_orbi_fleet(*, report_progress=None):
 # A current deployment is pinned to the newest release with its timers on;
 # the refresh left it running instead of restarting it.
 FLEET_LABELS = {'current': 'already current (left running)',
-                'kept_stopped': 'stopped by /orbi stop (left stopped)'}
+                'kept_stopped': 'stopped by /orbi stop or /orbi pause (left stopped)'}
 
 
 def ignored_config_reason(path, receipt):
@@ -1384,7 +1384,8 @@ def orbi_fleet_details(receipt, *, verbose=False):
                 lines[index] = None
     lines = [line for line in lines if line is not None]
     if any(row['status'] == 'kept_stopped' for row in deployments):
-        lines.append('To start a stopped deployment again, run /orbi start in its repository.')
+        lines.append('To start a stopped deployment again, run /orbi start in its repository. '
+                     'For a paused deployment, run /orbi resume.')
     if untouched and not verbose:
         count = len(untouched)
         lines.append(f"{count} other deployment{'s were' if count > 1 else ' was'} not touched "
@@ -1396,12 +1397,13 @@ def orbi_fleet_details(receipt, *, verbose=False):
 
 def orbi_item(output=None):
     return Item('orbi', 'Orbi host deployment refresh / CLI bootstrap',
-                note='stops, updates and restarts verified local Linux deployments, paused ones included; '
-                     'deployments stopped by /orbi stop stay stopped; --skip orbi opts out',
+                note='stops, updates and restarts verified local Linux deployments; '
+                     'timers turned off without /orbi stop or /orbi pause can restart; --skip orbi opts out',
                 missing='unsupported Orbi platform: Windows' if platform.system() == 'Windows' else '',
                 steps=[Step('verify local managers and ownership; stop deployments without natural drain, '
                             'pin and validate the newest official stable release, then restart scheduling '
-                            'and authorized services (even if paused); a fleet already pinned to that release with all '
+                            'and authorized services except on deployments kept off by /orbi stop or /orbi pause; '
+                            'a fleet already pinned to that release with all '
                             'configured timers on is left running; '
                             'macOS has no lifecycle mutations; then bring a non-editable CLI to that release with '
                             f'uv tool install --force --python 3.14 {ORBI_GIT}@<release commit>',

@@ -200,10 +200,12 @@ Do not patch upstream Orbi or change agent credentials to make setup pass.
 
 The [suite installer](installation.md#orbi-cli) does not create repository
 deployments. Selecting Orbi explicitly authorizes a host-wide stop, stable release
-update and restart of verified local Linux installations, including paused ones.
+update and restart of verified local Linux installations. Timers turned off without
+`/orbi stop` or `/orbi pause` can restart. Those commands keep scheduling off,
+but a full refresh can still interrupt a worker finishing after a pause.
 For this installer path, verified manager/unit/file ownership, a validated release
 pin and a passing `orbi check` are the activation checks; no separate cutover or
-human approval record is required. Use `--skip orbi` if scheduling must stay paused.
+human approval record is required. Use `--skip orbi` to leave running workers alone.
 This is a maintenance path, not a live-qualification procedure.
 
 Example configuration shape (merge with the shipped Orbi example):
@@ -241,7 +243,7 @@ Do not serve one repository from multiple deployments or machines.
 
 ### Kit lifecycle skill
 
-Use [`/orbi [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|now|help]`](../skills/orbi/SKILL.md)
+Use [`/orbi [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|pause|resume|prune|now|help]`](../skills/orbi/SKILL.md)
 to inspect or manage deployments. `/orbi status all [--work] [--verbose|--json]`
 summarizes observable local deployments and GitHub API budget from any directory,
 without repo/config selectors. GitHub access is not required for the local inventory;
@@ -285,7 +287,9 @@ release transaction as update, quiescing owned work as needed, then repairing un
 and activating only after the [deployment check](../skills/orbi/references/lifecycle.md#activation-evidence)
 passes. Failed sync or check starts nothing and reports a bound recovery command.
 Partial, foreign or missing explicit configs require deliberate recovery, never
-silent resume. To quiesce, disable owned timers, cancel verified queued starts
+silent resume. Explicit `/orbi resume` authorizes activation of installed timers
+only, without a release update. `/orbi pause` disables scheduling and lets workers
+finish without waiting. To quiesce, disable owned timers, cancel verified queued starts
 and stop owned workers through systemd. Missing evidence is unavailable, not stopped.
 Linux supports lifecycle changes; macOS supports read-only actions except Linux journal events. `help`
 prints the action reference read-only and needs no repository.
@@ -327,7 +331,7 @@ where it is invoked. Under lock it quiesces the deployment; `--wait` lets worker
 finish without interrupting them and leaves scheduling paused on timeout. Then
 `sync-engine-source` resolves the newest official semver release and the helper pins
 it as `sha:<commit>`. After non-activating validation, plain update starts configured
-scheduling through start’s technical checks, even after an earlier `/orbi stop`.
+scheduling through start’s technical checks, even after an earlier `/orbi stop` or `/orbi pause`.
 `update --stop` leaves scheduling stopped and defers unit refresh to the next
 authorized start. Tracked checkout
 changes refuse as `source_dirty` before quiescing. Uncertain ownership or scheduler
@@ -355,8 +359,9 @@ examples and recovery guidance, not the installed selected harness.
 Each helper mutation reports its own outcome: direct helper `setup` (public
 `setup --prepare-only`) says `prepared` (staging, not scheduler activation),
 helper `start` (public default setup or start) says `started` or `already-running`, `update` says
-`updated` or `up_to_date`, and `stop` says `stopped` after verified inactivity;
-`--dry-run` says `planned` for all four. Quiescing reports disabled timers and
+`updated` or `up_to_date`, and `stop` says `stopped` after verified inactivity.
+`pause` says `paused` even while workers finish, and `resume` says `resumed`
+after verifying scheduling. `--dry-run` says `planned` for these actions. Quiescing reports disabled timers and
 stopped workers and preserves attempt files, worktrees and recovery inputs.
 Update syncs only after quiescing and starts scheduling unless `--stop`
 is used. The read-only `status` still describes current activity, not intent.
@@ -555,11 +560,12 @@ is not successful merge or live qualification; prepare-only and dry-run never ac
 See [protection diagnostics](#read-protection-diagnostics-safely).
 
 One Orbi deployment owns one repository. `install.sh` with Orbi selected authorizes
-refresh and activation of verified local Linux deployments. Use `--skip orbi` to
-leave them untouched, including when paused. Activation requires verified unit and
+refresh and activation of verified local Linux deployments. Only timers turned off
+without `/orbi stop` or `/orbi pause` can be reactivated. Use `--skip orbi` to
+leave workers untouched. Installer activation requires verified unit and
 file ownership, a validated release pin and a passing `orbi check`.
 
-Use `/orbi [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|now|help]` in Pi, `/kit:orbi` in Claude
+Use `/orbi [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|pause|resume|prune|now|help]` in Pi, `/kit:orbi` in Claude
 Code, or `$kit:orbi` in Codex. The [Orbi skill](../skills/orbi/SKILL.md) provides:
 
 | Action | Effect and boundary |
@@ -576,7 +582,9 @@ Code, or `$kit:orbi` in Codex. The [Orbi skill](../skills/orbi/SKILL.md) provide
 | `setup model VERSION VARIANT` | [Change the current Codex deployment's model](../skills/orbi/references/actions.md#change-slots-or-model) through `set`. Preserve scheduling and import missing verified model metadata from Pi when eligible. |
 | `setup --prepare-only` | Prepare source/configuration without scheduling or timer activation (direct helper `setup`). |
 | `start` | The command authorizes scheduling after checks. Prepare if absent, otherwise stop owned work as needed, sync, pin and validate the newest release, then repair units and start scheduling. If already current with all configured timers enabled and active, return full status without changes. |
-| `update` | Plain `update` authorizes maintenance and activation, even after an earlier `stop`. Disable owned timers, cancel queued starts and stop owned workers, then pin and validate the newest official release before starting scheduling. `update --stop` updates and leaves scheduling stopped. It is not `/update-kit`. |
+| `update` | Plain `update` authorizes maintenance and activation, even after an earlier `stop` or `pause`. Disable owned timers, cancel queued starts and stop owned workers, then pin and validate the newest official release before starting scheduling. `update --stop` updates and leaves scheduling stopped. It is not `/update-kit`. |
+| `pause` | Disable owned timers and cancel queued starts. Report `paused` and list `finishing_services` without waiting. A worker already starting can take one issue. |
+| `resume` | Restore only configured timers and report `resumed`. No worker interruption or engine change. If a timer is missing, use `/orbi start`. |
 | `stop` | Disable owned timers, cancel queued starts and stop owned workers through systemd. Report `stopped` after verified inactivity. |
 | `prune` | On Linux, preview verified finished Orbi task worktrees and stale unloaded user unit templates. Use `prune --apply` to remove candidates. See [prune safety checks](../skills/orbi/references/lifecycle.md#prune). |
 | `now [#N]` | This session claims the issue Orbi would take next (or issue N), implements it on Orbi's delivery branch and opens its PR, then hands the PR to Orbi for independent review and merge. `now --dry-run` shows the issue only. See [session delivery](../skills/orbi/references/now.md). |

@@ -88,7 +88,7 @@ Kit no longer supports Hermes. [Remove an earlier install](docs/uninstall.md#ear
 <a id="everything-at-once-installsh"></a>
 
 <details>
-<summary><strong>Full suite with <code>install.sh</code></strong> · Can stash edits and restart paused Orbi deployments</summary>
+<summary><strong>Full suite with <code>install.sh</code></strong> · Can stash edits and restart Orbi timers turned off outside Kit</summary>
 
 Requires Git and Python 3. Preview the installation first.
 
@@ -98,7 +98,7 @@ git clone https://github.com/TrebuchetDynamics/kit && cd kit
 ```
 
 - **Checkout.** The installer stashes local changes before pulling. Save the printed recovery command. It leaves the stash in place. Use `--no-pull` to skip both steps.
-- **Orbi.** Use `--skip orbi` to leave Orbi alone. On Linux, the installer updates verified deployments to the latest Orbi release and can resume paused schedules. Deployments stopped with `/orbi stop` stay stopped. The installer skips the fleet update only when all other deployments are on the latest release and their configured timers are enabled and active.
+- **Orbi.** Use `--skip orbi` to leave Orbi alone. On Linux, the installer updates verified deployments to the latest Orbi release and can restart timers turned off outside Kit. Deployments stopped with `/orbi stop` or `/orbi pause` stay off, but a full refresh interrupts running workers. The installer skips the fleet update only when all other deployments are on the latest release and their configured timers are enabled and active.
 - **Services.** Changes can restart affected active integrations.
 
 Run `./install.sh --menu` to choose components or `./install.sh` for all eight.
@@ -270,6 +270,8 @@ Read the [deployment guide](docs/github-native.md) before running `/orbi setup`,
 | `/orbi insights --dry-run` | Counts cached judgments without running a model or writing to the cache. |
 | `/orbi setup` | Prepares a deployment for this repository and starts it. |
 | `/orbi update` | Updates the deployment to the newest Orbi release and starts it. |
+| `/orbi pause` | Turns off scheduling for this deployment and lets workers finish without waiting. A worker already starting can take one issue. |
+| `/orbi resume` | Turns scheduling back on without interrupting workers or updating the engine. |
 | `/orbi stop` | Stops scheduling and running workers. |
 | `/orbi now` | This session works through the ready issues one by one, and hands each PR to Orbi for review and merge. When none is ready, it unblocks held issues and repairs stalled Orbi PRs. Use `--max N` to cap work, `#N` for one issue or `fix #P` for one PR. Add `--dry-run` to preview or use `/orbi now help` for options. |
 | `/orbi help` | Lists every action and its limits. Changes nothing. |

@@ -37,7 +37,7 @@ provider or model.
 | Preview | `setup --dry-run` or `start --dry-run`: no writes. Success is not authorization. |
 | Setup or start; valid existing target | Keep the saved provider and harness. If scheduling is already active, relay `already-running` and the [status](#status) from this receipt. A missing explicit config, partial or foreign target is **not absent**: inspect and repair deliberately. |
 | Enabled/active owned timer; no observed workers | Scheduling active, no worker observed. Activity outside the scan is *unknown*. |
-| `setup_busy` | Cite observed timer/worker state. Offer an authorized stop only when deliberately re-preparing or pausing. |
+| `setup_busy` | Cite observed timer/worker state. Offer `pause` to let workers finish, `stop` only for an intended interruption. |
 | Activation check fails or cannot be verified | Name the check and the exact repair. Report prepared, not started. |
 
 ## Common path
@@ -45,7 +45,7 @@ provider or model.
 Interpret the request once, then run the helper once. No separate model routes, validates,
 polls or rephrases a routine command.
 
-1. **Resolve intent.** `/orbi [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|help]`
+1. **Resolve intent.** `/orbi [status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|pause|resume|prune|help]`
    and `/orbi set DEPLOYMENT ...` use
    `python3 -B <this-skill>/scripts/orbi_control.py --public <arguments>` on **every host**,
    with public arguments unchanged. Never add `--allow-metered`.
@@ -65,7 +65,8 @@ polls or rephrases a routine command.
      Public `setup` has the same authority as `start` when it maps to it.
    - Require verified unit and file ownership, a validated release pin and a passing
      `orbi check`; do not ask for a cutover record or separate approval.
-   - A model change, `stop` and `prune --apply` authorize only their own effects.
+   - Explicit `/orbi resume` authorizes activation of installed timers only.
+     A model change, `pause`, `stop` and `prune --apply` authorize only their own effects.
      `setup --prepare-only` and dry-run never activate.
    - The helper runs the [deployment-scoped check](references/lifecycle.md#activation-evidence)
      itself; no separate check or dry-run validation call is needed. See
@@ -149,7 +150,7 @@ timers enabled and active. Otherwise name the blocker and repair.
 ## Update
 
 Plain `update` stops owned work, syncs and validates the engine, then requests scheduling,
-even after an earlier `stop`.
+even after an earlier `stop` or `pause`.
 
 | Request | Workers | Done when |
 | --- | --- | --- |
@@ -160,12 +161,16 @@ even after an earlier `stop`.
 `sync_unverified` means source may have changed without validation: relay it with its recovery
 command. See [release update](references/lifecycle.md#release-update).
 
-## Stop
+## Pause, resume and stop
+
+`pause` returns `paused` with `disabled_timers` and `finishing_services` without waiting.
+A worker already starting can take one issue. `resume` returns `resumed` with
+`activated_timers` without interrupting workers or updating the engine. If a timer is
+missing, relay `resume_unavailable` and offer `/orbi start`; never substitute it.
 
 `stop` disables owned timers, cancels queued starts and stops owned workers through systemd.
 It preserves attempts, worktrees and recovery inputs. **Done when** the receipt reports
-`stopped` with `disabled_timers` and `stopped_services`. Only an explicit `start` or plain
-`update` resumes scheduling.
+`stopped` with `disabled_timers` and `stopped_services`.
 
 ## Other actions
 
