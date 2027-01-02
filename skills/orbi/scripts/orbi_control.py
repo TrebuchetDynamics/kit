@@ -4191,6 +4191,13 @@ def command_schedule(ctx, args):
             current = {'step': 'observe_scheduler', 'mutation': 'none'}
             snapshot = update_observation(ctx, target)
             ctx.lifecycle_home = target.deploy_home
+            # Stop verifies effective worker bindings in its service loop. Timer-only
+            # actions skip that loop, but a loaded override can redirect a timer's work.
+            if action in ('pause', 'resume'):
+                for unit, item in snapshot['services'].items():
+                    if item['installed']:
+                        current = {'step': 'verify_service_ownership', 'unit': unit, 'mutation': 'none'}
+                        require_quiesce_unit(ctx, target, unit)
             if action == 'resume':
                 current = {'step': 'verify_resume', 'mutation': 'none'}
                 timers = timers_to_resume(target, snapshot)

@@ -3436,6 +3436,24 @@ class LifecycleSequenceTests(unittest.TestCase):
         self.assertEqual((doc['status'], doc['activated_timers'], calls), ('resumed', [], []))
         self.assertEqual(snapshot(h.a['deploy']), h.a['snapshot'])
 
+    def test_pause_and_resume_refuse_foreign_loaded_worker_before_changing_timers(self):
+        h = self.fresh()
+        prefix = helper.unit_prefix(helper.derive_unit_name(REPO))
+        service, timer = f'{prefix}@1.service', f'{prefix}@1.timer'
+        # The template belongs to this deployment, but the effective binding does not.
+        h.rules(h.loaded_unit_rule(service, Environment=f'ORBI_CONFIG={h.a["config"]}'),
+                *h.enable_timer_rules(timer), *h.scheduler_rules())
+        for action in ('pause', 'resume'):
+            with self.subTest(action=action):
+                h.clear_calls()
+                code, doc, err = h.run(action)
+                self.assertEqual(code, 2, (doc, err))
+                self.assertEqual(doc['error']['code'], 'unit_conflict')
+                self.assertIs(doc['error']['mutated'], False)
+                self.assertEqual(doc['steps'][-1]['unit'], service)
+                self.assertFalse([c for c in h.calls() if c['tool'] == 'systemctl' and c['argv'][1] in
+                                  {'enable', 'disable', 'start', 'stop', 'cancel', 'daemon-reload'}])
+
     def test_resume_missing_timer_refuses_before_enabling_any_slot(self):
         h = self.fresh()
         config = h.deploy / 'orbi.toml'
