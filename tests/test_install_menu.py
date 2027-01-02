@@ -2270,7 +2270,14 @@ Path.iterdir = iterdir
         self.assertIn('systemctl --user --no-ask-password start paused-worker.timer', calls)
 
     def test_refresh_leaves_a_deployment_the_owner_stopped_stopped(self):
-        receipt, state, _ = self.orbi_fleet_fixture()
+        self.check_refresh_keeps_schedule_off('stop')
+
+    def test_refresh_keeps_paused_deployment_off_after_stopping_finishing_worker(self):
+        self.check_refresh_keeps_schedule_off('pause')
+
+    def check_refresh_keeps_schedule_off(self, action):
+        extra = [('outdated', 'outdated', 1)] if action == 'pause' else []
+        receipt, state, _ = self.orbi_fleet_fixture(extra)
         paused = self.home / 'paused'
         config_path = paused / 'orbi.toml'
         config = config_path.read_text() + 'unit_name = "paused"\n'
@@ -2292,12 +2299,17 @@ Path.iterdir = iterdir
         fragment.write_text(fragment.read_text() + f'Environment="ORBI_CONFIG={config_path}"\n')
         user[timer].update(Unit=service, Triggers=service, UnitFileState='enabled', ActiveState='active',
                            SubState='waiting')
+        if action == 'pause':
+            user[service].update(ActiveState='active', SubState='running', Type='simple')
         state.write_text(json.dumps(states))
         result = subprocess.run([sys.executable, '-B', str(ROOT / 'skills/orbi/scripts/orbi_control.py'),
-                                 'stop', '--json', '--config', str(config_path)],
+                                 action, '--json', '--config', str(config_path)],
                                 env=self.env, cwd=paused, capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(json.loads(result.stdout)['status'], 'stopped')
+        doc = json.loads(result.stdout)
+        self.assertEqual(doc['status'], 'paused' if action == 'pause' else 'stopped')
+        if action == 'pause':
+            self.assertEqual(doc['finishing_services'], [service])
         result = self.install(env={'KIT_INSTALL_REPORT': str(receipt)})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         fleet = next(r['orbi_fleet'] for r in map(json.loads, receipt.read_text().splitlines()) if r['item'] == 'orbi')
@@ -2318,7 +2330,11 @@ Path.iterdir = iterdir
         after = json.loads(state.read_text())['--user'][timer]
         self.assertEqual((after['UnitFileState'], after['ActiveState'], after['NeedDaemonReload']),
                          ('disabled', 'inactive', 'no'))
-        self.assertIn('stopped by /orbi stop (left stopped)', result.stdout)
+        if action == 'pause':
+            self.assertEqual(rows['outdated']['engine_update'], 'updated')
+            self.assertIn(f'systemctl --user --no-ask-password stop {service}', calls)
+        self.assertIn('stopped by /orbi stop or /orbi pause (left stopped)', result.stdout)
+        self.assertIn('/orbi resume', result.stdout)
         self.assertIn('To start a stopped deployment again, run /orbi start in its repository.', result.stdout)
 
     def test_orbi_fleet_retains_stopped_deployment_after_checkout_rename(self):

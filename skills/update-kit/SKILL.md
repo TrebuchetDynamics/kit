@@ -16,7 +16,7 @@ Apply [Ponytail](../shared/PONYTAIL.md) and [communication](../shared/COMMUNICAT
    - The default covers all available components, may bootstrap Pi-Bolt and may
      restart only proven affected active integrations. A healthy unchanged rerun restarts nothing.
    - Selecting Orbi stops, updates and restarts verified local deployments, except ones stopped with
-     `/orbi stop`.
+     `/orbi stop` or `/orbi pause`. A full refresh still interrupts finishing workers.
    - Pi-Bolt is the only Pi harness Kit installs, never stock Pi.
    - An explicit no-restarts restriction cannot be honored. Refuse it before any change; never
      translate it into weaker flags.

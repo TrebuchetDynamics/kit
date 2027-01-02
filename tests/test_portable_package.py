@@ -231,7 +231,7 @@ class PortablePackageTests(unittest.TestCase):
                                    cwd=foreign, capture_output=True, text=True,
                                    timeout=60, env=sandbox)
             self.assertEqual(usage.returncode, 0, usage.stderr)
-            self.assertIn('[status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|prune|help]', usage.stdout)
+            self.assertIn('[status|version|explain|config|health|workers|history|events|insights|setup|start|update|stop|pause|resume|prune|help]', usage.stdout)
             before = sorted(path.relative_to(checkout) for path in checkout.rglob('*'))
             status = subprocess.run(
                 [sys.executable, '-B', str(helper), 'status',
